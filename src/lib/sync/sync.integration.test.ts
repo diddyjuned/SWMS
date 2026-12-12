@@ -282,6 +282,24 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
     expect(count).toBe(1);
   });
 
+  test("UUID sama untuk tipe operasi berbeda ditolak sebagai konflik tipe", async () => {
+    const confirmOp = makeOp("REQUEST_CONFIRM_RECEIPT", {
+      request_id: flowRequestId,
+    });
+    const first = await runOp(confirmOp, peminta1);
+    expect(first.status).toBe("CONFLICT"); // sudah SELESAI dari alur utama
+
+    const asReview = await runOp(
+      {
+        ...confirmOp,
+        operation_type: "EMERGENCY_REVIEW",
+      } as never,
+      peminta1,
+    );
+    expect(asReview.status).toBe("CONFLICT");
+    expect(asReview.message).toContain("tipe operasi");
+  });
+
   test("rejection tercatat dan pengeluaran setelahnya ditolak", async () => {
     const created = await runOp(
       makeOp("REQUEST_CREATE", {

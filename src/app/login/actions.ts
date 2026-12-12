@@ -41,6 +41,20 @@ export async function loginAction(formData: FormData): Promise<void> {
     redirect("/login?error=1");
   }
 
+  try {
+    await db.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "LOGIN_SUCCESS",
+        entityType: "USER",
+        entityId: user.id,
+        metadata: { username: parsed.data.username },
+      },
+    });
+  } catch (error) {
+    console.error("Gagal mencatat audit login", error);
+  }
+
   await setSessionCookie(user);
   redirect(roleHomePath(user.role));
 }

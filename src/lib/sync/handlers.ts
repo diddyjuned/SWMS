@@ -12,7 +12,7 @@ import {
   PhotoValidationError,
   uploadGoodsReceiptPhoto,
 } from "@/lib/storage";
-import { payloadHash } from "./hash";
+import { operationPayloadHash, payloadHash } from "./hash";
 import {
   approvalPayloadSchema,
   emergencyPayloadSchema,
@@ -1910,12 +1910,14 @@ export async function processSyncOperation(
   user: CurrentUser,
   ctx: ProcessContext,
 ): Promise<ProcessedOperation> {
-  const hash = payloadHash(op.payload);
+  const hash = operationPayloadHash(op.operation_type, op.payload);
+  const legacyHash = payloadHash(op.payload);
 
   const existing = await db.syncOperation.findUnique({
     where: { clientUuid: op.client_uuid },
     select: {
       userId: true,
+      operationType: true,
       payloadHash: true,
       status: true,
       resultId: true,
@@ -1937,7 +1939,19 @@ export async function processSyncOperation(
         nomor: null,
       };
     }
-    if (existing.payloadHash !== hash) {
+    if (existing.operationType !== op.operation_type) {
+      return {
+        client_uuid: op.client_uuid,
+        operation_type: op.operation_type,
+        status: "CONFLICT",
+        message:
+          "client_uuid yang sama sudah digunakan untuk tipe operasi yang berbeda.",
+        entity_type: null,
+        entity_id: null,
+        nomor: null,
+      };
+    }
+    if (existing.payloadHash !== hash && existing.payloadHash !== legacyHash) {
       return {
         client_uuid: op.client_uuid,
         operation_type: op.operation_type,
@@ -2129,6 +2143,7 @@ export async function processSyncOperation(
         where: { clientUuid: op.client_uuid },
         select: {
           userId: true,
+          operationType: true,
           payloadHash: true,
           status: true,
           resultId: true,
@@ -2147,7 +2162,25 @@ export async function processSyncOperation(
           nomor: null,
         };
       }
-      if (raced && raced.payloadHash !== hash) {
+      if (raced && raced.operationType !== op.operation_type) {
+        const message =
+          "client_uuid yang sama sudah digunakan untuk tipe operasi yang berbeda.";
+        await recordSyncLog(user, op, "KONFLIK", message, null, null);
+        return {
+          client_uuid: op.client_uuid,
+          operation_type: op.operation_type,
+          status: "CONFLICT",
+          message,
+          entity_type: null,
+          entity_id: null,
+          nomor: null,
+        };
+      }
+      if (
+        raced &&
+        raced.payloadHash !== hash &&
+        raced.payloadHash !== legacyHash
+      ) {
         const message =
           "client_uuid yang sama sudah digunakan dengan payload berbeda.";
         await recordSyncLog(user, op, "KONFLIK", message, null, null);
