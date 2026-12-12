@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 0 — Setup proyek** (Next.js + TypeScript + Tailwind, Prisma, Zod, bcrypt, Dexie, Serwist, Vitest).
+Tahap saat ini: **Tahap 1 — Skema database dan seed** (Proyek Next.js + TypeScript + Tailwind sudah jalan; skema Prisma lengkap, migrasi diterapkan ke Supabase, dan data demo terisi).
 
 ## Cara menjalankan
 
@@ -18,9 +18,11 @@ Lalu isi `.env`:
 - `DATABASE_URL` — Direct Connection String Supabase (PostgreSQL).
 - `SESSION_SECRET` — string acak minimal 32 karakter (jangan dipakai untuk production).
 
-Generate Prisma Client, lalu jalankan dev server:
+Terapkan migrasi dan isi data demo (cukup sekali; seed aman dijalankan ulang), lalu generate Prisma Client dan jalankan dev server:
 
 ```bash
+npx prisma migrate dev
+npm run db:seed
 npx prisma generate
 npm run dev
 ```
@@ -36,6 +38,7 @@ npm run lint        # ESLint
 npm run test:run    # Vitest (sekali jalan, tanpa watch)
 npm run build       # Build production
 npm run start       # Jalankan hasil build
+npm run db:seed     # Isi data demo (idempotent)
 ```
 
 ## Struktur folder
@@ -48,12 +51,46 @@ src/
     db.ts       Singleton PrismaClient
     auth/       Role & konstanta sesi (implementasi auth di tahap berikutnya)
     validators/ Skema Zod bersama (client_uuid)
+    stock.ts    getStock() — stok dihitung dari ledger stock_movements
   offline/
     dexie/      Database lokal IndexedDB (Dexie)
     sync/       Antrian & sinkronisasi (implementasi di tahap offline)
 prisma/
-  schema.prisma Skema database (model bisnis di tahap berikutnya)
+  schema.prisma Skema database lengkap (users, items, requests, stock_movements, dst.)
+  migrations/   Riwayat migrasi Prisma
+  seed.ts       Data demo: 5 akun, 3 lokasi, 6 item DEMO + stok awal
 ```
+
+## Database & data demo
+
+Tabel: `users`, `items`, `locations`, `goods_receipts`, `goods_receipt_items`, `requests`, `request_items`, `approvals`, `stock_movements`, `notifications`, `audit_logs`, `sync_log`. Stok tidak disimpan sebagai angka — selalu dihitung dari ledger `stock_movements` lewat `getStock(itemId)` di `src/lib/stock.ts` (SUM MASUK − SUM KELUAR + SUM PENYESUAIAN).
+
+Jika Direct Connection Supabase tidak terjangkau dari jaringan Anda (umumnya karena direct connection hanya IPv6), gunakan **Session pooler** connection string dari dashboard Supabase untuk `DATABASE_URL` (host berakhiran `.pooler.supabase.com`, user `postgres.<PROJECT_REF>`, port 5432).
+
+### Akun demo (password semua akun: `demo1234`)
+
+> Hanya untuk data demo — wajib diganti sebelum production.
+
+| Username    | Role     |
+|-------------|----------|
+| `peminta1`  | PEMINTA  |
+| `peminta2`  | PEMINTA  |
+| `gudang`    | GUDANG   |
+| `approver`  | APPROVER |
+| `admin`     | ADMIN    |
+
+### Lokasi & item demo (satuan pcs, stok awal lewat `stock_movements` tipe MASUK)
+
+| Kode        | Item                            | Lokasi   | Stok awal | Stok minimum |
+|-------------|---------------------------------|----------|-----------|--------------|
+| DEMO-FC-12  | DEMO - Flow Control 1/2 inci    | RAK-A01  | 10        | 3            |
+| DEMO-FC-38  | DEMO - Flow Control 3/8 inci    | RAK-A01  | 8         | 3            |
+| DEMO-BV-12  | DEMO - Ball Valve 1/2 inci      | RAK-A02  | 12        | 4            |
+| DEMO-BV-38  | DEMO - Ball Valve 3/8 inci      | RAK-A02  | 6         | 4            |
+| DEMO-CB-12  | DEMO - Counter Balance 1/2 inci | RAK-B01  | 5         | 2            |
+| DEMO-CB-38  | DEMO - Counter Balance 3/8 inci | RAK-B01  | 3         | 5            |
+
+Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B-01).
 
 ## Catatan stack
 

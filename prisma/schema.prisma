@@ -7,5 +7,237 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Model bisnis (users, items, stock_movements, requests, audit_logs, dst.)
-// ditambahkan pada tahap database berikutnya.
+enum Role {
+  PEMINTA
+  GUDANG
+  APPROVER
+  ADMIN
+}
+
+enum RequestStatus {
+  DIAJUKAN
+  DISETUJUI
+  DITOLAK
+  DIKELUARKAN
+  SELESAI
+}
+
+enum MovementType {
+  MASUK
+  KELUAR
+  // Jumlah PENYESUAIAN selalu bertanda: positif menambah stok, negatif mengurangi.
+  PENYESUAIAN
+}
+
+enum ApprovalDecision {
+  DISETUJUI
+  DITOLAK
+}
+
+enum SyncStatus {
+  BERHASIL
+  GAGAL
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  nama         String
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  aktif        Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  goodsReceipts  GoodsReceipt[]  @relation("ReceiptCreator")
+  requests       GoodsRequest[]  @relation("Requester")
+  approvals      Approval[]
+  stockMovements StockMovement[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  syncLogs       SyncLog[]
+
+  @@map("users")
+}
+
+model Location {
+  id        String   @id @default(uuid()) @db.Uuid
+  kode      String   @unique
+  nama      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  items Item[]
+
+  @@map("locations")
+}
+
+model Item {
+  id          String   @id @default(uuid()) @db.Uuid
+  kode        String   @unique
+  nama        String
+  spesifikasi String?
+  satuan      String
+  kategori    String?
+  stokMinimum Int      @default(0) @map("stok_minimum")
+  locationId  String?  @map("location_id") @db.Uuid
+  aktif       Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  location     Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  receiptItems GoodsReceiptItem[]
+  requestItems RequestItem[]
+  movements    StockMovement[]
+
+  @@index([locationId])
+  @@index([aktif])
+  @@map("items")
+}
+
+model GoodsReceipt {
+  id         String   @id @default(uuid()) @db.Uuid
+  nomorSurat String   @unique @map("nomor_surat")
+  tanggal    DateTime @db.Date
+  pengirim   String
+  catatan    String?
+  fotoUrl    String?  @map("foto_url")
+  createdBy  String   @map("created_by") @db.Uuid
+  clientUuid String   @unique @map("client_uuid") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  creator User               @relation("ReceiptCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  items   GoodsReceiptItem[]
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id        String @id @default(uuid()) @db.Uuid
+  receiptId String @map("receipt_id") @db.Uuid
+  itemId    String @map("item_id") @db.Uuid
+  jumlah    Int
+
+  receipt GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  item    Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([receiptId, itemId])
+  @@map("goods_receipt_items")
+}
+
+// Model "requests" di database. Nama model GoodsRequest menghindari bentrok
+// dengan tipe global Request (fetch) di TypeScript.
+model GoodsRequest {
+  id          String        @id @default(uuid()) @db.Uuid
+  nomor       String        @unique
+  pemintaId   String        @map("peminta_id") @db.Uuid
+  keperluan   String
+  status      RequestStatus @default(DIAJUKAN)
+  isEmergency Boolean       @default(false) @map("is_emergency")
+  clientUuid  String        @unique @map("client_uuid") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  peminta   User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
+  items     RequestItem[]
+  approvals Approval[]
+
+  @@index([pemintaId, status])
+  @@map("requests")
+}
+
+model RequestItem {
+  id                String @id @default(uuid()) @db.Uuid
+  requestId         String @map("request_id") @db.Uuid
+  itemId            String @map("item_id") @db.Uuid
+  jumlahDiminta     Int    @map("jumlah_diminta")
+  jumlahDikeluarkan Int    @default(0) @map("jumlah_dikeluarkan")
+
+  request GoodsRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  item    Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, itemId])
+  @@map("request_items")
+}
+
+model Approval {
+  id         String           @id @default(uuid()) @db.Uuid
+  requestId  String           @map("request_id") @db.Uuid
+  approverId String           @map("approver_id") @db.Uuid
+  keputusan  ApprovalDecision
+  catatan    String?
+  waktu      DateTime         @default(now())
+
+  request  GoodsRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver User         @relation(fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, waktu])
+  @@map("approvals")
+}
+
+model StockMovement {
+  id         String       @id @default(uuid()) @db.Uuid
+  itemId     String       @map("item_id") @db.Uuid
+  tipe       MovementType
+  jumlah     Int
+  refType    String?      @map("ref_type")
+  refId      String?      @map("ref_id") @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  waktu      DateTime     @default(now())
+  clientUuid String       @unique @map("client_uuid") @db.Uuid
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, waktu])
+  @@index([refType, refId])
+  @@map("stock_movements")
+}
+
+model Notification {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  pesan  String
+  dibaca Boolean  @default(false)
+  waktu  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dibaca])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  metadata   Json?    @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model SyncLog {
+  id         String     @id @default(uuid()) @db.Uuid
+  clientUuid String     @unique @map("client_uuid") @db.Uuid
+  userId     String?    @map("user_id") @db.Uuid
+  entityType String     @map("entity_type")
+  entityId   String?    @map("entity_id")
+  action     String
+  status     SyncStatus
+  message    String?
+  syncedAt   DateTime?  @map("synced_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@map("sync_log")
+}
