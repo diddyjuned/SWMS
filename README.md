@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 2 — Autentikasi dan otorisasi** (login/logout dengan session cookie aman, guard per role, dan admin dapat menambah/nonaktifkan pengguna).
+Tahap saat ini: **Tahap 3 — Master barang dan lokasi** (CRUD barang & lokasi untuk ADMIN/GUDANG, pencarian cepat, filter lokasi, stok saat ini dengan badge stok minimum, dan detail mutasi).
 
 ## Cara menjalankan
 
@@ -98,6 +98,14 @@ Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B
 - `src/proxy.ts` melakukan cek optimistik dari cookie: belum masuk → `/login`; role token tidak sesuai → beranda role sendiri (`?akses=ditolak`). Pengecekan aman ke database (termasuk akun nonaktif) dilakukan di DAL `src/lib/auth/dal.ts` (`getCurrentUser`/`requireRole`) pada halaman dan server action.
 - Beranda per role: `/peminta`, `/gudang`, `/approver`, `/admin`. Menu navigasi di header hanya menampilkan menu milik role yang sedang login.
 - Admin mengelola pengguna di `/admin/pengguna`: tambah pengguna (nama, username, kata sandi, role) dan nonaktifkan/aktifkan pengguna. Admin tidak dapat menonaktifkan akunnya sendiri; perubahan tercatat di `audit_logs`.
+
+## Master barang & lokasi (ADMIN dan GUDANG)
+
+- Daftar barang di `/barang`: pencarian cepat berdasarkan potongan nama/kode/spesifikasi (`?q=`) dan filter lokasi rak (`?lokasi=<id>`). Setiap barang menampilkan lokasi rak, stok saat ini (dihitung dari `stock_movements`), stok minimum, dan badge merah **“Di bawah stok minimum”** bila stok < minimum.
+- CRUD barang di `/barang/tambah` dan `/barang/[id]/edit`: kode, nama, spesifikasi, satuan, kategori, stok minimum, lokasi rak. Kode kosong di-generate otomatis dengan pola `BRG-0001`, `BRG-0002`, …
+- Detail barang di `/barang/[id]`: stok saat ini, lokasi, dan riwayat mutasi dari tabel `stock_movements` (terbaru dulu). Barang yang sudah pernah bermutasi tidak dapat dihapus (ledger harus utuh) — gunakan **Nonaktifkan**; hapus hanya bisa untuk barang tanpa riwayat.
+- Lokasi rak/bin dikelola di `/lokasi` (tambah, ubah, hapus; lokasi yang masih dipakai barang tidak dapat dihapus).
+- Semua perubahan master data tercatat di `audit_logs`. Role PEMINTA/APPROVER tidak dapat membuka halaman barang/lokasi.
 
 ## Catatan stack
 

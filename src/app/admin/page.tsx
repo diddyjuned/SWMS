@@ -16,8 +16,20 @@ export default function AdminPage(props: PageProps) {
         searchParams={props.searchParams}
       >
         <Link
-          href="/admin/pengguna"
+          href="/barang"
           className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-6 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        >
+          Daftar Barang
+        </Link>
+        <Link
+          href="/lokasi"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        >
+          Lokasi Rak/Bin
+        </Link>
+        <Link
+          href="/admin/pengguna"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
         >
           Kelola Pengguna
         </Link>

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import RoleHomeContent from "@/components/RoleHomeContent";
 
 type PageProps = {
@@ -11,9 +12,16 @@ export default function GudangPage(props: PageProps) {
       <RoleHomeContent
         role="GUDANG"
         title="Beranda Gudang"
-        description="Barang masuk, cek stok, dan pengeluaran barang. Fitur gudang dibangun pada tahap berikutnya."
+        description="Cari barang beserta lokasi rak dan stoknya, atau kelola master barang dan lokasi."
         searchParams={props.searchParams}
-      />
+      >
+        <Link
+          href="/barang"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-6 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        >
+          Daftar Barang
+        </Link>
+      </RoleHomeContent>
     </Suspense>
   );
 }

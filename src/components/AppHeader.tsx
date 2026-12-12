@@ -6,10 +6,16 @@ import { roleHomePath, type Role } from "@/lib/auth";
 
 const ROLE_MENUS: Record<Role, { href: string; label: string }[]> = {
   PEMINTA: [{ href: "/peminta", label: "Beranda Peminta" }],
-  GUDANG: [{ href: "/gudang", label: "Beranda Gudang" }],
+  GUDANG: [
+    { href: "/gudang", label: "Beranda Gudang" },
+    { href: "/barang", label: "Daftar Barang" },
+    { href: "/lokasi", label: "Lokasi" },
+  ],
   APPROVER: [{ href: "/approver", label: "Beranda Approver" }],
   ADMIN: [
     { href: "/admin", label: "Beranda Admin" },
+    { href: "/barang", label: "Daftar Barang" },
+    { href: "/lokasi", label: "Lokasi" },
     { href: "/admin/pengguna", label: "Kelola Pengguna" },
   ],
 };

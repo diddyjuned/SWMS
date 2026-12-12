@@ -2,12 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, roleHomePath, type Role } from "@/lib/auth";
 import { verifySessionToken } from "@/lib/auth/session";
 
-// Pemetaan prefix route terproteksi ke role yang wajib.
-const PROTECTED_PREFIXES: { prefix: string; role: Role }[] = [
-  { prefix: "/peminta", role: "PEMINTA" },
-  { prefix: "/gudang", role: "GUDANG" },
-  { prefix: "/approver", role: "APPROVER" },
-  { prefix: "/admin", role: "ADMIN" },
+// Pemetaan prefix route terproteksi ke role yang diizinkan.
+const PROTECTED_PREFIXES: { prefix: string; roles: Role[] }[] = [
+  { prefix: "/peminta", roles: ["PEMINTA"] },
+  { prefix: "/gudang", roles: ["GUDANG"] },
+  { prefix: "/approver", roles: ["APPROVER"] },
+  { prefix: "/admin", roles: ["ADMIN"] },
+  { prefix: "/barang", roles: ["ADMIN", "GUDANG"] },
+  { prefix: "/lokasi", roles: ["ADMIN", "GUDANG"] },
 ];
 
 /**
@@ -32,7 +34,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (session.role !== protectedRoute.role) {
+  if (!protectedRoute.roles.includes(session.role)) {
     const url = new URL(roleHomePath(session.role), request.url);
     url.searchParams.set("akses", "ditolak");
     return NextResponse.redirect(url);

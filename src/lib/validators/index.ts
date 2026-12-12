@@ -35,3 +35,55 @@ export const createUserSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+// String kosong dari form diubah menjadi null (spesifikasi/kategori/lokasi opsional).
+const optionalTextSchema = z
+  .union([z.literal(""), z.string().trim().min(1)])
+  .transform((value) => (value === "" ? null : value))
+  .optional();
+
+const optionalUuidSchema = z
+  .union([z.literal(""), z.uuid()])
+  .transform((value) => (value === "" ? null : value))
+  .optional();
+
+export const itemFormSchema = z.object({
+  // Kode kosong berarti minta kode baku otomatis (BRG-0001, BRG-0002, ...).
+  kode: z
+    .string()
+    .trim()
+    .max(20, "Kode maksimal 20 karakter.")
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => value === "" || /^[A-Z0-9][A-Z0-9-]*$/.test(value),
+      "Kode hanya boleh huruf, angka, dan strip.",
+    )
+    .optional(),
+  nama: z.string().trim().min(2, "Nama minimal 2 karakter."),
+  spesifikasi: optionalTextSchema,
+  satuan: z.string().trim().min(1, "Satuan wajib diisi."),
+  kategori: optionalTextSchema,
+  stokMinimum: z.coerce
+    .number()
+    .int("Stok minimum harus bilangan bulat.")
+    .min(0, "Stok minimum tidak boleh negatif."),
+  locationId: optionalUuidSchema,
+});
+
+export type ItemFormInput = z.infer<typeof itemFormSchema>;
+
+export const locationFormSchema = z.object({
+  kode: z
+    .string()
+    .trim()
+    .min(1, "Kode lokasi wajib diisi.")
+    .max(20, "Kode lokasi maksimal 20 karakter.")
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => /^[A-Z0-9][A-Z0-9-]*$/.test(value),
+      "Kode lokasi hanya boleh huruf, angka, dan strip.",
+    ),
+  nama: z.string().trim().min(2, "Nama lokasi minimal 2 karakter."),
+});
+
+export type LocationFormInput = z.infer<typeof locationFormSchema>;
