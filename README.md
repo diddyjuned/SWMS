@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 1 — Skema database dan seed** (Proyek Next.js + TypeScript + Tailwind sudah jalan; skema Prisma lengkap, migrasi diterapkan ke Supabase, dan data demo terisi).
+Tahap saat ini: **Tahap 2 — Autentikasi dan otorisasi** (login/logout dengan session cookie aman, guard per role, dan admin dapat menambah/nonaktifkan pengguna).
 
 ## Cara menjalankan
 
@@ -49,7 +49,7 @@ src/
   components/   Komponen UI
   lib/
     db.ts       Singleton PrismaClient
-    auth/       Role & konstanta sesi (implementasi auth di tahap berikutnya)
+    auth/       Role, token sesi (session.ts), DAL & guard (dal.ts), logout (actions.ts)
     validators/ Skema Zod bersama (client_uuid)
     stock.ts    getStock() — stok dihitung dari ledger stock_movements
   offline/
@@ -91,6 +91,13 @@ Jika Direct Connection Supabase tidak terjangkau dari jaringan Anda (umumnya kar
 | DEMO-CB-38  | DEMO - Counter Balance 3/8 inci | RAK-B01  | 3         | 5            |
 
 Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B-01).
+
+## Autentikasi & peran
+
+- Login di `/login` (username + kata sandi, diverifikasi bcrypt). Sesi berupa cookie `swms_session` bertanda tangan HMAC (`SESSION_SECRET`), `httpOnly`, `sameSite=lax`, `Secure` di production, kedaluwarsa 7 hari.
+- `src/proxy.ts` melakukan cek optimistik dari cookie: belum masuk → `/login`; role token tidak sesuai → beranda role sendiri (`?akses=ditolak`). Pengecekan aman ke database (termasuk akun nonaktif) dilakukan di DAL `src/lib/auth/dal.ts` (`getCurrentUser`/`requireRole`) pada halaman dan server action.
+- Beranda per role: `/peminta`, `/gudang`, `/approver`, `/admin`. Menu navigasi di header hanya menampilkan menu milik role yang sedang login.
+- Admin mengelola pengguna di `/admin/pengguna`: tambah pengguna (nama, username, kata sandi, role) dan nonaktifkan/aktifkan pengguna. Admin tidak dapat menonaktifkan akunnya sendiri; perubahan tercatat di `audit_logs`.
 
 ## Catatan stack
 
