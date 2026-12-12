@@ -27,7 +27,7 @@ export default function TambahBarangMasukPage(props: PageProps) {
 }
 
 async function TambahBarangMasukContent({ searchParams }: PageProps) {
-  await requireRole("GUDANG");
+  const user = await requireRole("GUDANG");
   await io();
   const clientUuid = randomUUID();
   const defaultTanggal = new Date().toISOString().slice(0, 10);
@@ -85,6 +85,7 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
         </p>
       ) : (
         <GoodsReceiptForm
+          userId={user.id}
           items={items}
           clientUuid={clientUuid}
           defaultTanggal={defaultTanggal}

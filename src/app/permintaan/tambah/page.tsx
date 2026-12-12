@@ -25,7 +25,7 @@ export default function TambahPermintaanPage(props: PageProps) {
 }
 
 async function TambahPermintaanContent({ searchParams }: PageProps) {
-  await requireRole("PEMINTA");
+  const user = await requireRole("PEMINTA");
   await io();
   const clientUuid = randomUUID();
   const { error } = await searchParams;
@@ -75,7 +75,7 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
           Belum ada barang aktif di master. Hubungi petugas gudang/admin.
         </p>
       ) : (
-        <RequestForm items={items} clientUuid={clientUuid} />
+        <RequestForm userId={user.id} items={items} clientUuid={clientUuid} />
       )}
     </main>
   );

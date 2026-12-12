@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/dal";
 import {
-  markAllNotificationsReadAction,
-  markNotificationReadAction,
-} from "./actions";
+  MarkAllReadButton,
+  MarkReadButton,
+} from "@/components/NotificationActions";
 
 export default function NotifikasiPage() {
   return (
@@ -34,16 +34,7 @@ async function NotifikasiContent() {
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
           Notifikasi
         </h1>
-        {unreadCount > 0 ? (
-          <form action={markAllNotificationsReadAction}>
-            <button
-              type="submit"
-              className="min-h-11 rounded-lg border border-slate-300 px-4 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-            >
-              Tandai semua dibaca
-            </button>
-          </form>
-        ) : null}
+        {unreadCount > 0 ? <MarkAllReadButton userId={user.id} /> : null}
       </div>
 
       {notifications.length === 0 ? (
@@ -71,15 +62,10 @@ async function NotifikasiContent() {
                 </p>
               </div>
               {!notification.dibaca ? (
-                <form action={markNotificationReadAction}>
-                  <input type="hidden" name="id" value={notification.id} />
-                  <button
-                    type="submit"
-                    className="min-h-11 rounded-lg bg-slate-900 px-4 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-                  >
-                    Tandai dibaca
-                  </button>
-                </form>
+                <MarkReadButton
+                  userId={user.id}
+                  notificationId={notification.id}
+                />
               ) : null}
             </li>
           ))}

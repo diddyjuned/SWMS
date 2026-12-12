@@ -39,6 +39,79 @@ Next.js (App Router) + TypeScript, Tailwind CSS, Prisma ORM + PostgreSQL (Supaba
 - Master barang: data dummy dulu agar alur bisa langsung diuji.
 - Barang Keluar Darurat: dicatat oleh GUDANG, lalu ditinjau/disetujui APPROVER.
 
+## DESIGN SYSTEM & UI/UX WAJIB
+
+1. Semua halaman harus mengikuti satu Design System yang konsisten.
+2. Gunakan Tailwind CSS sebagai styling foundation.
+3. Gunakan shadcn/ui sebagai komponen dasar, kecuali proyek sudah memiliki component library yang layak dan konsisten.
+4. Gunakan Lucide sebagai icon system.
+5. Buat reusable components untuk Button, Input, Select, Dialog, Table, Badge, Card, Toast, Loading, Empty State, dan Navigation.
+6. Gunakan typography, color palette, spacing, border radius, dan shadow yang konsisten melalui design tokens.
+7. Dashboard menggunakan layout modern, bersih, profesional, dan mudah dipahami petugas gudang.
+8. Desktop menggunakan sidebar dan topbar. Mobile menggunakan navigasi yang sesuai dengan ukuran layar.
+9. UI harus responsive pada smartphone, tablet, dan desktop.
+10. Gunakan Server Components secara default. Client Components hanya untuk interaksi yang memang membutuhkan browser.
+11. Jangan membuat ulang komponen yang sudah tersedia. Periksa komponen existing sebelum membuat yang baru.
+12. Jangan menambahkan dependency UI baru tanpa alasan teknis yang jelas.
+
+## SERVERLESS ARCHITECTURE WAJIB
+
+1. Aplikasi harus kompatibel dengan deployment Next.js Serverless Functions.
+2. Backend harus stateless dan tidak boleh bergantung pada state in-memory antar-request.
+3. Jangan menggunakan background worker, persistent process, atau WebSocket server custom yang membutuhkan proses berjalan terus-menerus.
+4. Gunakan Route Handlers atau Server Actions sesuai kebutuhan.
+5. Semua proses yang membutuhkan waktu lama harus dibuat menjadi batch yang terbatas dan dapat diulang secara aman.
+6. Jangan menyimpan file permanen pada filesystem lokal server.
+7. File upload harus menggunakan object storage.
+8. Database menggunakan Supabase PostgreSQL dengan connection pooling yang sesuai untuk serverless.
+9. Pisahkan konfigurasi koneksi aplikasi dan koneksi migration.
+10. Jangan mengandalkan local server time untuk urutan transaksi atau sinkronisasi. Gunakan waktu server dan mekanisme versioning yang konsisten.
+
+## CODE QUALITY & PERFORMANCE
+
+1. Gunakan TypeScript strict mode.
+2. Hindari duplikasi business logic.
+3. Pisahkan validation, business logic, repository, dan API layer.
+4. Hindari N+1 queries dan penggunaan query tanpa batas pagination.
+5. Gunakan select hanya untuk field yang diperlukan.
+6. Gunakan database indexes berdasarkan pola query aktual.
+7. Hindari client-side JavaScript berlebihan.
+8. Terapkan lazy loading dan code splitting bila bermanfaat.
+9. Jangan cache data stok atau status transaksi secara sembarangan.
+10. Optimasi berdasarkan pengukuran, bukan premature optimization.
+
+## DATABASE & TRANSACTION SAFETY
+
+1. Semua perubahan stok harus melalui stock_movements.
+2. Validasi stok dan insert stock_movements harus berlangsung secara atomik.
+3. Cegah race condition pada transaksi pengeluaran barang.
+4. Gunakan unique constraints untuk idempotency.
+5. Setiap aksi bisnis penting harus mempunyai audit trail.
+6. Operasi yang gagal tidak boleh meninggalkan perubahan data parsial.
+7. Jangan melakukan destructive migration terhadap data existing.
+
+## DEPLOYMENT & QUALITY GATE
+
+1. Deployment target: Vercel + Supabase.
+2. Target biaya pengembangan: Free Tier, selama sesuai ketentuan layanan dan batas penggunaan.
+3. Jangan mengasumsikan Free Tier cocok untuk production komersial atau operasional kritis.
+4. Pisahkan environment Development, Preview, dan Production.
+5. Setiap perubahan harus melewati lint, typecheck, test, dan production build.
+6. Gunakan prisma migrate deploy untuk migration production.
+7. Siapkan database backup dan prosedur restore.
+8. Jangan memasukkan credentials atau secrets ke source code.
+9. Pastikan service worker tidak menggunakan cache lama yang dapat menyebabkan ketidaksesuaian versi aplikasi.
+10. Semua deployment harus mempunyai cara rollback yang jelas.
+
+## ATURAN PENGEMBANGAN LANJUTAN
+
+- Jangan membangun ulang fitur yang telah selesai.
+- Audit implementasi existing sebelum mengubah kode.
+- Pertahankan kompatibilitas database dan data existing.
+- Prioritaskan perubahan kecil, terukur, dan mudah di-review.
+- Jangan menganggap suatu fitur selesai hanya karena UI sudah tampil.
+- Pastikan business logic, database, authorization, dan test benar-benar berfungsi.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

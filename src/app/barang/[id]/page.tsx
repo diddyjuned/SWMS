@@ -6,10 +6,7 @@ import { db } from "@/lib/db";
 import { getStock } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
-import {
-  deleteItemAction,
-  toggleItemActiveAction,
-} from "@/app/barang/actions";
+import ItemActions from "@/components/ItemActions";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -49,7 +46,7 @@ export default function DetailBarangPage(props: PageProps) {
 }
 
 async function DetailBarangContent({ params, searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -192,24 +189,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         >
           Ekspor Mutasi CSV
         </a>
-        <form action={toggleItemActiveAction}>
-          <input type="hidden" name="id" value={item.id} />
-          <button
-            type="submit"
-            className="min-h-12 rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-          >
-            {item.aktif ? "Nonaktifkan" : "Aktifkan"}
-          </button>
-        </form>
-        <form action={deleteItemAction}>
-          <input type="hidden" name="id" value={item.id} />
-          <button
-            type="submit"
-            className="min-h-12 rounded-xl border border-red-300 px-5 font-medium text-red-700 dark:border-red-800 dark:text-red-300"
-          >
-            Hapus Barang
-          </button>
-        </form>
+        <ItemActions userId={user.id} itemId={item.id} aktif={item.aktif} />
       </div>
 
       <section aria-labelledby="riwayat-mutasi" className="flex flex-col gap-3">

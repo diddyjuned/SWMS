@@ -1,4 +1,8 @@
-import { createItemAction, updateItemAction } from "@/app/barang/actions";
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { enqueueOperation, syncNow } from "@/offline/sync";
+import { inputClass, labelClass } from "./uiClasses";
 
 export interface ItemFormValues {
   kode: string;
@@ -11,31 +15,74 @@ export interface ItemFormValues {
 }
 
 interface ItemFormProps {
+  userId: string;
   locations: { id: string; kode: string; nama: string }[];
   /** Bila diisi, form beroperasi sebagai edit untuk barang tersebut. */
   itemId?: string;
   values?: ItemFormValues;
 }
 
-export const inputClass =
-  "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-50";
-
-const labelClass =
-  "mb-1 block font-medium text-slate-800 dark:text-slate-100";
-
 export default function ItemForm({
+  userId,
   locations,
   itemId,
   values,
 }: ItemFormProps) {
   const isEdit = Boolean(itemId);
+  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    const formData = new FormData(event.currentTarget);
+    const payload: Record<string, unknown> = {
+      kode: String(formData.get("kode") ?? ""),
+      nama: String(formData.get("nama") ?? ""),
+      spesifikasi: String(formData.get("spesifikasi") ?? ""),
+      satuan: String(formData.get("satuan") ?? ""),
+      kategori: String(formData.get("kategori") ?? ""),
+      stokMinimum: Number(formData.get("stokMinimum") ?? 0),
+      locationId: String(formData.get("locationId") ?? ""),
+    };
+    if (isEdit && itemId) {
+      payload.id = itemId;
+    }
+
+    await enqueueOperation(userId, {
+      operationType: isEdit ? "ITEM_UPDATE" : "ITEM_CREATE",
+      payload,
+    });
+    if (!isEdit) {
+      formRef.current?.reset();
+    }
+    const summary = await syncNow(userId);
+    setMessage(
+      summary.synced > 0
+        ? "Barang berhasil disinkronkan ke server."
+        : summary.conflict > 0 || summary.failed > 0
+          ? "Tersimpan di perangkat, tetapi gagal/konflik di server. Lihat halaman Sinkronisasi."
+          : summary.authRequired
+            ? "Tersimpan di perangkat. Sesi berakhir, masuk kembali untuk menyinkronkan."
+            : "Tersimpan di perangkat dan akan dikirim otomatis saat koneksi tersedia.",
+    );
+    setSubmitting(false);
+  }
 
   return (
     <form
-      action={isEdit ? updateItemAction : createItemAction}
+      ref={formRef}
+      onSubmit={handleSubmit}
       className="flex flex-col gap-4"
     >
-      {isEdit ? <input type="hidden" name="id" value={itemId} /> : null}
+      {message ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          {message}
+        </p>
+      ) : null}
 
       <div>
         <label htmlFor="kode" className={labelClass}>
@@ -144,9 +191,14 @@ export default function ItemForm({
 
       <button
         type="submit"
-        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        disabled={submitting}
+        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
       >
-        {isEdit ? "Simpan Perubahan" : "Tambah Barang"}
+        {submitting
+          ? "Menyimpan…"
+          : isEdit
+            ? "Simpan Perubahan"
+            : "Tambah Barang"}
       </button>
     </form>
   );

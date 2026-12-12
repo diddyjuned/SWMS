@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -37,6 +38,14 @@ enum ApprovalDecision {
 enum SyncStatus {
   BERHASIL
   GAGAL
+  KONFLIK
+}
+
+enum SyncOperationStatus {
+  DIPROSES
+  BERHASIL
+  KONFLIK
+  GAGAL
 }
 
 model User {
@@ -57,6 +66,7 @@ model User {
   auditLogs           AuditLog[]
   syncLogs            SyncLog[]
   reviewedEmergencies GoodsRequest[]  @relation("EmergencyReviewer")
+  syncOperations      SyncOperation[]
 
   @@map("users")
 }
@@ -248,4 +258,29 @@ model SyncLog {
 
   @@index([entityType, entityId])
   @@map("sync_log")
+}
+
+// Registry idempotency sinkronisasi: satu baris per client_uuid operasi.
+// Berbeda dari sync_log (log aktivitas), tabel ini adalah sumber kebenaran
+// deduplikasi: pengiriman ulang dengan payload sama mengembalikan hasil
+// sebelumnya, payload berbeda pada UUID sama adalah konflik.
+model SyncOperation {
+  id            String              @id @default(uuid()) @db.Uuid
+  clientUuid    String              @unique @map("client_uuid") @db.Uuid
+  operationType String              @map("operation_type")
+  userId        String              @map("user_id") @db.Uuid
+  payloadHash   String              @map("payload_hash")
+  status        SyncOperationStatus
+  resultId      String?             @map("result_id")
+  resultNomor   String?             @map("result_nomor")
+  errorMessage  String?             @map("error_message")
+  schemaVersion Int                 @default(1) @map("schema_version")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([operationType, createdAt])
+  @@map("sync_operations")
 }

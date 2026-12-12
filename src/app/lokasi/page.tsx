@@ -3,7 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import LocationForm from "@/components/LocationForm";
-import { deleteLocationAction } from "./actions";
+import LocationDeleteButton from "@/components/LocationDeleteButton";
 
 type PageProps = {
   searchParams: Promise<{
@@ -33,7 +33,7 @@ export default function LokasiPage(props: PageProps) {
 }
 
 async function LokasiContent({ searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
   const { error, sukses } = await searchParams;
 
   const locations = await db.location.findMany({
@@ -72,7 +72,7 @@ async function LokasiContent({ searchParams }: PageProps) {
         <h2 id="tambah-lokasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Tambah Lokasi
         </h2>
-        <LocationForm />
+        <LocationForm userId={user.id} />
       </section>
 
       <section aria-labelledby="daftar-lokasi" className="flex flex-col gap-3">
@@ -104,15 +104,10 @@ async function LokasiContent({ searchParams }: PageProps) {
                 >
                   Ubah
                 </Link>
-                <form action={deleteLocationAction}>
-                  <input type="hidden" name="id" value={location.id} />
-                  <button
-                    type="submit"
-                    className="min-h-11 rounded-lg border border-red-300 px-4 font-medium text-red-700 dark:border-red-800 dark:text-red-300"
-                  >
-                    Hapus
-                  </button>
-                </form>
+                <LocationDeleteButton
+                  userId={user.id}
+                  locationId={location.id}
+                />
               </li>
             ))}
           </ul>

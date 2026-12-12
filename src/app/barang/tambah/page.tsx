@@ -22,7 +22,7 @@ export default function TambahBarangPage(props: PageProps) {
 }
 
 async function TambahBarangContent({ searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
   const { error } = await searchParams;
 
   const locations = await db.location.findMany({
@@ -48,7 +48,7 @@ async function TambahBarangContent({ searchParams }: PageProps) {
           {errorMessage}
         </p>
       ) : null}
-      <ItemForm locations={locations} />
+      <ItemForm userId={user.id} locations={locations} />
     </main>
   );
 }

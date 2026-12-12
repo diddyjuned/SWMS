@@ -1,8 +1,13 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { defaultCache } from "@serwist/turbopack/worker";
+import {
+  NetworkOnly,
+  Serwist,
+  type RouteMatchCallback,
+  type RuntimeCaching,
+} from "serwist";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -12,12 +17,56 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+const isApiRequest: RouteMatchCallback = ({ url }) =>
+  url.pathname.startsWith("/api/");
+const isLoginPage: RouteMatchCallback = ({ url }) =>
+  url.pathname === "/login";
+
+// API privat (termasuk /api/sync & /api/offline-data) dan halaman login
+// tidak pernah di-cache. Halaman aplikasi lain memakai defaultCache
+// (NetworkFirst) sehingga halaman yang pernah dibuka tersedia offline.
+const runtimeCaching: RuntimeCaching[] = [
+  { matcher: isApiRequest, handler: new NetworkOnly() },
+  { matcher: isLoginPage, handler: new NetworkOnly() },
+  ...defaultCache,
+];
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  runtimeCaching,
+  fallbacks: {
+    entries: [
+      {
+        url: "/~offline",
+        matcher({ request }) {
+          return request.destination === "document";
+        },
+      },
+    ],
+  },
 });
 
 serwist.addEventListeners();
+
+// Background Sync sebagai peningkatan progresif: bangunkan halaman yang
+// terbuka agar mesin sinkronisasi di client mengirim outbox. Sinkronisasi
+// tidak bergantung pada event ini (juga berjalan saat aplikasi dibuka,
+// online kembali, terlihat, atau tombol Sinkron Sekarang ditekan).
+self.addEventListener("sync", (event) => {
+  const syncEvent = event as SyncEvent;
+  if (syncEvent.tag === "swms-sync") {
+    syncEvent.waitUntil(
+      (async () => {
+        const clients = await self.clients.matchAll({
+          includeUncontrolled: true,
+        });
+        for (const client of clients) {
+          client.postMessage({ type: "SWMS_SYNC" });
+        }
+      })(),
+    );
+  }
+});

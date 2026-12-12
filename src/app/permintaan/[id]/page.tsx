@@ -7,7 +7,7 @@ import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import RequestTimeline from "@/components/RequestTimeline";
-import { confirmReceiptAction } from "@/app/permintaan/actions";
+import ConfirmReceiptButton from "@/components/ConfirmReceiptButton";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -130,15 +130,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
             Barang sudah dikeluarkan gudang. Periksa barang yang diterima,
             lalu konfirmasi di bawah ini.
           </p>
-          <form action={confirmReceiptAction}>
-            <input type="hidden" name="id" value={request.id} />
-            <button
-              type="submit"
-              className="min-h-13 w-full rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white"
-            >
-              Konfirmasi Terima
-            </button>
-          </form>
+          <ConfirmReceiptButton userId={user.id} requestId={request.id} />
         </section>
       ) : request.status === "DISETUJUI" ? (
         <p className="rounded-xl border border-slate-200 px-4 py-3 text-slate-600 dark:border-slate-800 dark:text-slate-300">

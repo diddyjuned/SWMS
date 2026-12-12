@@ -1,7 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
 import Link from "next/link";
-import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { getStockMap } from "@/lib/stock";
@@ -9,11 +7,8 @@ import { requireRole } from "@/lib/auth/dal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
-import {
-  checkRequestAction,
-  issueRequestAction,
-} from "@/app/permintaan-gudang/actions";
-import { inputClass } from "@/components/ItemForm";
+import GudangCheckForm from "@/components/GudangCheckForm";
+import IssueRequestForm from "@/components/IssueRequestForm";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -50,9 +45,7 @@ async function DetailPermintaanGudangContent({
   params,
   searchParams,
 }: PageProps) {
-  await requireRole("GUDANG");
-  await io();
-  const issueClientUuid = randomUUID();
+  const user = await requireRole("GUDANG");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -153,38 +146,12 @@ async function DetailPermintaanGudangContent({
           <h2 id="pengecekan-gudang" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
             Pengecekan Gudang
           </h2>
-          <form action={checkRequestAction} className="flex flex-col gap-4">
-            <input type="hidden" name="id" value={request.id} />
-            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-orange-300 bg-orange-50 px-4 font-medium text-orange-900 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200">
-              <input
-                type="checkbox"
-                name="perluPengadaan"
-                value="true"
-                defaultChecked={request.perluPengadaan || anyKurang}
-                className="h-5 w-5 shrink-0"
-              />
-              Perlu Pengadaan (stok tidak mencukupi)
-            </label>
-            <div>
-              <label htmlFor="catatanGudang" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-                Catatan gudang
-              </label>
-              <textarea
-                id="catatanGudang"
-                name="catatanGudang"
-                rows={3}
-                defaultValue={request.catatanGudang ?? ""}
-                placeholder="Contoh: stok hanya 3, perlu pesan 20 pcs dulu."
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-50"
-              />
-            </div>
-            <button
-              type="submit"
-              className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-            >
-              Simpan Pengecekan
-            </button>
-          </form>
+          <GudangCheckForm
+            userId={user.id}
+            requestId={request.id}
+            perluPengadaanDefault={request.perluPengadaan || anyKurang}
+            catatanDefault={request.catatanGudang ?? ""}
+          />
         </section>
       ) : request.status === "DISETUJUI" ? (
         <section aria-labelledby="keluarkan-barang" className="flex flex-col gap-3">
@@ -201,56 +168,18 @@ async function DetailPermintaanGudangContent({
               Catatan gudang: {request.catatanGudang}
             </p>
           ) : null}
-          <form action={issueRequestAction} className="flex flex-col gap-4">
-            <input type="hidden" name="id" value={request.id} />
-            <input type="hidden" name="issueClientUuid" value={issueClientUuid} />
-            {request.items.map((row) => {
-              const stock = stocks.get(row.item.id) ?? 0;
-              const sisa = row.jumlahDiminta - row.jumlahDikeluarkan;
-              const defaultJumlah = Math.max(0, Math.min(sisa, stock));
-              const maxJumlah = Math.max(0, Math.min(sisa, stock));
-              return (
-                <div key={row.item.id} className="flex flex-wrap items-end gap-3">
-                  <input type="hidden" name="itemId" value={row.item.id} />
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="font-medium text-slate-900 dark:text-slate-50">
-                      {row.item.nama}
-                    </p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      {row.item.kode} · disetujui {row.jumlahDiminta}{" "}
-                      {row.item.satuan} · stok tersedia {stock}{" "}
-                      {row.item.satuan}
-                    </p>
-                  </div>
-                  <div className="w-32">
-                    <label
-                      htmlFor={`jumlah-${row.item.id}`}
-                      className="mb-1 block font-medium text-slate-800 dark:text-slate-100"
-                    >
-                      Jumlah dikeluarkan
-                    </label>
-                    <input
-                      id={`jumlah-${row.item.id}`}
-                      name="jumlah"
-                      type="number"
-                      required
-                      min={0}
-                      max={maxJumlah}
-                      step={1}
-                      defaultValue={defaultJumlah}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-            <button
-              type="submit"
-              className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-            >
-              Keluarkan Barang
-            </button>
-          </form>
+          <IssueRequestForm
+            userId={user.id}
+            requestId={request.id}
+            rows={request.items.map((row) => ({
+              itemId: row.item.id,
+              nama: row.item.nama,
+              kode: row.item.kode,
+              satuan: row.item.satuan,
+              sisaDisetujui: row.jumlahDiminta - row.jumlahDikeluarkan,
+              stock: stocks.get(row.item.id) ?? 0,
+            }))}
+          />
         </section>
       ) : (
         <p className="rounded-xl border border-slate-200 px-4 py-3 text-slate-600 dark:border-slate-800 dark:text-slate-300">

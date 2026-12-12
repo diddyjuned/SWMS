@@ -1,0 +1,56 @@
+"use client";
+
+import { useState } from "react";
+import { enqueueOperation, syncNow } from "@/offline/sync";
+
+interface ReviewButtonProps {
+  userId: string;
+  requestId: string;
+}
+
+export default function ReviewButton({
+  userId,
+  requestId,
+}: ReviewButtonProps) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleClick() {
+    if (submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    await enqueueOperation(userId, {
+      operationType: "EMERGENCY_REVIEW",
+      payload: { request_id: requestId },
+    });
+    const summary = await syncNow(userId);
+    setMessage(
+      summary.synced > 0
+        ? "Tanda sudah ditinjau berhasil disinkronkan."
+        : summary.conflict > 0 || summary.failed > 0
+          ? "Tersimpan di perangkat, tetapi gagal/konflik di server."
+          : summary.authRequired
+            ? "Tersimpan di perangkat. Sesi berakhir, masuk kembali untuk menyinkronkan."
+            : "Tersimpan di perangkat dan akan dikirim otomatis saat koneksi tersedia.",
+    );
+    setSubmitting(false);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {message ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          {message}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={submitting}
+        className="min-h-13 w-full rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
+      >
+        {submitting ? "Menyimpan…" : "Tandai Sudah Ditinjau"}
+      </button>
+    </div>
+  );
+}

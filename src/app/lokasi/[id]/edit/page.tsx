@@ -25,7 +25,7 @@ export default function EditLokasiPage(props: PageProps) {
 }
 
 async function EditLokasiContent({ params, searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -61,6 +61,7 @@ async function EditLokasiContent({ params, searchParams }: PageProps) {
         </p>
       ) : null}
       <LocationForm
+        userId={user.id}
         locationId={location.id}
         values={{ kode: location.kode, nama: location.nama }}
       />

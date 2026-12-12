@@ -4,6 +4,7 @@ import { MovementType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { getCurrentUser } from "@/lib/auth/dal";
+import LocalStockSnapshot from "@/components/LocalStockSnapshot";
 
 function signedAmount(tipe: MovementType, jumlah: number): string {
   if (tipe === MovementType.KELUAR) return `-${jumlah}`;
@@ -244,6 +245,8 @@ async function DashboardContent() {
           </ul>
         )}
       </section>
+
+      <LocalStockSnapshot userId={user.id} />
     </main>
   );
 }

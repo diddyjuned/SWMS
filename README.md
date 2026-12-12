@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 7 — Dashboard dan pelacakan** (kartu ringkasan + mutasi terbaru yang konsisten dengan ledger, pencarian dokumen/barang dengan timeline & lokasi rak, notifikasi reorder-point otomatis, dan ekspor mutasi CSV).
+Tahap saat ini: **Tahap 8 — Offline-first, PWA & sinkronisasi serverless** (Serwist + Dexie per akun, outbox untuk semua mutasi inti, `POST /api/sync` idempotent & roles diverifikasi server, foto surat ke Supabase Storage).
 
 ## Cara menjalankan
 
@@ -53,8 +53,8 @@ src/
     validators/ Skema Zod bersama (client_uuid)
     stock.ts    getStock() — stok dihitung dari ledger stock_movements
   offline/
-    dexie/      Database lokal IndexedDB (Dexie)
-    sync/       Antrian & sinkronisasi (implementasi di tahap offline)
+    dexie/      Database lokal IndexedDB per akun (Dexie v2)
+    sync/       Mesin outbox & sinkronisasi client (enqueue, pull, syncNow)
 prisma/
   schema.prisma Skema database lengkap (users, items, requests, stock_movements, dst.)
   migrations/   Riwayat migrasi Prisma
@@ -137,6 +137,22 @@ Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di
 - **Pelacakan** (`/pelacakan`, semua role): cari berdasarkan nomor permintaan (`REQ-…`), nomor surat masuk, atau nama/kode/spesifikasi barang. Hasil menampilkan timeline lengkap dokumen (siapa, kapan, status — dari `audit_logs`), tabel item, serta untuk barang: lokasi rak, stok saat ini, dan mutasi terbaru. PEMINTA hanya dapat melacak permintaannya sendiri.
 - **Notifikasi stok minimum (reorder point)**: ketika stok **jatuh melewati** stok minimum akibat pengeluaran (barang keluar permintaan maupun darurat), sistem otomatis membuat notifikasi untuk semua GUDANG & ADMIN aktif dalam transaksi yang sama — hanya pada perpindahan ≥ minimum → < minimum, bukan setiap mutasi saat sudah di bawah. Notifikasi tampil di `/notifikasi` dan pada ikon lonceng header (dengan badge jumlah belum dibaca).
 - **Ekspor CSV**: tombol di Dashboard (semua mutasi) dan di detail barang (mutasi satu barang) mengunduh `/api/ekspor-mutasi` (hanya ADMIN/GUDANG) berisi waktu, kode/nama barang, tipe, jumlah ledger, satuan, referensi & nomor dokumen, user, dan `client_uuid` (maks. 5000 baris terbaru).
+
+## Offline-first, PWA & sinkronisasi
+
+Arsitektur: client menyimpan data & antrean di IndexedDB (Dexie, **database terpisah per akun** `swms-kapal-<userId>` — tidak ada password/session di IndexedDB), server hanya menerima operasi lewat `POST /api/sync` (stateless, cocok Serverless Functions + Supabase pooler), dan `stock_movements` tetap satu-satunya sumber kebenaran stok (stok lokal hanyalah snapshot terakhir tersinkronisasi).
+
+- **PWA (Serwist Turbopack)**: manifest + ikon 192/512 (dapat di-install), precache shell & halaman `/~offline`, `NetworkFirst` untuk halaman yang pernah dibuka, tetapi **`/api/*` dan `/login` selalu `NetworkOnly`** (tidak meng-cache API privat/sesi). Service worker baru aktif penuh di production build (`npm run build` + `npm start`), bukan di `next dev`.
+- **Data lokal Dexie** (versi 2, dengan migrasi dari skema stub v1): master barang, lokasi, snapshot stok + waktu server terakhir, permintaan pengguna, outbox, dan status sinkronisasi. Ditarik dari `GET /api/offline-data` (terfilter role di server) setiap sinkronisasi berhasil.
+- **Outbox**: semua mutasi client (barang masuk, permintaan, cek gudang, approval, pengeluaran, konfirmasi, darurat, tinjau darurat, tanda dibaca notifikasi, CRUD barang/lokasi, dan CRUD pengguna admin) selalu disimpan dulu ke outbox (`client_uuid`, `operation_type`, `payload`, `dependency_id`, `schema_version`, `attempt_count`, `error_message`, status PENDING/SYNCING/SYNCED/FAILED/CONFLICT), lalu dikirim berurutan per batch maks. 10. Operasi di belakang dependensi yang gagal ditandai CONFLICT tanpa dikirim; konflik bisnis tidak di-retry otomatis; kegagalan koneksi di-retry dengan exponential backoff + jitter; sesi berakhir menghentikan sinkronisasi tanpa menghilangkan antrean; antrean tidak pernah berpindah antar akun.
+- **Server sync** (`POST /api/sync`): sesi diverifikasi dari cookie (identitas dari client tidak dipercaya), payload divalidasi Zod per tipe operasi, role per operasi diverifikasi, dependensi `request_client_uuid` di-resolve dari registry/hasil batch sebelumnya. Hasil per operasi: `SUCCESS` / `CONFLICT` / `FAILED` / `AUTH_REQUIRED` (401). Tiap operasi diproses atomik dalam transaksinya sendiri (registry `sync_operations` + bisnis + audit + notifikasi), timeout transaksi dinaikkan untuk latensi pooler.
+- **Idempotency**: tabel `sync_operations` (`client_uuid` unik + hash payload). Kirim ulang payload identik → hasil sebelumnya; UUID sama dengan payload berbeda → CONFLICT; dua request bersamaan aman karena unique constraint + penanganan race. `sync_log` tetap hanya log aktivitas sinkronisasi (upsert per `client_uuid`), bukan mekanisme idempotency.
+- **Stok & konkurensi**: pengeluaran/darurat mengunci baris permintaan & item (`SELECT … FOR UPDATE`), menghitung stok ledger server di dalam transaksi yang sama dengan insert `stock_movements`, dan menolak stok negatif dengan pesan jelas (CONFLICT). Transaksi offline yang belum diterima server berstatus antrean lokal, tidak mengurangi stok resmi.
+- **Pemicu sinkronisasi**: saat aplikasi dibuka (pull lalu sync), event `online`, tab kembali terlihat/focus, tombol **Sinkron Sekarang** (bar status & halaman `/sinkronisasi`), dan Background Sync sebagai progressive enhancement. Bar status di header menampilkan Online/Offline, jumlah antrean/gagal/konflik, waktu sinkronisasi terakhir, dan tombol Sinkron Sekarang; halaman `/sinkronisasi` merinci status tiap operasi + penyebab gagal dan tombol Coba Lagi untuk FAILED.
+- **Foto surat**: disimpan sebagai Blob di outbox saat offline, lalu diunggah ke **Supabase Storage** bucket `goods-receipts` oleh server sync (data URL → object storage; jalankan `scripts/setup-storage.sql` sekali di proyek Supabase). Tidak ada file permanen di filesystem server.
+- **Koneksi database**: runtime memakai `DATABASE_URL` (pooler, untuk Prisma Client/serverless), migrasi memakai `DIRECT_URL` (`directUrl` Prisma). Untuk production gunakan `prisma migrate deploy`.
+
+Pengujian offline manual: buka aplikasi di production build, login, biarkan sinkronisasi awal selesai, lalu aktifkan mode Offline di DevTools (atau hentikan `npm start`) → Dashboard tetap terbuka dari cache dan panel “Stok Terakhir Tersinkronisasi” menampilkan data Dexie. Buat permintaan saat offline → bar status menunjukkan 1 antrean; aktifkan kembali koneksi / tekan **Sinkron Sekarang** → antrean terkirim otomatis dan permintaan muncul di daftar server.
 
 ## Catatan stack
 

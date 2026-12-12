@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateStock, type StockMovementLike } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
-import { inputClass } from "@/components/ItemForm";
+import { inputClass } from "@/components/uiClasses";
 
 type PageProps = {
   searchParams: Promise<{

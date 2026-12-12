@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Bell, LayoutDashboard, Search } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/dal";
+import SyncStatusBar from "./SyncStatusBar";
 import { logoutAction } from "@/lib/auth/actions";
 import { roleHomePath, type Role } from "@/lib/auth";
 
@@ -71,15 +73,22 @@ async function UserNav() {
     "inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800";
 
   return (
-    <nav className="ml-auto flex flex-wrap items-center gap-2" aria-label="Navigasi utama">
+    <>
+      <SyncStatusBar userId={user.id} />
+      <nav className="ml-auto flex flex-wrap items-center gap-2" aria-label="Navigasi utama">
       <Link href="/" className={navLinkClass}>
         Beranda
       </Link>
-      <Link href="/dashboard" className={navLinkClass}>
+      <Link href="/dashboard" className={`${navLinkClass} gap-1.5`}>
+        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
         Dashboard
       </Link>
-      <Link href="/pelacakan" className={navLinkClass}>
+      <Link href="/pelacakan" className={`${navLinkClass} gap-1.5`}>
+        <Search className="h-4 w-4" aria-hidden="true" />
         Pelacakan
+      </Link>
+      <Link href="/sinkronisasi" className={navLinkClass}>
+        Sinkronisasi
       </Link>
       {ROLE_MENUS[user.role].map((menu) => (
         <Link
@@ -99,21 +108,7 @@ async function UserNav() {
         }
         className="relative inline-flex min-h-11 items-center rounded-lg px-3 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          className="h-6 w-6"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0"
-          />
-        </svg>
+        <Bell className="h-6 w-6" aria-hidden="true" />
         <span className="sr-only">Notifikasi</span>
         {unreadCount > 0 ? (
           <span
@@ -138,6 +133,7 @@ async function UserNav() {
           Keluar
         </button>
       </form>
-    </nav>
+      </nav>
+    </>
   );
 }

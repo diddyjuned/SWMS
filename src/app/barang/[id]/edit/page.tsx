@@ -25,7 +25,7 @@ export default function EditBarangPage(props: PageProps) {
 }
 
 async function EditBarangContent({ params, searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -79,6 +79,7 @@ async function EditBarangContent({ params, searchParams }: PageProps) {
         </p>
       ) : null}
       <ItemForm
+        userId={user.id}
         locations={locations}
         itemId={item.id}
         values={{

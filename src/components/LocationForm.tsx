@@ -1,29 +1,70 @@
-import {
-  createLocationAction,
-  updateLocationAction,
-} from "@/app/lokasi/actions";
-import { inputClass } from "./ItemForm";
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { enqueueOperation, syncNow } from "@/offline/sync";
+import { inputClass, labelClass } from "./uiClasses";
 
 interface LocationFormProps {
+  userId: string;
   locationId?: string;
   values?: { kode: string; nama: string };
 }
 
-const labelClass =
-  "mb-1 block font-medium text-slate-800 dark:text-slate-100";
-
 export default function LocationForm({
+  userId,
   locationId,
   values,
 }: LocationFormProps) {
   const isEdit = Boolean(locationId);
+  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+    const formData = new FormData(event.currentTarget);
+    const payload: Record<string, unknown> = {
+      kode: String(formData.get("kode") ?? ""),
+      nama: String(formData.get("nama") ?? ""),
+    };
+    if (isEdit && locationId) {
+      payload.id = locationId;
+    }
+
+    await enqueueOperation(userId, {
+      operationType: isEdit ? "LOCATION_UPDATE" : "LOCATION_CREATE",
+      payload,
+    });
+    if (!isEdit) {
+      formRef.current?.reset();
+    }
+    const summary = await syncNow(userId);
+    setMessage(
+      summary.synced > 0
+        ? "Lokasi berhasil disinkronkan ke server."
+        : summary.conflict > 0 || summary.failed > 0
+          ? "Tersimpan di perangkat, tetapi gagal/konflik di server. Lihat halaman Sinkronisasi."
+          : summary.authRequired
+            ? "Tersimpan di perangkat. Sesi berakhir, masuk kembali untuk menyinkronkan."
+            : "Tersimpan di perangkat dan akan dikirim otomatis saat koneksi tersedia.",
+    );
+    setSubmitting(false);
+  }
 
   return (
     <form
-      action={isEdit ? updateLocationAction : createLocationAction}
+      ref={formRef}
+      onSubmit={handleSubmit}
       className="flex flex-col gap-4"
     >
-      {isEdit ? <input type="hidden" name="id" value={locationId} /> : null}
+      {message ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          {message}
+        </p>
+      ) : null}
       <div>
         <label htmlFor="kode" className={labelClass}>
           Kode rak/bin
@@ -55,9 +96,10 @@ export default function LocationForm({
       </div>
       <button
         type="submit"
-        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        disabled={submitting}
+        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
       >
-        {isEdit ? "Simpan Perubahan" : "Tambah Lokasi"}
+        {submitting ? "Menyimpan…" : isEdit ? "Simpan Perubahan" : "Tambah Lokasi"}
       </button>
     </form>
   );

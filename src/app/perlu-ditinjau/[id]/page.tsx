@@ -7,7 +7,7 @@ import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import RequestTimeline from "@/components/RequestTimeline";
-import { markEmergencyReviewedAction } from "@/app/perlu-ditinjau/actions";
+import ReviewButton from "@/components/ReviewButton";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -29,7 +29,7 @@ async function DetailPerluDitinjauContent({
   params,
   searchParams,
 }: PageProps) {
-  await requireRole("APPROVER", "ADMIN");
+  const user = await requireRole("APPROVER", "ADMIN");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -121,15 +121,7 @@ async function DetailPerluDitinjauContent({
       </section>
 
       {!alreadyReviewed ? (
-        <form action={markEmergencyReviewedAction}>
-          <input type="hidden" name="id" value={request.id} />
-          <button
-            type="submit"
-            className="min-h-13 w-full rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-          >
-            Tandai Sudah Ditinjau
-          </button>
-        </form>
+        <ReviewButton userId={user.id} requestId={request.id} />
       ) : null}
 
       <section aria-labelledby="timeline-darurat" className="flex flex-col gap-3">

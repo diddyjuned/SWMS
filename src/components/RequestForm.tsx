@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { createRequestAction } from "@/app/permintaan/actions";
-import { inputClass } from "./ItemForm";
+import { useRef, useState, type FormEvent } from "react";
+import { enqueueOperation, syncNow } from "@/offline/sync";
+import { inputClass } from "./uiClasses";
 
 interface RequestFormProps {
+  userId: string;
   items: { id: string; label: string }[];
   clientUuid: string;
 }
@@ -13,10 +14,15 @@ const labelClass =
   "mb-1 block font-medium text-slate-800 dark:text-slate-100";
 
 export default function RequestForm({
+  userId,
   items,
   clientUuid,
 }: RequestFormProps) {
   const [rows, setRows] = useState<string[]>([""]);
+  const [currentUuid, setCurrentUuid] = useState(clientUuid);
+  const [message, setMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   function updateRow(index: number, itemId: string) {
     setRows((current) =>
@@ -30,9 +36,56 @@ export default function RequestForm({
     );
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setMessage(null);
+
+    const formData = new FormData(event.currentTarget);
+    const itemIds = formData.getAll("itemId").map(String);
+    const quantities = formData.getAll("jumlah").map(String);
+
+    await enqueueOperation(userId, {
+      operationType: "REQUEST_CREATE",
+      payload: {
+        keperluan: String(formData.get("keperluan") ?? ""),
+        items: itemIds.map((itemId, index) => ({
+          item_id: itemId,
+          jumlah: Number(quantities[index] ?? 0),
+        })),
+      },
+    });
+    setCurrentUuid(crypto.randomUUID());
+    setRows([""]);
+    formRef.current?.reset();
+
+    const summary = await syncNow(userId);
+    setMessage(
+      summary.synced > 0
+        ? "Permintaan berhasil disinkronkan ke server."
+        : summary.conflict > 0 || summary.failed > 0
+          ? "Tersimpan di perangkat, tetapi ada operasi yang gagal/konflik. Lihat halaman Sinkronisasi."
+          : summary.authRequired
+            ? "Tersimpan di perangkat. Sesi berakhir, masuk kembali untuk menyinkronkan."
+            : "Tersimpan di perangkat dan akan dikirim otomatis saat koneksi tersedia.",
+    );
+    setSubmitting(false);
+  }
+
   return (
-    <form action={createRequestAction} className="flex flex-col gap-4">
-      <input type="hidden" name="clientUuid" value={clientUuid} required />
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-4"
+    >
+      <input type="hidden" name="clientUuid" value={currentUuid} required />
+
+      {message ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          {message}
+        </p>
+      ) : null}
 
       <fieldset className="flex flex-col gap-3 rounded-xl border border-slate-200 px-4 py-4 dark:border-slate-800">
         <legend className="px-1 font-semibold text-slate-900 dark:text-slate-50">
@@ -111,9 +164,10 @@ export default function RequestForm({
 
       <button
         type="submit"
-        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        disabled={submitting}
+        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
       >
-        Ajukan Permintaan
+        {submitting ? "Menyimpan…" : "Ajukan Permintaan"}
       </button>
     </form>
   );

@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
-import { decideRequestAction } from "@/app/persetujuan/actions";
+import ApprovalDecisionForm from "@/components/ApprovalDecisionForm";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -35,7 +35,7 @@ export default function DetailPersetujuanPage(props: PageProps) {
 }
 
 async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
-  await requireRole("APPROVER");
+  const user = await requireRole("APPROVER");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -61,9 +61,6 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
       : sukses === "ditolak"
         ? "Permintaan berhasil ditolak. Peminta dan gudang telah diberi notifikasi."
         : undefined;
-
-  const textareaClass =
-    "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-50";
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
@@ -134,52 +131,24 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
           <h2 id="keputusan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
             Keputusan Approver
           </h2>
-          <form action={decideRequestAction} className="flex flex-col gap-3">
-            <input type="hidden" name="id" value={request.id} />
-            <input type="hidden" name="keputusan" value="DISETUJUI" />
-            <div>
-              <label htmlFor="catatan-setuju" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-                Catatan persetujuan
-              </label>
-              <textarea
-                id="catatan-setuju"
-                name="catatan"
-                required
-                rows={2}
-                placeholder="Catatan untuk peminta dan gudang"
-                className={textareaClass}
-              />
-            </div>
-            <button
-              type="submit"
-              className="min-h-13 rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white"
-            >
-              Setujui Permintaan
-            </button>
-          </form>
-          <form action={decideRequestAction} className="flex flex-col gap-3">
-            <input type="hidden" name="id" value={request.id} />
-            <input type="hidden" name="keputusan" value="DITOLAK" />
-            <div>
-              <label htmlFor="catatan-tolak" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-                Alasan penolakan
-              </label>
-              <textarea
-                id="catatan-tolak"
-                name="catatan"
-                required
-                rows={2}
-                placeholder="Alasan wajib diisi"
-                className={textareaClass}
-              />
-            </div>
-            <button
-              type="submit"
-              className="min-h-13 rounded-xl bg-red-700 px-6 py-3 font-semibold text-white"
-            >
-              Tolak Permintaan
-            </button>
-          </form>
+          <ApprovalDecisionForm
+            userId={user.id}
+            requestId={request.id}
+            keputusan="DISETUJUI"
+            labelCatatan="Catatan persetujuan"
+            labelTombol="Setujui Permintaan"
+            idPrefix="setuju"
+            buttonClassName="bg-emerald-700"
+          />
+          <ApprovalDecisionForm
+            userId={user.id}
+            requestId={request.id}
+            keputusan="DITOLAK"
+            labelCatatan="Alasan penolakan"
+            labelTombol="Tolak Permintaan"
+            idPrefix="tolak"
+            buttonClassName="bg-red-700"
+          />
         </section>
       ) : latestApproval ? (
         <section

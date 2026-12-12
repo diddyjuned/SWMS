@@ -11,7 +11,7 @@ import RequestItemsTable from "@/components/RequestItemsTable";
 import RequestTimeline, {
   type TimelineEvent,
 } from "@/components/RequestTimeline";
-import { inputClass } from "@/components/ItemForm";
+import { inputClass } from "@/components/uiClasses";
 
 type PageProps = {
   searchParams: Promise<{ q?: string | string[] }>;
