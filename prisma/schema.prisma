@@ -1,0 +1,11 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Model bisnis (users, items, stock_movements, requests, audit_logs, dst.)
+// ditambahkan pada tahap database berikutnya.
