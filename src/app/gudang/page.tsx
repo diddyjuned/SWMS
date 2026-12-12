@@ -21,6 +21,12 @@ export default function GudangPage(props: PageProps) {
         >
           Daftar Barang
         </Link>
+        <Link
+          href="/barang-masuk/tambah"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        >
+          Input Barang Masuk
+        </Link>
       </RoleHomeContent>
     </Suspense>
   );

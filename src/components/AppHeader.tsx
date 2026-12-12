@@ -9,6 +9,7 @@ const ROLE_MENUS: Record<Role, { href: string; label: string }[]> = {
   GUDANG: [
     { href: "/gudang", label: "Beranda Gudang" },
     { href: "/barang", label: "Daftar Barang" },
+    { href: "/barang-masuk", label: "Barang Masuk" },
     { href: "/lokasi", label: "Lokasi" },
   ],
   APPROVER: [{ href: "/approver", label: "Beranda Approver" }],

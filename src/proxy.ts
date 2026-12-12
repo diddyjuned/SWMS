@@ -9,6 +9,7 @@ const PROTECTED_PREFIXES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/approver", roles: ["APPROVER"] },
   { prefix: "/admin", roles: ["ADMIN"] },
   { prefix: "/barang", roles: ["ADMIN", "GUDANG"] },
+  { prefix: "/barang-masuk", roles: ["GUDANG"] },
   { prefix: "/lokasi", roles: ["ADMIN", "GUDANG"] },
 ];
 

@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 3 — Master barang dan lokasi** (CRUD barang & lokasi untuk ADMIN/GUDANG, pencarian cepat, filter lokasi, stok saat ini dengan badge stok minimum, dan detail mutasi).
+Tahap saat ini: **Tahap 4 — Barang masuk** (form surat pengantar untuk GUDANG; receipt + mutasi MASUK dalam satu transaksi; upload foto surat opsional; riwayat barang masuk).
 
 ## Cara menjalankan
 
@@ -106,6 +106,13 @@ Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B
 - Detail barang di `/barang/[id]`: stok saat ini, lokasi, dan riwayat mutasi dari tabel `stock_movements` (terbaru dulu). Barang yang sudah pernah bermutasi tidak dapat dihapus (ledger harus utuh) — gunakan **Nonaktifkan**; hapus hanya bisa untuk barang tanpa riwayat.
 - Lokasi rak/bin dikelola di `/lokasi` (tambah, ubah, hapus; lokasi yang masih dipakai barang tidak dapat dihapus).
 - Semua perubahan master data tercatat di `audit_logs`. Role PEMINTA/APPROVER tidak dapat membuka halaman barang/lokasi.
+
+## Barang masuk (GUDANG)
+
+- Input barang masuk di `/barang-masuk/tambah` mengikuti surat pengantar: nomor surat, tanggal, pengirim, daftar item (dapat menambah baris; item yang sama dipilih dua kali akan dijumlahkan), jumlah, catatan, dan **foto surat opsional** (JPG/PNG/WebP maks. 5 MB, tersimpan di `public/uploads/goods-receipts/` saat pengembangan — pindahkan ke object storage untuk production).
+- Nomor surat kosong akan dibuat otomatis berpola `BM-<tahun>-XXXX`. Setiap submit membawa `client_uuid`; pengiriman ulang dengan `client_uuid` sama bersifat idempotent (tidak membuat stok ganda).
+- Penyimpanan bersifat atomik: `goods_receipt` + `goods_receipt_items` + `stock_movements` tipe **MASUK** (dan `audit_logs`) dibuat dalam satu transaksi database. Bila satu item gagal, seluruhnya dibatalkan.
+- Riwayat di `/barang-masuk`, detail per surat di `/barang-masuk/[id]` (termasuk foto dan stok sekarang tiap item). Mutasi juga langsung terlihat di detail barang (`/barang/[id]`, referensi `GOODS_RECEIPT`).
 
 ## Catatan stack
 

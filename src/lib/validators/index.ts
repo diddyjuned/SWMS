@@ -87,3 +87,43 @@ export const locationFormSchema = z.object({
 });
 
 export type LocationFormInput = z.infer<typeof locationFormSchema>;
+
+export const goodsReceiptSchema = z.object({
+  // Nomor surat dari kertas; kosong berarti dibuat otomatis (BM-<tahun>-XXXX).
+  nomorSurat: z
+    .string()
+    .trim()
+    .max(30, "Nomor surat maksimal 30 karakter.")
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => value === "" || /^[A-Z0-9][A-Z0-9./-]*$/.test(value),
+      "Nomor surat hanya boleh huruf, angka, strip, titik, dan garis miring.",
+    )
+    .optional(),
+  tanggal: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus berformat YYYY-MM-DD.")
+        .transform((value) => new Date(`${value}T00:00:00.000Z`)),
+    ])
+    .optional(),
+  pengirim: z.string().trim().min(2, "Pengirim minimal 2 karakter."),
+  catatan: optionalTextSchema,
+  clientUuid: z.uuid(),
+});
+
+export type GoodsReceiptInput = z.infer<typeof goodsReceiptSchema>;
+
+export const goodsReceiptItemSchema = z.object({
+  itemId: z.uuid(),
+  jumlah: z.coerce
+    .number()
+    .int("Jumlah harus bilangan bulat.")
+    .positive("Jumlah harus lebih dari 0."),
+});
+
+export type GoodsReceiptItemInput = z.infer<
+  typeof goodsReceiptItemSchema
+>;

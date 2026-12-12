@@ -37,6 +37,10 @@ yarn-error.log*
 # serwist (generated service worker, if any)
 public/sw*
 
+# foto upload surat pengantar (disimpan lokal saat pengembangan)
+public/uploads/goods-receipts/*
+!public/uploads/goods-receipts/.gitkeep
+
 # vercel
 .vercel
 

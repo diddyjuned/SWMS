@@ -38,3 +38,34 @@ export async function getStock(
   });
   return calculateStock(movements);
 }
+
+/** Stok banyak item sekaligus dalam satu query groupBy. */
+export async function getStockMap(
+  itemIds: string[],
+  client: StockMovementClient = db,
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>(
+    itemIds.map((itemId) => [itemId, 0]),
+  );
+  if (itemIds.length === 0) {
+    return result;
+  }
+
+  const grouped = await client.stockMovement.groupBy({
+    by: ["itemId", "tipe"],
+    where: { itemId: { in: itemIds } },
+    _sum: { jumlah: true },
+  });
+
+  const movementsByItem = new Map<string, StockMovementLike[]>();
+  for (const row of grouped) {
+    const list = movementsByItem.get(row.itemId) ?? [];
+    list.push({ tipe: row.tipe, jumlah: row._sum.jumlah ?? 0 });
+    movementsByItem.set(row.itemId, list);
+  }
+
+  for (const itemId of itemIds) {
+    result.set(itemId, calculateStock(movementsByItem.get(itemId) ?? []));
+  }
+  return result;
+}
