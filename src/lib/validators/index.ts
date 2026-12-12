@@ -127,3 +127,40 @@ export const goodsReceiptItemSchema = z.object({
 export type GoodsReceiptItemInput = z.infer<
   typeof goodsReceiptItemSchema
 >;
+
+export const createRequestSchema = z.object({
+  keperluan: z.string().trim().min(3, "Keperluan minimal 3 karakter."),
+  clientUuid: z.uuid(),
+});
+
+export type CreateRequestInput = z.infer<typeof createRequestSchema>;
+
+export const requestItemSchema = z.object({
+  itemId: z.uuid(),
+  jumlah: z.coerce
+    .number()
+    .int("Jumlah harus bilangan bulat.")
+    .positive("Jumlah harus lebih dari 0."),
+});
+
+export type RequestItemInput = z.infer<typeof requestItemSchema>;
+
+export const gudangCheckSchema = z.object({
+  // Checkbox yang tidak dicentang tidak ikut terkirim; action meneruskan
+  // "false" secara eksplisit bila field ini absen.
+  perluPengadaan: z
+    .union([z.literal("true"), z.literal("false")])
+    .transform((value) => value === "true"),
+  catatanGudang: optionalTextSchema,
+});
+
+export type GudangCheckInput = z.infer<typeof gudangCheckSchema>;
+
+export const approvalDecisionSchema = z.object({
+  keputusan: z.enum(["DISETUJUI", "DITOLAK"]),
+  catatan: z.string().trim().min(1, "Catatan wajib diisi."),
+});
+
+export type ApprovalDecisionInput = z.infer<
+  typeof approvalDecisionSchema
+>;

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import RoleHomeContent from "@/components/RoleHomeContent";
 
 type PageProps = {
@@ -11,9 +12,16 @@ export default function ApproverPage(props: PageProps) {
       <RoleHomeContent
         role="APPROVER"
         title="Beranda Approver"
-        description="Setujui atau tolak permintaan barang. Fitur approval dibangun pada tahap berikutnya."
+        description="Periksa permintaan yang menunggu dan setujui atau tolak dengan catatan."
         searchParams={props.searchParams}
-      />
+      >
+        <Link
+          href="/persetujuan"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-6 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        >
+          Menunggu Persetujuan
+        </Link>
+      </RoleHomeContent>
     </Suspense>
   );
 }

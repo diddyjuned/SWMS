@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 4 — Barang masuk** (form surat pengantar untuk GUDANG; receipt + mutasi MASUK dalam satu transaksi; upload foto surat opsional; riwayat barang masuk).
+Tahap saat ini: **Tahap 5 — Permintaan dan approval** (PEMINTA mengajukan, GUDANG mengecek stok & menandai Perlu Pengadaan, APPROVER menyetujui/menolak dengan catatan; notifikasi in-app; nomor `REQ-YYYYMM-XXXX`).
 
 ## Cara menjalankan
 
@@ -113,6 +113,16 @@ Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B
 - Nomor surat kosong akan dibuat otomatis berpola `BM-<tahun>-XXXX`. Setiap submit membawa `client_uuid`; pengiriman ulang dengan `client_uuid` sama bersifat idempotent (tidak membuat stok ganda).
 - Penyimpanan bersifat atomik: `goods_receipt` + `goods_receipt_items` + `stock_movements` tipe **MASUK** (dan `audit_logs`) dibuat dalam satu transaksi database. Bila satu item gagal, seluruhnya dibatalkan.
 - Riwayat di `/barang-masuk`, detail per surat di `/barang-masuk/[id]` (termasuk foto dan stok sekarang tiap item). Mutasi juga langsung terlihat di detail barang (`/barang/[id]`, referensi `GOODS_RECEIPT`).
+
+## Permintaan & approval
+
+Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di tahap berikutnya).
+
+- **PEMINTA** (`/permintaan`, `/permintaan/tambah`, `/permintaan/[id]`): membuat permintaan (daftar item + jumlah + keperluan), nomor otomatis `REQ-YYYYMM-XXXX`, status awal `DIAJUKAN`. Daftar milik sendiri dan timeline status dari `audit_logs`.
+- **GUDANG** (`/permintaan-gudang`, `/permintaan-gudang/[id]`): tiap permintaan menampilkan stok tersedia vs diminta (badge “Kurang N” bila kurang). Bila kurang, GUDANG mencentang **Perlu Pengadaan** dan wajib memberi catatan; catatan juga boleh diisi bila stok cukup.
+- **APPROVER** (`/persetujuan`, `/persetujuan/[id]`): daftar berstatus `DIAJUKAN` (terlama dulu), menampilkan catatan gudang dan stok vs diminta. Menyetujui atau menolak wajib dengan catatan; keputusan hanya bisa diambil sekali saat status masih `DIAJUKAN`.
+- Setiap perubahan status/utilitas penting (dibuat, dicek gudang, disetujui, ditolak) dicatat di `audit_logs` dalam transaksi yang sama dengan perubahan statusnya.
+- **Notifikasi in-app** (`/notifikasi`, badge jumlah belum dibaca di header): permintaan baru → semua GUDANG aktif; hasil pengecekan gudang → peminta; keputusan approver → peminta + semua GUDANG aktif. Pengguna dapat menandai satu/semua notifikasi sebagai dibaca.
 
 ## Catatan stack
 

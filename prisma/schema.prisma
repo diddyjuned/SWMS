@@ -129,15 +129,17 @@ model GoodsReceiptItem {
 // Model "requests" di database. Nama model GoodsRequest menghindari bentrok
 // dengan tipe global Request (fetch) di TypeScript.
 model GoodsRequest {
-  id          String        @id @default(uuid()) @db.Uuid
-  nomor       String        @unique
-  pemintaId   String        @map("peminta_id") @db.Uuid
-  keperluan   String
-  status      RequestStatus @default(DIAJUKAN)
-  isEmergency Boolean       @default(false) @map("is_emergency")
-  clientUuid  String        @unique @map("client_uuid") @db.Uuid
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  id             String        @id @default(uuid()) @db.Uuid
+  nomor          String        @unique
+  pemintaId      String        @map("peminta_id") @db.Uuid
+  keperluan      String
+  status         RequestStatus @default(DIAJUKAN)
+  isEmergency    Boolean       @default(false) @map("is_emergency")
+  perluPengadaan Boolean       @default(false) @map("perlu_pengadaan")
+  catatanGudang  String?       @map("catatan_gudang")
+  clientUuid     String        @unique @map("client_uuid") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
   peminta   User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
   items     RequestItem[]

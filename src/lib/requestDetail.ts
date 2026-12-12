@@ -1,0 +1,68 @@
+import { db } from "./db";
+import {
+  buildRequestTimeline,
+  type RequestTimelineEvent,
+} from "./requests";
+
+export async function getRequestDetail(requestId: string) {
+  const request = await db.goodsRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      id: true,
+      nomor: true,
+      keperluan: true,
+      status: true,
+      isEmergency: true,
+      perluPengadaan: true,
+      catatanGudang: true,
+      createdAt: true,
+      peminta: { select: { id: true, nama: true, username: true } },
+      items: {
+        orderBy: { item: { nama: "asc" } },
+        select: {
+          jumlahDiminta: true,
+          jumlahDikeluarkan: true,
+          item: {
+            select: { id: true, kode: true, nama: true, satuan: true },
+          },
+        },
+      },
+      approvals: {
+        orderBy: { waktu: "desc" },
+        select: {
+          id: true,
+          keputusan: true,
+          catatan: true,
+          waktu: true,
+          approver: { select: { nama: true, username: true } },
+        },
+      },
+    },
+  });
+  if (!request) {
+    return null;
+  }
+
+  const logs = await db.auditLog.findMany({
+    where: { entityType: "REQUEST", entityId: requestId },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      action: true,
+      metadata: true,
+      createdAt: true,
+      user: { select: { nama: true } },
+    },
+  });
+
+  const timeline: RequestTimelineEvent[] = buildRequestTimeline(logs, {
+    createdAt: request.createdAt,
+    pemintaNama: request.peminta.nama,
+  });
+
+  return { request, timeline };
+}
+
+export type RequestDetail = NonNullable<
+  Awaited<ReturnType<typeof getRequestDetail>>
+>["request"];

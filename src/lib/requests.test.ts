@@ -1,0 +1,70 @@
+import { describe, expect, test } from "vitest";
+import { buildRequestTimeline, nextRequestNumber } from "./requests";
+
+describe("nextRequestNumber", () => {
+  const date = new Date(2026, 11, 12); // Desember 2026
+
+  test("bulan pertama menghasilkan REQ-YYYYMM-0001", () => {
+    expect(nextRequestNumber([], date)).toBe("REQ-202612-0001");
+    expect(nextRequestNumber(["REQ-202611-0099"], date)).toBe(
+      "REQ-202612-0001",
+    );
+  });
+
+  test("melanjutkan nomor terbesar pada bulan yang sama", () => {
+    expect(
+      nextRequestNumber(["REQ-202612-0001", "REQ-202612-0009"], date),
+    ).toBe("REQ-202612-0010");
+  });
+});
+
+describe("buildRequestTimeline", () => {
+  test("memetakan audit log menjadi label timeline berurutan", () => {
+    const events = buildRequestTimeline(
+      [
+        {
+          id: "1",
+          action: "REQUEST_CREATED",
+          createdAt: new Date("2026-12-12T01:00:00Z"),
+          metadata: null,
+          user: { nama: "Peminta Satu" },
+        },
+        {
+          id: "2",
+          action: "REQUEST_GUDANG_CHECKED",
+          createdAt: new Date("2026-12-12T02:00:00Z"),
+          metadata: { perluPengadaan: true, catatanGudang: "Stok kurang" },
+          user: { nama: "Petugas Gudang" },
+        },
+        {
+          id: "3",
+          action: "REQUEST_APPROVED",
+          createdAt: new Date("2026-12-12T03:00:00Z"),
+          metadata: { catatan: "Disetujui" },
+          user: { nama: "Approver" },
+        },
+      ],
+      {
+        createdAt: new Date("2026-12-12T01:00:00Z"),
+        pemintaNama: "Peminta Satu",
+      },
+    );
+
+    expect(events.map((event) => event.label)).toEqual([
+      "Permintaan diajukan",
+      "Dicek gudang — Perlu Pengadaan",
+      "Disetujui approver",
+    ]);
+    expect(events[1].detail).toBe("Stok kurang");
+  });
+
+  test("tanpa audit log memakai event diajukan sebagai fallback", () => {
+    const events = buildRequestTimeline([], {
+      createdAt: new Date("2026-12-12T01:00:00Z"),
+      pemintaNama: "Peminta Satu",
+    });
+
+    expect(events).toHaveLength(1);
+    expect(events[0].label).toBe("Permintaan diajukan");
+  });
+});

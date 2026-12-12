@@ -1,18 +1,26 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { logoutAction } from "@/lib/auth/actions";
 import { roleHomePath, type Role } from "@/lib/auth";
 
 const ROLE_MENUS: Record<Role, { href: string; label: string }[]> = {
-  PEMINTA: [{ href: "/peminta", label: "Beranda Peminta" }],
+  PEMINTA: [
+    { href: "/peminta", label: "Beranda Peminta" },
+    { href: "/permintaan", label: "Permintaan Saya" },
+  ],
   GUDANG: [
     { href: "/gudang", label: "Beranda Gudang" },
     { href: "/barang", label: "Daftar Barang" },
     { href: "/barang-masuk", label: "Barang Masuk" },
+    { href: "/permintaan-gudang", label: "Permintaan" },
     { href: "/lokasi", label: "Lokasi" },
   ],
-  APPROVER: [{ href: "/approver", label: "Beranda Approver" }],
+  APPROVER: [
+    { href: "/approver", label: "Beranda Approver" },
+    { href: "/persetujuan", label: "Persetujuan" },
+  ],
   ADMIN: [
     { href: "/admin", label: "Beranda Admin" },
     { href: "/barang", label: "Daftar Barang" },
@@ -52,6 +60,10 @@ async function UserNav() {
     );
   }
 
+  const unreadCount = await db.notification.count({
+    where: { userId: user.id, dibaca: false },
+  });
+
   return (
     <nav className="ml-auto flex flex-wrap items-center gap-2" aria-label="Navigasi utama">
       <Link
@@ -69,6 +81,12 @@ async function UserNav() {
           {menu.label}
         </Link>
       ))}
+      <Link
+        href="/notifikasi"
+        className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        Notifikasi{unreadCount > 0 ? ` (${unreadCount})` : ""}
+      </Link>
       <Link
         href={roleHomePath(user.role)}
         className="hidden text-sm text-slate-500 sm:inline dark:text-slate-400"
