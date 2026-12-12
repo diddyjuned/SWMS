@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { MovementType, type PrismaClient } from "@prisma/client";
-import { calculateStock, getStock } from "./stock";
+import { calculateStock, didCrossMinimum, getStock } from "./stock";
 
 describe("calculateStock", () => {
   test("menjumlahkan MASUK, mengurangi KELUAR, dan menerapkan PENYESUAIAN bertanda", () => {
@@ -36,5 +36,14 @@ describe("getStock", () => {
     } as unknown as Pick<PrismaClient, "stockMovement">;
 
     await expect(getStock("item-1", client)).resolves.toBe(5);
+  });
+});
+
+describe("didCrossMinimum", () => {
+  test("hanya true saat stok berpindah dari di atas minimum ke di bawahnya", () => {
+    expect(didCrossMinimum(10, 2, 3)).toBe(true);
+    expect(didCrossMinimum(10, 3, 3)).toBe(false); // tepat di minimum belum jatuh
+    expect(didCrossMinimum(2, 1, 3)).toBe(false); // sudah di bawah sebelumnya
+    expect(didCrossMinimum(2, 9, 3)).toBe(false); // naik
   });
 });

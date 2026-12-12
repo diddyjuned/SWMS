@@ -8,7 +8,11 @@ import {
   gudangCheckSchema,
   issueItemSchema,
 } from "@/lib/validators";
-import { calculateStock, type StockMovementLike } from "@/lib/stock";
+import {
+  calculateStock,
+  createLowStockNotificationsIfCrossed,
+  type StockMovementLike,
+} from "@/lib/stock";
 import { movementClientUuid } from "@/lib/goodsReceipts";
 import { requireRole } from "@/lib/auth/dal";
 
@@ -191,7 +195,12 @@ export async function issueRequestAction(formData: FormData): Promise<void> {
         movementsByItem.set(row.itemId, list);
       }
 
-      const issuedMeta: { itemId: string; kode: string; jumlah: number }[] =
+      const issuedMeta: {
+        itemId: string;
+        kode: string;
+        jumlah: number;
+        stockBefore: number;
+      }[] =
         [];
       for (const itemId of itemIds) {
         const jumlah = merged.get(itemId) ?? 0;
@@ -211,7 +220,12 @@ export async function issueRequestAction(formData: FormData): Promise<void> {
         if (jumlah > stock) {
           throw new IssueValidationError("stok", requestItem.item.kode);
         }
-        issuedMeta.push({ itemId, kode: requestItem.item.kode, jumlah });
+        issuedMeta.push({
+          itemId,
+          kode: requestItem.item.kode,
+          jumlah,
+          stockBefore: stock,
+        });
       }
       if (issuedMeta.length === 0) {
         throw new IssueValidationError("kosong");
@@ -231,6 +245,15 @@ export async function issueRequestAction(formData: FormData): Promise<void> {
           ),
         })),
       });
+
+      for (const row of issuedMeta) {
+        await createLowStockNotificationsIfCrossed(tx, {
+          itemId: row.itemId,
+          stockBefore: row.stockBefore,
+          stockAfter: row.stockBefore - row.jumlah,
+          refNomor: request.nomor,
+        });
+      }
 
       for (const row of issuedMeta) {
         await tx.requestItem.update({
@@ -266,7 +289,8 @@ export async function issueRequestAction(formData: FormData): Promise<void> {
           pesan: `Barang untuk permintaan ${request.nomor} sudah dikeluarkan gudang. Silakan konfirmasi penerimaan.`,
         },
       });
-    });
+      // Latensi database remote (pooler) bisa melebihi timeout default 5 dtk.
+    }, { maxWait: 10_000, timeout: 30_000 });
   } catch (error) {
     if (error instanceof IssueValidationError) {
       const itemParam = error.itemKode

@@ -44,6 +44,12 @@ async function HomeUserSection() {
       >
         Buka beranda {user.role.toLowerCase()}
       </Link>
+      <Link
+        href="/dashboard"
+        className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-6 text-base font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+      >
+        Buka Dashboard
+      </Link>
     </div>
   );
 }

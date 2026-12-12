@@ -186,6 +186,12 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         >
           Ubah Barang
         </Link>
+        <a
+          href={`/api/ekspor-mutasi?itemId=${item.id}`}
+          className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        >
+          Ekspor Mutasi CSV
+        </a>
         <form action={toggleItemActiveAction}>
           <input type="hidden" name="id" value={item.id} />
           <button

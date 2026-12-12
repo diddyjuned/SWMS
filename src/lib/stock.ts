@@ -1,4 +1,8 @@
-import { MovementType, type PrismaClient } from "@prisma/client";
+import {
+  MovementType,
+  type Prisma,
+  type PrismaClient,
+} from "@prisma/client";
 import { db } from "./db";
 
 export interface StockMovementLike {
@@ -68,4 +72,56 @@ export async function getStockMap(
     result.set(itemId, calculateStock(movementsByItem.get(itemId) ?? []));
   }
   return result;
+}
+
+/** True bila stok berpindah dari >= minimum menjadi < minimum. */
+export function didCrossMinimum(
+  stockBefore: number,
+  stockAfter: number,
+  stokMinimum: number,
+): boolean {
+  return stockBefore >= stokMinimum && stockAfter < stokMinimum;
+}
+
+/**
+ * Buat notifikasi reorder-point untuk semua GUDANG & ADMIN aktif bila stok
+ * item baru saja jatuh melewati stok minimum dalam transaksi yang berjalan.
+ * Dipanggil di dalam transaksi pemotongan stok (keluar/darurat/opname)
+ * setelah movement dibuat. Mengembalikan jumlah notifikasi yang dibuat.
+ */
+export async function createLowStockNotificationsIfCrossed(
+  tx: Prisma.TransactionClient,
+  params: {
+    itemId: string;
+    stockBefore: number;
+    stockAfter: number;
+    refNomor: string;
+  },
+): Promise<number> {
+  const item = await tx.item.findUnique({
+    where: { id: params.itemId },
+    select: { kode: true, nama: true, satuan: true, stokMinimum: true },
+  });
+  if (!item) {
+    return 0;
+  }
+  if (!didCrossMinimum(params.stockBefore, params.stockAfter, item.stokMinimum)) {
+    return 0;
+  }
+
+  const recipients = await tx.user.findMany({
+    where: { role: { in: ["GUDANG", "ADMIN"] }, aktif: true },
+    select: { id: true },
+  });
+  if (recipients.length === 0) {
+    return 0;
+  }
+
+  await tx.notification.createMany({
+    data: recipients.map((recipient) => ({
+      userId: recipient.id,
+      pesan: `Stok ${item.kode} (${item.nama}) turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan}) setelah ${params.refNomor}. Perlu pesan ulang.`,
+    })),
+  });
+  return recipients.length;
 }

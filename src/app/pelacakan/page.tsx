@@ -1,0 +1,523 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { MovementType, type Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { getStockMap } from "@/lib/stock";
+import { getCurrentUser } from "@/lib/auth/dal";
+import type { Role } from "@/lib/auth";
+import { getRequestDetail } from "@/lib/requestDetail";
+import RequestStatusBadge from "@/components/RequestStatusBadge";
+import RequestItemsTable from "@/components/RequestItemsTable";
+import RequestTimeline, {
+  type TimelineEvent,
+} from "@/components/RequestTimeline";
+import { inputClass } from "@/components/ItemForm";
+
+type PageProps = {
+  searchParams: Promise<{ q?: string | string[] }>;
+};
+
+function formatWaktu(date: Date): string {
+  return date.toISOString().slice(0, 16).replace("T", " ");
+}
+
+function signedAmount(tipe: MovementType, jumlah: number): string {
+  if (tipe === MovementType.KELUAR) return `-${jumlah}`;
+  return jumlah >= 0 ? `+${jumlah}` : `${jumlah}`;
+}
+
+function requestHref(role: Role, id: string): string | null {
+  switch (role) {
+    case "PEMINTA":
+      return `/permintaan/${id}`;
+    case "GUDANG":
+      return `/permintaan-gudang/${id}`;
+    case "APPROVER":
+      return `/persetujuan/${id}`;
+    case "ADMIN":
+      return null;
+  }
+}
+
+export default function PelacakanPage(props: PageProps) {
+  return (
+    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+      <PelacakanContent searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+async function PelacakanContent({ searchParams }: PageProps) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return null;
+  }
+
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q.trim() : "";
+
+  const requestWhere: Prisma.GoodsRequestWhereInput = {
+    nomor: { contains: q, mode: "insensitive" },
+  };
+  if (user.role === "PEMINTA") {
+    requestWhere.pemintaId = user.id;
+  }
+
+  const [itemResults, requestResults, receiptResults] = q
+    ? await Promise.all([
+        db.item.findMany({
+          where: {
+            OR: [
+              { kode: { contains: q, mode: "insensitive" } },
+              { nama: { contains: q, mode: "insensitive" } },
+              { spesifikasi: { contains: q, mode: "insensitive" } },
+            ],
+          },
+          orderBy: [{ nama: "asc" }, { kode: "asc" }],
+          take: 10,
+          select: {
+            id: true,
+            kode: true,
+            nama: true,
+            spesifikasi: true,
+            satuan: true,
+            stokMinimum: true,
+            aktif: true,
+            location: { select: { kode: true, nama: true } },
+          },
+        }),
+        db.goodsRequest.findMany({
+          where: requestWhere,
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            nomor: true,
+            keperluan: true,
+            status: true,
+            isEmergency: true,
+            perluPengadaan: true,
+            createdAt: true,
+            peminta: { select: { nama: true, username: true } },
+            items: {
+              select: {
+                jumlahDiminta: true,
+                item: { select: { kode: true, nama: true, satuan: true } },
+              },
+            },
+          },
+        }),
+        db.goodsReceipt.findMany({
+          where: { nomorSurat: { contains: q, mode: "insensitive" } },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            nomorSurat: true,
+            tanggal: true,
+            pengirim: true,
+            fotoUrl: true,
+            createdAt: true,
+            creator: { select: { nama: true, username: true } },
+            items: {
+              select: {
+                jumlah: true,
+                item: { select: { kode: true, nama: true, satuan: true } },
+              },
+            },
+          },
+        }),
+      ])
+    : [[], [], []];
+
+  const stocks = await getStockMap(itemResults.map((item) => item.id));
+
+  const movements = itemResults.length
+    ? await db.stockMovement.findMany({
+        where: { itemId: { in: itemResults.map((item) => item.id) } },
+        orderBy: { waktu: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          itemId: true,
+          tipe: true,
+          jumlah: true,
+          refType: true,
+          refId: true,
+          waktu: true,
+          user: { select: { nama: true } },
+        },
+      })
+    : [];
+  const movementsByItem = new Map<string, typeof movements>();
+  for (const movement of movements) {
+    const list = movementsByItem.get(movement.itemId) ?? [];
+    if (list.length < 10) list.push(movement);
+    movementsByItem.set(movement.itemId, list);
+  }
+
+  const refIds = [
+    ...new Set(
+      movements
+        .map((movement) => movement.refId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const [refRequests, refReceipts] = refIds.length
+    ? await Promise.all([
+        db.goodsRequest.findMany({
+          where: { id: { in: refIds } },
+          select: { id: true, nomor: true },
+        }),
+        db.goodsReceipt.findMany({
+          where: { id: { in: refIds } },
+          select: { id: true, nomorSurat: true },
+        }),
+      ])
+    : [[], []];
+  const refNomor = new Map<string, string>([
+    ...refRequests.map((row) => [row.id, row.nomor] as const),
+    ...refReceipts.map((row) => [row.id, row.nomorSurat] as const),
+  ]);
+
+  // Timeline dokumen: nomor yang persis sama, atau satu-satunya hasil.
+  const exactRequest =
+    requestResults.find(
+      (row) => row.nomor.toLowerCase() === q.toLowerCase(),
+    ) ??
+    (requestResults.length === 1 ? requestResults[0] : null);
+  const exactRequestDetail = exactRequest
+    ? await getRequestDetail(exactRequest.id)
+    : null;
+
+  const exactReceipt =
+    receiptResults.find(
+      (row) => row.nomorSurat.toLowerCase() === q.toLowerCase(),
+    ) ??
+    (receiptResults.length === 1 ? receiptResults[0] : null);
+  let receiptTimeline: TimelineEvent[] = [];
+  if (exactReceipt) {
+    const [logs, receiptMovements] = await Promise.all([
+      db.auditLog.findMany({
+        where: {
+          entityType: "GOODS_RECEIPT",
+          entityId: exactReceipt.id,
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          action: true,
+          createdAt: true,
+          user: { select: { nama: true } },
+        },
+      }),
+      db.stockMovement.findMany({
+        where: { refId: exactReceipt.id },
+        orderBy: { waktu: "asc" },
+        select: {
+          id: true,
+          tipe: true,
+          jumlah: true,
+          waktu: true,
+          item: { select: { kode: true, nama: true, satuan: true } },
+          user: { select: { nama: true } },
+        },
+      }),
+    ]);
+    const combined = [
+      ...logs
+        .filter((log) => log.action === "GOODS_RECEIPT_CREATED")
+        .map((log) => ({
+          id: log.id,
+          sortTime: log.createdAt.getTime(),
+          label: "Barang masuk dicatat",
+          detail: log.user ? `Dicatat oleh ${log.user.nama}` : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        })),
+      ...receiptMovements.map((movement) => ({
+        id: movement.id,
+        sortTime: movement.waktu.getTime(),
+        label: "Stok masuk",
+        detail: `${signedAmount(movement.tipe, movement.jumlah)} ${movement.item.satuan} ${movement.item.nama} (${movement.item.kode}) oleh ${movement.user.nama}`,
+        waktuLabel: formatWaktu(movement.waktu),
+      })),
+    ].sort((a, b) => a.sortTime - b.sortTime);
+    receiptTimeline = combined.map((event) => ({
+      id: event.id,
+      label: event.label,
+      detail: event.detail,
+      waktuLabel: event.waktuLabel,
+    }));
+  }
+
+  const canSeeItemDetail = user.role === "ADMIN" || user.role === "GUDANG";
+  const nothingFound =
+    q &&
+    itemResults.length === 0 &&
+    requestResults.length === 0 &&
+    receiptResults.length === 0;
+
+  return (
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          Pelacakan
+        </h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+          Cari berdasarkan nomor permintaan, nomor surat masuk, atau nama/kode
+          barang untuk melihat timeline dan lokasi rak.
+        </p>
+      </div>
+
+      <form method="get" action="/pelacakan" className="flex flex-col gap-3">
+        <div>
+          <label htmlFor="q" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
+            Kata kunci
+          </label>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            defaultValue={q}
+            placeholder="Contoh: REQ-202612-0001, BM-2026-0001, atau Flow Control"
+            className={inputClass}
+          />
+        </div>
+        <div className="flex gap-3">
+          <button
+            type="submit"
+            className="min-h-12 flex-1 rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+          >
+            Cari
+          </button>
+          <Link
+            href="/pelacakan"
+            className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
+          >
+            Atur ulang
+          </Link>
+        </div>
+      </form>
+
+      {!q ? (
+        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          Masukkan nomor dokumen atau nama barang, lalu tekan Cari.
+        </p>
+      ) : nothingFound ? (
+        <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          Tidak ditemukan dokumen atau barang untuk “{q}”.
+        </p>
+      ) : (
+        <>
+          {exactRequestDetail ? (
+            <section aria-labelledby="timeline-dokumen" className="flex flex-col gap-3">
+              <h2 id="timeline-dokumen" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Timeline Permintaan {exactRequestDetail.request.nomor}
+              </h2>
+              <RequestItemsTable
+                showIssued
+                items={exactRequestDetail.request.items.map((row) => ({
+                  itemId: row.item.id,
+                  kode: row.item.kode,
+                  nama: row.item.nama,
+                  satuan: row.item.satuan,
+                  jumlahDiminta: row.jumlahDiminta,
+                  jumlahDikeluarkan: row.jumlahDikeluarkan,
+                }))}
+              />
+              <RequestTimeline events={exactRequestDetail.timeline} />
+            </section>
+          ) : null}
+
+          {exactReceipt && receiptTimeline.length > 0 ? (
+            <section aria-labelledby="timeline-surat" className="flex flex-col gap-3">
+              <h2 id="timeline-surat" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Timeline Surat {exactReceipt.nomorSurat}
+              </h2>
+              <RequestTimeline events={receiptTimeline} />
+            </section>
+          ) : null}
+
+          {requestResults.length > 0 ? (
+            <section aria-labelledby="hasil-permintaan" className="flex flex-col gap-3">
+              <h2 id="hasil-permintaan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Dokumen Permintaan ({requestResults.length})
+              </h2>
+              <ul className="flex flex-col gap-3">
+                {requestResults.map((request) => {
+                  const href = requestHref(user.role, request.id);
+                  return (
+                    <li
+                      key={request.id}
+                      className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        {href ? (
+                          <Link href={href} className="font-semibold text-slate-900 hover:underline dark:text-slate-50">
+                            {request.nomor}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-slate-900 dark:text-slate-50">
+                            {request.nomor}
+                          </span>
+                        )}
+                        <RequestStatusBadge
+                          status={request.status}
+                          isEmergency={request.isEmergency}
+                          perluPengadaan={request.perluPengadaan}
+                        />
+                      </div>
+                      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                        {request.keperluan}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        {formatWaktu(request.createdAt)} · Peminta:{" "}
+                        {request.peminta.nama} ({request.peminta.username}) ·{" "}
+                        {request.items
+                          .map(
+                            (row) =>
+                              `${row.item.nama} x${row.jumlahDiminta} ${row.item.satuan}`,
+                          )
+                          .join(", ")}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {receiptResults.length > 0 ? (
+            <section aria-labelledby="hasil-surat" className="flex flex-col gap-3">
+              <h2 id="hasil-surat" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Surat Barang Masuk ({receiptResults.length})
+              </h2>
+              <ul className="flex flex-col gap-3">
+                {receiptResults.map((receipt) => (
+                  <li
+                    key={receipt.id}
+                    className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                  >
+                    {user.role === "GUDANG" ? (
+                      <Link
+                        href={`/barang-masuk/${receipt.id}`}
+                        className="font-semibold text-slate-900 hover:underline dark:text-slate-50"
+                      >
+                        {receipt.nomorSurat}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-slate-900 dark:text-slate-50">
+                        {receipt.nomorSurat}
+                      </span>
+                    )}
+                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                      {receipt.tanggal.toISOString().slice(0, 10)} · Pengirim:{" "}
+                      {receipt.pengirim} · oleh {receipt.creator.nama}
+                      {receipt.fotoUrl ? " · ada foto surat" : ""}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      {receipt.items
+                        .map(
+                          (row) =>
+                            `${row.item.nama} x${row.jumlah} ${row.item.satuan}`,
+                        )
+                        .join(", ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {itemResults.length > 0 ? (
+            <section aria-labelledby="hasil-barang" className="flex flex-col gap-3">
+              <h2 id="hasil-barang" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Barang ({itemResults.length})
+              </h2>
+              <ul className="flex flex-col gap-3">
+                {itemResults.map((item) => {
+                  const stock = stocks.get(item.id) ?? 0;
+                  const itemMovements = movementsByItem.get(item.id) ?? [];
+                  return (
+                    <li
+                      key={item.id}
+                      className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-900 dark:text-slate-50">
+                          {item.nama}
+                        </span>
+                        <span className="text-sm text-slate-500 dark:text-slate-400">
+                          {item.kode}
+                        </span>
+                        {!item.aktif ? (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            Nonaktif
+                          </span>
+                        ) : null}
+                        {stock < item.stokMinimum ? (
+                          <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
+                            Di bawah stok minimum
+                          </span>
+                        ) : null}
+                      </div>
+                      {item.spesifikasi ? (
+                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                          {item.spesifikasi}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
+                        Lokasi rak:{" "}
+                        <strong>
+                          {item.location
+                            ? `${item.location.kode} (${item.location.nama})`
+                            : "Tanpa lokasi"}
+                        </strong>{" "}
+                        · Stok: <strong>{stock} {item.satuan}</strong> · minimum{" "}
+                        {item.stokMinimum} {item.satuan}
+                      </p>
+                      {canSeeItemDetail ? (
+                        <p className="mt-1">
+                          <Link
+                            href={`/barang/${item.id}`}
+                            className="text-sm font-medium text-slate-700 underline dark:text-slate-200"
+                          >
+                            Buka detail barang
+                          </Link>
+                        </p>
+                      ) : null}
+                      {itemMovements.length > 0 ? (
+                        <div className="mt-3">
+                          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                            Mutasi terbaru
+                          </p>
+                          <ul className="mt-1 flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-300">
+                            {itemMovements.map((movement) => (
+                              <li key={movement.id}>
+                                {formatWaktu(movement.waktu)} ·{" "}
+                                {signedAmount(movement.tipe, movement.jumlah)}{" "}
+                                {item.satuan} · {movement.tipe}
+                                {movement.refId
+                                  ? ` · ${refNomor.get(movement.refId) ?? movement.refType ?? "-"}`
+                                  : ""}
+                                {` · oleh ${movement.user.nama}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                          Belum ada mutasi.
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+        </>
+      )}
+    </main>
+  );
+}

@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { emergencyOutboundSchema } from "@/lib/validators";
-import { calculateStock } from "@/lib/stock";
+import {
+  calculateStock,
+  createLowStockNotificationsIfCrossed,
+} from "@/lib/stock";
 import { movementClientUuid } from "@/lib/goodsReceipts";
 import { nextRequestNumber } from "@/lib/requests";
 import { requireRole } from "@/lib/auth/dal";
@@ -128,6 +131,13 @@ export async function createEmergencyOutboundAction(
         },
       });
 
+      await createLowStockNotificationsIfCrossed(tx, {
+        itemId: item.id,
+        stockBefore: stock,
+        stockAfter: stock - input.jumlah,
+        refNomor: nomor,
+      });
+
       await tx.auditLog.create({
         data: {
           userId: user.id,
@@ -160,7 +170,8 @@ export async function createEmergencyOutboundAction(
       }
 
       return request.id;
-    });
+      // Latensi database remote (pooler) bisa melebihi timeout default 5 dtk.
+    }, { maxWait: 10_000, timeout: 30_000 });
   } catch (error) {
     if (error instanceof EmergencyStockError) {
       redirect(

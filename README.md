@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 6 — Barang keluar** (GUDANG mengeluarkan barang dari permintaan DISETUJUI — boleh sebagian, tanpa stok negatif — PEMINTA mengonfirmasi terima menjadi SELESAI, dan Barang Keluar Darurat langsung memotong stok untuk ditinjau approver/admin).
+Tahap saat ini: **Tahap 7 — Dashboard dan pelacakan** (kartu ringkasan + mutasi terbaru yang konsisten dengan ledger, pencarian dokumen/barang dengan timeline & lokasi rak, notifikasi reorder-point otomatis, dan ekspor mutasi CSV).
 
 ## Cara menjalankan
 
@@ -130,6 +130,13 @@ Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di
 - **Konfirmasi terima (PEMINTA)**: tombol **Konfirmasi Terima** muncul pada detail permintaan berstatus `DIKELUARKAN`; setelah dikonfirmasi status menjadi `SELESAI` (tercatat di audit + timeline, gudang diberi notifikasi).
 - **Barang Keluar Darurat (GUDANG, `/barang-keluar-darurat`)**: form singkat berisi barang, jumlah, alasan (wajib), dan siapa yang memakai. Stok langsung terpotong dalam transaksi yang sama (validasi stok berlaku), tercatat sebagai permintaan `is_emergency` berstatus `SELESAI` dengan movement `KELUAR` bereferensi `EMERGENCY`.
 - **Perlu Ditinjau (APPROVER & ADMIN, `/perlu-ditinjau`)**: semua catatan darurat tampil di sini (terbaru dulu) lengkap dengan alasan & pemakai; approver/admin menandainya **Sudah Ditinjau** (tersimpan peninjau + waktu, tercatat di audit, pencatat darurat diberi notifikasi).
+
+## Dashboard, pelacakan, notifikasi stok & ekspor
+
+- **Dashboard** (`/dashboard`, semua role): total jenis barang aktif, jumlah barang di bawah stok minimum, permintaan menunggu approval (`DIAJUKAN`), permintaan menunggu dikeluarkan (`DISETUJUI`), daftar barang di bawah minimum, dan 10 mutasi terbaru. Semua stok dihitung dari ledger `stock_movements` (`getStockMap`), sehingga konsisten dengan detail barang dan CSV.
+- **Pelacakan** (`/pelacakan`, semua role): cari berdasarkan nomor permintaan (`REQ-…`), nomor surat masuk, atau nama/kode/spesifikasi barang. Hasil menampilkan timeline lengkap dokumen (siapa, kapan, status — dari `audit_logs`), tabel item, serta untuk barang: lokasi rak, stok saat ini, dan mutasi terbaru. PEMINTA hanya dapat melacak permintaannya sendiri.
+- **Notifikasi stok minimum (reorder point)**: ketika stok **jatuh melewati** stok minimum akibat pengeluaran (barang keluar permintaan maupun darurat), sistem otomatis membuat notifikasi untuk semua GUDANG & ADMIN aktif dalam transaksi yang sama — hanya pada perpindahan ≥ minimum → < minimum, bukan setiap mutasi saat sudah di bawah. Notifikasi tampil di `/notifikasi` dan pada ikon lonceng header (dengan badge jumlah belum dibaca).
+- **Ekspor CSV**: tombol di Dashboard (semua mutasi) dan di detail barang (mutasi satu barang) mengunduh `/api/ekspor-mutasi` (hanya ADMIN/GUDANG) berisi waktu, kode/nama barang, tipe, jumlah ledger, satuan, referensi & nomor dokumen, user, dan `client_uuid` (maks. 5000 baris terbaru).
 
 ## Catatan stack
 
