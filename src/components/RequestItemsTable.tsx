@@ -7,14 +7,18 @@ interface RequestItemsTableProps {
     nama: string;
     satuan: string;
     jumlahDiminta: number;
+    jumlahDikeluarkan?: number;
   }[];
   /** Bila diberikan, kolom stok tersedia vs diminta ditampilkan. */
   stocks?: Map<string, number>;
+  /** Bila true, kolom jumlah yang sudah dikeluarkan ditampilkan. */
+  showIssued?: boolean;
 }
 
 export default function RequestItemsTable({
   items,
   stocks,
+  showIssued,
 }: RequestItemsTableProps) {
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -23,6 +27,9 @@ export default function RequestItemsTable({
           <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <th scope="col" className="px-4 py-2 font-medium">Barang</th>
             <th scope="col" className="px-4 py-2 font-medium">Diminta</th>
+            {showIssued ? (
+              <th scope="col" className="px-4 py-2 font-medium">Dikeluarkan</th>
+            ) : null}
             {stocks ? (
               <>
                 <th scope="col" className="px-4 py-2 font-medium">Stok tersedia</th>
@@ -55,6 +62,11 @@ export default function RequestItemsTable({
                 <td className="px-4 py-2 text-slate-700 dark:text-slate-200">
                   {item.jumlahDiminta} {item.satuan}
                 </td>
+                {showIssued ? (
+                  <td className="px-4 py-2 text-slate-700 dark:text-slate-200">
+                    {item.jumlahDikeluarkan ?? 0} {item.satuan}
+                  </td>
+                ) : null}
                 {stocks ? (
                   <>
                     <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-50">

@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 5 — Permintaan dan approval** (PEMINTA mengajukan, GUDANG mengecek stok & menandai Perlu Pengadaan, APPROVER menyetujui/menolak dengan catatan; notifikasi in-app; nomor `REQ-YYYYMM-XXXX`).
+Tahap saat ini: **Tahap 6 — Barang keluar** (GUDANG mengeluarkan barang dari permintaan DISETUJUI — boleh sebagian, tanpa stok negatif — PEMINTA mengonfirmasi terima menjadi SELESAI, dan Barang Keluar Darurat langsung memotong stok untuk ditinjau approver/admin).
 
 ## Cara menjalankan
 
@@ -123,6 +123,13 @@ Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di
 - **APPROVER** (`/persetujuan`, `/persetujuan/[id]`): daftar berstatus `DIAJUKAN` (terlama dulu), menampilkan catatan gudang dan stok vs diminta. Menyetujui atau menolak wajib dengan catatan; keputusan hanya bisa diambil sekali saat status masih `DIAJUKAN`.
 - Setiap perubahan status/utilitas penting (dibuat, dicek gudang, disetujui, ditolak) dicatat di `audit_logs` dalam transaksi yang sama dengan perubahan statusnya.
 - **Notifikasi in-app** (`/notifikasi`, badge jumlah belum dibaca di header): permintaan baru → semua GUDANG aktif; hasil pengecekan gudang → peminta; keputusan approver → peminta + semua GUDANG aktif. Pengguna dapat menandai satu/semua notifikasi sebagai dibaca.
+
+## Barang keluar & konfirmasi
+
+- **Keluarkan Barang (GUDANG)**: pada detail permintaan berstatus `DISETUJUI` di `/permintaan-gudang/[id]`, gudang mengisi jumlah per item (boleh sebagian / 0 untuk item tertentu). Sistem memvalidasi dalam satu transaksi (baris permintaan & item dikunci): jumlah dikeluarkan tidak boleh melebihi sisa yang disetujui (`jumlah_diminta − jumlah_dikeluarkan`) dan tidak boleh melebihi stok tersedia. Bila valid, dibuat `stock_movements` tipe **KELUAR**, `jumlah_dikeluarkan` bertambah, status menjadi `DIKELUARKAN`, tercatat di `audit_logs`, dan peminta mendapat notifikasi. Stok tidak dapat menjadi negatif; pesan error menyebut item dan alasannya (melebihi stok / melebihi yang disetujui).
+- **Konfirmasi terima (PEMINTA)**: tombol **Konfirmasi Terima** muncul pada detail permintaan berstatus `DIKELUARKAN`; setelah dikonfirmasi status menjadi `SELESAI` (tercatat di audit + timeline, gudang diberi notifikasi).
+- **Barang Keluar Darurat (GUDANG, `/barang-keluar-darurat`)**: form singkat berisi barang, jumlah, alasan (wajib), dan siapa yang memakai. Stok langsung terpotong dalam transaksi yang sama (validasi stok berlaku), tercatat sebagai permintaan `is_emergency` berstatus `SELESAI` dengan movement `KELUAR` bereferensi `EMERGENCY`.
+- **Perlu Ditinjau (APPROVER & ADMIN, `/perlu-ditinjau`)**: semua catatan darurat tampil di sini (terbaru dulu) lengkap dengan alasan & pemakai; approver/admin menandainya **Sudah Ditinjau** (tersimpan peninjau + waktu, tercatat di audit, pencatat darurat diberi notifikasi).
 
 ## Catatan stack
 

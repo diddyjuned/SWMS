@@ -15,6 +15,10 @@ export async function getRequestDetail(requestId: string) {
       isEmergency: true,
       perluPengadaan: true,
       catatanGudang: true,
+      alasanDarurat: true,
+      dipakaiOleh: true,
+      ditinjauPada: true,
+      ditinjauOleh: { select: { nama: true, username: true } },
       createdAt: true,
       peminta: { select: { id: true, nama: true, username: true } },
       items: {

@@ -7,10 +7,14 @@ import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import RequestTimeline from "@/components/RequestTimeline";
+import { confirmReceiptAction } from "@/app/permintaan/actions";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sukses?: string | string[] }>;
+  searchParams: Promise<{
+    sukses?: string | string[];
+    error?: string | string[];
+  }>;
 };
 
 export default function DetailPermintaanPage(props: PageProps) {
@@ -39,7 +43,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
   }
   const { request, timeline } = detail;
 
-  const { sukses } = await searchParams;
+  const { sukses, error } = await searchParams;
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
@@ -71,6 +75,17 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
           Permintaan berhasil diajukan dan menunggu pengecekan gudang.
         </p>
       ) : null}
+      {sukses === "diterima" ? (
+        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          Terima kasih, penerimaan barang berhasil dikonfirmasi.
+        </p>
+      ) : null}
+      {error === "status" ? (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
+          Permintaan ini belum dikeluarkan gudang, jadi belum dapat
+          dikonfirmasi.
+        </p>
+      ) : null}
 
       <section aria-labelledby="keperluan" className="flex flex-col gap-2">
         <h2 id="keperluan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
@@ -94,15 +109,42 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
           Barang yang Diminta
         </h2>
         <RequestItemsTable
+          showIssued
           items={request.items.map((row) => ({
             itemId: row.item.id,
             kode: row.item.kode,
             nama: row.item.nama,
             satuan: row.item.satuan,
             jumlahDiminta: row.jumlahDiminta,
+            jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}
         />
       </section>
+
+      {request.status === "DIKELUARKAN" ? (
+        <section aria-labelledby="konfirmasi-terima" className="flex flex-col gap-3">
+          <h2 id="konfirmasi-terima" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+            Konfirmasi Penerimaan
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Barang sudah dikeluarkan gudang. Periksa barang yang diterima,
+            lalu konfirmasi di bawah ini.
+          </p>
+          <form action={confirmReceiptAction}>
+            <input type="hidden" name="id" value={request.id} />
+            <button
+              type="submit"
+              className="min-h-13 w-full rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white"
+            >
+              Konfirmasi Terima
+            </button>
+          </form>
+        </section>
+      ) : request.status === "DISETUJUI" ? (
+        <p className="rounded-xl border border-slate-200 px-4 py-3 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+          Permintaan sudah disetujui dan menunggu gudang mengeluarkan barang.
+        </p>
+      ) : null}
 
       <section aria-labelledby="timeline-status" className="flex flex-col gap-3">
         <h2 id="timeline-status" className="text-lg font-semibold text-slate-900 dark:text-slate-50">

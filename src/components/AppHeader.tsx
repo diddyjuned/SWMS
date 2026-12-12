@@ -15,16 +15,19 @@ const ROLE_MENUS: Record<Role, { href: string; label: string }[]> = {
     { href: "/barang", label: "Daftar Barang" },
     { href: "/barang-masuk", label: "Barang Masuk" },
     { href: "/permintaan-gudang", label: "Permintaan" },
+    { href: "/barang-keluar-darurat", label: "Darurat" },
     { href: "/lokasi", label: "Lokasi" },
   ],
   APPROVER: [
     { href: "/approver", label: "Beranda Approver" },
     { href: "/persetujuan", label: "Persetujuan" },
+    { href: "/perlu-ditinjau", label: "Perlu Ditinjau" },
   ],
   ADMIN: [
     { href: "/admin", label: "Beranda Admin" },
     { href: "/barang", label: "Daftar Barang" },
     { href: "/lokasi", label: "Lokasi" },
+    { href: "/perlu-ditinjau", label: "Perlu Ditinjau" },
     { href: "/admin/pengguna", label: "Kelola Pengguna" },
   ],
 };

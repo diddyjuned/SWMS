@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import {
+  clientUuidSchema,
   createRequestSchema,
   requestItemSchema,
 } from "@/lib/validators";
@@ -125,4 +126,57 @@ export async function createRequestAction(
   });
 
   redirect(`/permintaan/${requestId}?sukses=ditambah`);
+}
+
+export async function confirmReceiptAction(formData: FormData): Promise<void> {
+  const user = await requireRole("PEMINTA");
+
+  const parsedId = clientUuidSchema.safeParse(formData.get("id"));
+  if (!parsedId.success) {
+    redirect("/permintaan");
+  }
+  const requestId = parsedId.data;
+
+  const request = await db.goodsRequest.findUnique({
+    where: { id: requestId },
+    select: { id: true, nomor: true, status: true, pemintaId: true },
+  });
+  if (!request || request.pemintaId !== user.id) {
+    redirect("/permintaan");
+  }
+  if (request.status !== "DIKELUARKAN") {
+    redirect(`/permintaan/${requestId}?error=status`);
+  }
+
+  await db.$transaction(async (tx) => {
+    await tx.goodsRequest.update({
+      where: { id: requestId },
+      data: { status: "SELESAI" },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId: user.id,
+        action: "REQUEST_RECEIPT_CONFIRMED",
+        entityType: "REQUEST",
+        entityId: requestId,
+        metadata: { nomor: request.nomor },
+      },
+    });
+
+    const gudangUsers = await tx.user.findMany({
+      where: { role: "GUDANG", aktif: true },
+      select: { id: true },
+    });
+    if (gudangUsers.length > 0) {
+      await tx.notification.createMany({
+        data: gudangUsers.map((gudang) => ({
+          userId: gudang.id,
+          pesan: `Permintaan ${request.nomor} telah diterima peminta (SELESAI).`,
+        })),
+      });
+    }
+  });
+
+  redirect(`/permintaan/${requestId}?sukses=diterima`);
 }

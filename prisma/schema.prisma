@@ -49,13 +49,14 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  goodsReceipts  GoodsReceipt[]  @relation("ReceiptCreator")
-  requests       GoodsRequest[]  @relation("Requester")
-  approvals      Approval[]
-  stockMovements StockMovement[]
-  notifications  Notification[]
-  auditLogs      AuditLog[]
-  syncLogs       SyncLog[]
+  goodsReceipts       GoodsReceipt[]  @relation("ReceiptCreator")
+  requests            GoodsRequest[]  @relation("Requester")
+  approvals           Approval[]
+  stockMovements      StockMovement[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  syncLogs            SyncLog[]
+  reviewedEmergencies GoodsRequest[]  @relation("EmergencyReviewer")
 
   @@map("users")
 }
@@ -137,13 +138,18 @@ model GoodsRequest {
   isEmergency    Boolean       @default(false) @map("is_emergency")
   perluPengadaan Boolean       @default(false) @map("perlu_pengadaan")
   catatanGudang  String?       @map("catatan_gudang")
+  alasanDarurat  String?       @map("alasan_darurat")
+  dipakaiOleh    String?       @map("dipakai_oleh")
+  ditinjauPada   DateTime?     @map("ditinjau_pada")
+  ditinjauOlehId String?       @map("ditinjau_oleh") @db.Uuid
   clientUuid     String        @unique @map("client_uuid") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
-  peminta   User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
-  items     RequestItem[]
-  approvals Approval[]
+  peminta      User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
+  ditinjauOleh User?         @relation("EmergencyReviewer", fields: [ditinjauOlehId], references: [id], onDelete: SetNull)
+  items        RequestItem[]
+  approvals    Approval[]
 
   @@index([pemintaId, status])
   @@map("requests")

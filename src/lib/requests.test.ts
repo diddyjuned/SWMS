@@ -43,6 +43,20 @@ describe("buildRequestTimeline", () => {
           metadata: { catatan: "Disetujui" },
           user: { nama: "Approver" },
         },
+        {
+          id: "4",
+          action: "REQUEST_ISSUED",
+          createdAt: new Date("2026-12-12T04:00:00Z"),
+          metadata: null,
+          user: { nama: "Petugas Gudang" },
+        },
+        {
+          id: "5",
+          action: "REQUEST_RECEIPT_CONFIRMED",
+          createdAt: new Date("2026-12-12T05:00:00Z"),
+          metadata: null,
+          user: { nama: "Peminta Satu" },
+        },
       ],
       {
         createdAt: new Date("2026-12-12T01:00:00Z"),
@@ -54,6 +68,8 @@ describe("buildRequestTimeline", () => {
       "Permintaan diajukan",
       "Dicek gudang — Perlu Pengadaan",
       "Disetujui approver",
+      "Barang dikeluarkan gudang",
+      "Diterima peminta",
     ]);
     expect(events[1].detail).toBe("Stok kurang");
   });

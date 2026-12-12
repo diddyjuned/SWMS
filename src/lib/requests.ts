@@ -100,6 +100,43 @@ export function buildRequestTimeline(
           waktuLabel: formatWaktu(log.createdAt),
         });
         break;
+      case "REQUEST_ISSUED":
+        events.push({
+          id: log.id,
+          label: "Barang dikeluarkan gudang",
+          detail: oleh ? `Dikeluarkan${oleh}` : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
+      case "REQUEST_RECEIPT_CONFIRMED":
+        events.push({
+          id: log.id,
+          label: "Diterima peminta",
+          detail: oleh ? `Dikonfirmasi${oleh}` : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
+      case "EMERGENCY_ISSUED":
+        events.push({
+          id: log.id,
+          label: "Barang keluar darurat dicatat",
+          detail:
+            typeof meta.alasan === "string" && meta.alasan.trim()
+              ? meta.alasan
+              : oleh
+                ? `Dicatat${oleh}`
+                : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
+      case "EMERGENCY_REVIEWED":
+        events.push({
+          id: log.id,
+          label: "Sudah ditinjau",
+          detail: oleh ? `Ditinjau${oleh}` : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
       default:
         break;
     }

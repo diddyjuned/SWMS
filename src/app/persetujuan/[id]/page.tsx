@@ -117,12 +117,14 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
         </h2>
         <RequestItemsTable
           stocks={stocks}
+          showIssued
           items={request.items.map((row) => ({
             itemId: row.item.id,
             kode: row.item.kode,
             nama: row.item.nama,
             satuan: row.item.satuan,
             jumlahDiminta: row.jumlahDiminta,
+            jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}
         />
       </section>

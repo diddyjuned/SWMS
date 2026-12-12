@@ -27,6 +27,12 @@ export default function GudangPage(props: PageProps) {
         >
           Input Barang Masuk
         </Link>
+        <Link
+          href="/barang-keluar-darurat/tambah"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-red-300 px-6 font-semibold text-red-700 dark:border-red-800 dark:text-red-300"
+        >
+          Barang Keluar Darurat
+        </Link>
       </RoleHomeContent>
     </Suspense>
   );

@@ -164,3 +164,28 @@ export const approvalDecisionSchema = z.object({
 export type ApprovalDecisionInput = z.infer<
   typeof approvalDecisionSchema
 >;
+
+export const issueItemSchema = z.object({
+  itemId: z.uuid(),
+  jumlah: z.coerce
+    .number()
+    .int("Jumlah harus bilangan bulat.")
+    .min(0, "Jumlah tidak boleh negatif."),
+});
+
+export type IssueItemInput = z.infer<typeof issueItemSchema>;
+
+export const emergencyOutboundSchema = z.object({
+  itemId: z.uuid(),
+  jumlah: z.coerce
+    .number()
+    .int("Jumlah harus bilangan bulat.")
+    .positive("Jumlah harus lebih dari 0."),
+  alasan: z.string().trim().min(3, "Alasan wajib diisi."),
+  dipakaiOleh: z.string().trim().min(2, "Nama pemakai wajib diisi."),
+  clientUuid: z.uuid(),
+});
+
+export type EmergencyOutboundInput = z.infer<
+  typeof emergencyOutboundSchema
+>;
