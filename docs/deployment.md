@@ -12,11 +12,11 @@ Siapkan tiga environment terpisah. Jangan memakai database production untuk test
 
 | Environment | Aplikasi | Database yang dipakai | Catatan |
 |---|---|---|---|
-| Development (lokal) | `npm run dev` + `.env` lokal | Supabase project pengembangan (atau lokal) | Seed demo diperbolehkan |
+| Development (lokal) | `npm run dev` + `.env` lokal | Supabase project pengembangan (atau lokal) | Seed awal diperbolehkan |
 | Preview / Staging | Vercel Preview deployment per branch/PR | Project/branch Supabase **terpisah** dari production | Data uji boleh dibuat; jangan arahkan ke DB production |
 | Production | Vercel Production | Project Supabase production | Hanya akun asli; migrasi via `prisma migrate deploy` |
 
-Dua project aktif tersedia di Supabase Free — pola yang cocok: 1 project development/staging + 1 project production (atau satu project production dengan skema `swms_test` khusus integration test seperti di CI, tetapi akun demo di dalamnya harus diganti sebelum dipakai operasional).
+Dua project aktif tersedia di Supabase Free — pola yang cocok: 1 project development/staging + 1 project production (atau satu project production dengan skema `swms_test` khusus integration test seperti di CI, tetapi akun awal di dalamnya harus diganti sebelum dipakai operasional).
 
 ## 2. Variabel environment
 
@@ -37,7 +37,7 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 1. Buat project di region yang dekat dengan region Vercel (`syd1` untuk Sydney).
 2. Jalankan `scripts/setup-storage.sql` sekali melalui Dashboard → SQL Editor (membuat bucket publik `goods-receipts` + policy read publik dan insert anon/authenticated). Bucket saat ini bersifat **publik** — URL objek acak (UUID) tidak mudah ditebak, tetapi siapa pun yang memiliki tautan dapat melihat foto surat. Rekomendasi lanjutan: jadikan privat + signed URL (lihat `docs/architecture-audit.md` temuan MEDIUM).
 3. Ambil connection string: runtime dari **Session pooler** (atau Transaction pooler + `pgbouncer=true`), migrasi dari **Direct connection** (bila jaringan CI lokal Anda hanya IPv6, session pooler juga dapat dipakai sebagai `DIRECT_URL` untuk migrasi).
-4. Untuk production baru: `prisma migrate deploy` (lihat §4), lalu buat akun asli (lihat §5). Seed demo (`npm run db:seed`) hanya untuk development/preview — jangan jalankan di production kecuali untuk bootstrap sesaat lalu ganti seluruh akun demo.
+4. Untuk production baru: `prisma migrate deploy` (lihat §4), lalu buat akun asli (lihat §5). Seed awal (`npm run db:seed`) hanya untuk development/preview — jangan jalankan di production kecuali untuk bootstrap sesaat lalu ganti seluruh akun awal.
 
 ## 4. Migrasi & deployment (urutan aman)
 
@@ -50,12 +50,12 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 3. **Deploy aplikasi**: import repository ke Vercel (framework Next.js terdeteksi dari `vercel.json`; region `syd1`; fungsi sync/ekspor `maxDuration` 60). Sebagai alternatif build command dapat menjalankan migrate deploy terlebih dahulu, tetapi pendekatan di atas (migrasi eksplisit sebelum deploy) lebih mudah diaudit dan di-rollback.
 4. **Smoke test production** (§7) sebelum mengumumkan URL ke pengguna.
 
-## 5. Akun asli (pengganti akun demo)
+## 5. Akun asli (pengganti akun awal)
 
-1. Deploy dengan seed demo hanya sebagai bootstrap bila project benar-benar baru, atau buat admin pertama langsung di database dengan hash bcrypt yang dibuat aman (jangan menaruh kata sandi di chat/dokumen).
-2. Login sebagai admin demo, buat akun asli per orang (2 peminta/koordinator, 1 gudang, 1 approver darat, 1 admin) melalui **Admin → Pengguna** dengan kata sandi kuat yang unik.
+1. Deploy dengan seed awal hanya sebagai bootstrap bila project benar-benar baru, atau buat admin pertama langsung di database dengan hash bcrypt yang dibuat aman (jangan menaruh kata sandi di chat/dokumen).
+2. Login sebagai admin awal, buat akun asli per orang (2 peminta/koordinator, 1 gudang, 1 approver darat, 1 admin) melalui **Admin → Pengguna** dengan kata sandi kuat yang unik.
 3. Login sebagai tiap akun asli untuk memastikan sesi & menu benar.
-4. Nonaktifkan seluruh akun demo (`peminta1`, `peminta2`, `gudang`, `approver`, `admin`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun demo tidak dapat login lagi.
+4. Nonaktifkan seluruh akun awal (`peminta1`, `peminta2`, `gudang`, `approver`, `admin`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
 5. Tidak ada fitur ganti kata sandi mandiri saat ini: perubahan kata sandi pengguna dilakukan admin dengan menonaktifkan lalu membuat akun baru, atau rotasi hash terencana oleh administrator database. Catat sebagai keterbatasan.
 
 ## 6. Backup & restore

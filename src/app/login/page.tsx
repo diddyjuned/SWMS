@@ -75,7 +75,7 @@ async function LoginSection({ searchParams }: LoginPageProps) {
       </form>
 
       <p className="text-center text-sm text-secondary dark:text-slate-400">
-        Akun demo (kata sandi <code>demo1234</code>): peminta1, peminta2,
+        Akun awal (kata sandi <code>swmskapal1</code>): peminta1, peminta2,
         gudang, approver, admin.
       </p>
     </div>

@@ -24,7 +24,7 @@ Lalu isi `.env` sesuai tabel environment berikut (jangan menyamakan secret antar
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key dev | Publishable key staging | Publishable key production |
 | `SUPABASE_SERVICE_ROLE_KEY` | Opsional, lokal saja | Opsional, server-only | Opsional, server-only — jangan pernah berprefix `NEXT_PUBLIC_` |
 
-Terapkan migrasi dan isi data demo (cukup sekali; seed aman dijalankan ulang), lalu generate Prisma Client dan jalankan dev server:
+Terapkan migrasi dan isi data awal (cukup sekali; seed aman dijalankan ulang), lalu generate Prisma Client dan jalankan dev server:
 
 ```bash
 npx prisma migrate dev
@@ -44,7 +44,7 @@ npm run lint        # ESLint
 npm run test:run    # Vitest (sekali jalan, tanpa watch)
 npm run build       # Build production
 npm run start       # Jalankan hasil build
-npm run db:seed     # Isi data demo (idempotent)
+npm run db:seed     # Isi data awal (idempotent)
 ```
 
 ## Struktur folder
@@ -64,39 +64,32 @@ src/
 prisma/
   schema.prisma Skema database lengkap (users, items, requests, stock_movements, dst.)
   migrations/   Riwayat migrasi Prisma
-  seed.ts       Data demo: 5 akun, 3 lokasi, 6 item DEMO + stok awal
+  seed.ts       Data awal: 5 akun, 6 lokasi, 58 item kebutuhan kapal + stok awal
 ```
 
-## Database & data demo
+## Database & data awal
 
 Tabel: `users`, `items`, `locations`, `goods_receipts`, `goods_receipt_items`, `requests`, `request_items`, `approvals`, `stock_movements`, `notifications`, `audit_logs`, `sync_log`. Stok tidak disimpan sebagai angka — selalu dihitung dari ledger `stock_movements` lewat `getStock(itemId)` di `src/lib/stock.ts` (SUM MASUK − SUM KELUAR + SUM PENYESUAIAN).
 
 Jika Direct Connection Supabase tidak terjangkau dari jaringan Anda (umumnya karena direct connection hanya IPv6), gunakan **Session pooler** connection string dari dashboard Supabase untuk `DATABASE_URL` (host berakhiran `.pooler.supabase.com`, user `postgres.<PROJECT_REF>`, port 5432).
 
-### Akun demo (password semua akun: `demo1234`)
+### Akun awal (kata sandi semua akun: `swmskapal1`)
 
-> Hanya untuk data demo — wajib diganti sebelum production.
+> Kata sandi awal seed — wajib diganti dengan akun asli sebelum production (lihat `docs/deployment.md` §5).
 
-| Username    | Role     |
-|-------------|----------|
-| `peminta1`  | PEMINTA  |
-| `peminta2`  | PEMINTA  |
-| `gudang`    | GUDANG   |
-| `approver`  | APPROVER |
-| `admin`     | ADMIN    |
+| Username    | Nama         | Role     |
+|-------------|--------------|----------|
+| `peminta1`  | Andi Pratama | PEMINTA  |
+| `peminta2`  | Budi Santoso | PEMINTA  |
+| `gudang`    | Joko Prasetyo| GUDANG   |
+| `approver`  | Rina Wijaya  | APPROVER |
+| `admin`     | Sari Dewi    | ADMIN    |
 
-### Lokasi & item demo (satuan pcs, stok awal lewat `stock_movements` tipe MASUK)
+### Lokasi & item awal
 
-| Kode        | Item                            | Lokasi   | Stok awal | Stok minimum |
-|-------------|---------------------------------|----------|-----------|--------------|
-| DEMO-FC-12  | DEMO - Flow Control 1/2 inci    | RAK-A01  | 10        | 3            |
-| DEMO-FC-38  | DEMO - Flow Control 3/8 inci    | RAK-A01  | 8         | 3            |
-| DEMO-BV-12  | DEMO - Ball Valve 1/2 inci      | RAK-A02  | 12        | 4            |
-| DEMO-BV-38  | DEMO - Ball Valve 3/8 inci      | RAK-A02  | 6         | 4            |
-| DEMO-CB-12  | DEMO - Counter Balance 1/2 inci | RAK-B01  | 5         | 2            |
-| DEMO-CB-38  | DEMO - Counter Balance 3/8 inci | RAK-B01  | 3         | 5            |
+Seed membuat **58 item** kebutuhan kapal (stok awal lewat `stock_movements` tipe MASUK) berkode berurutan `BRG-0001`…`BRG-0058`, antara lain: Flow Control 1/2″/3/8″/1/4″, Counter Balance 1/2″/3/8″/1/4″, Ball Valve 1/4″–3/4″, check valve, regulator & solenoid pneumatik, quick coupling, selang PU/hidrolik, globe/gate/non-return valve, pressure gauge, fitting (elbow/tee/nipple/klem), filter bahan bakar/oli/udara, impeller, v-belt, busi, injector nozzle, thermostat, bearing 6204/6205, mechanical seal, seal-kit hidrolik, o-ring & gasket set, gemuk lithium, oli 15W-40, sekering/MCB/relay/lampu LED/kabel ties/isolasi, tali mooring, shackle, wire rope, cat primer/topcoat, elektroda & mata gerinda, serta helm/sarung tangan/kacamata pelindung/rompi pelampung. Daftar lengkap beserta spesifikasi, stok minimum, dan stok awal ada di `prisma/seed.ts`.
 
-Ketiga lokasi demo: `RAK-A01` (Rak A-01), `RAK-A02` (Rak A-02), `RAK-B01` (Rak B-01).
+Keenam lokasi: `RAK-A01` Hidrolik & Pneumatik, `RAK-A02` Valve & Fitting, `RAK-B01` Filter & Mesin, `RAK-B02` Seal, Gasket & Pelumas, `RAK-C01` Listrik & Instrument, `RAK-C02` Dek, Umum & Keselamatan.
 
 ## Autentikasi & peran
 
@@ -187,7 +180,7 @@ Ringkasan; prosedur lengkap ada di `docs/deployment.md`, skrip presentasi 5 meni
 
 - **Target production**: Next.js di Vercel (`vercel.json`: region `syd1`, fungsi sync/ekspor maks. 60 detik) + Supabase PostgreSQL (pooler) + Supabase Storage. Backend stateless; file tidak disimpan di filesystem server.
 - **Urutan deploy aman**: (1) CI hijau (`.github/workflows/ci.yml`: lint → typecheck → unit → integration PostgreSQL service → build), (2) `npx prisma migrate deploy` dengan `DIRECT_URL` production, (3) deploy aplikasi, (4) smoke test (`GET /api/health`, login tiap role, PWA/offline, foto, CSV). Jangan memakai `prisma migrate dev` di production.
-- **Akun asli**: seed demo hanya untuk bootstrap pengembangan. Di production, buat akun asli per orang lewat Admin → Pengguna, verifikasi login, lalu nonaktifkan semua akun demo (tidak ada fitur ganti kata sandi mandiri saat ini).
+- **Akun asli**: seed awal hanya untuk bootstrap pengembangan. Di production, buat akun asli per orang lewat Admin → Pengguna, verifikasi login, lalu nonaktifkan semua akun awal (tidak ada fitur ganti kata sandi mandiri saat ini).
 - **Backup**: Supabase Free tidak menyediakan backup otomatis — jadwalkan `pg_dump` berkala ke luar repo dan salin objek bucket `goods-receipts`; prosedur restore + rollback aplikasi (Vercel instant rollback) dan database (restore/migrasi maju) didokumentasikan di `docs/deployment.md`. Prosedur restore logis aplikasi telah diverifikasi ke schema uji (hitungan per tabel cocok); dump fisik production oleh pemilik tetap wajib sebelum dinyatakan siap operasional.
 - **Biaya**: Free Tier cukup longgar untuk 5 pengguna (Vercel Hobby & Supabase Free, diverifikasi 2026-12-12 di `docs/deployment.md`), tetapi **tidak dijamin selalu Rp0** — Supabase Free dapat ter-pause setelah ±1 minggu inaktif dan tanpa backup; pantau kuota dan pertimbangkan upgrade bila mendekati batas.
 - **Troubleshooting cepat**: operasi CONFLICT → halaman **Sinkronisasi** memuat penyebabnya (konflik tidak di-retry otomatis); sesi berakhir → antrean tetap aman, login kembali dengan akun yang sama; PWA terasa lama → tutup semua tab aplikasi; foto gagal → periksa bucket `goods-receipts` & env storage server.
