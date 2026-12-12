@@ -58,16 +58,44 @@ enum StocktakeStatus {
   CANCELLED
 }
 
+/// Kapal/gudang tenant. Satu instalasi aplikasi melayani banyak kapal;
+/// pengguna PEMINTA & GUDANG selalu terikat ke satu kapal, sedangkan
+/// APPROVER/ADMIN dapat global (kapalId null) atau terikat satu kapal.
+model Kapal {
+  id        String   @id @default(uuid()) @db.Uuid
+  kode      String   @unique
+  nama      String
+  aktif     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users             User[]
+  locations         Location[]
+  items             Item[]
+  goodsReceipts     GoodsReceipt[]
+  goodsRequests     GoodsRequest[]
+  stockMovements    StockMovement[]
+  stocktakeSessions StocktakeSession[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  syncOperations    SyncOperation[]
+
+  @@map("kapals")
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   nama         String
   username     String   @unique
   passwordHash String   @map("password_hash")
   role         Role
+  /// Null = global (lintas kapal), hanya untuk APPROVER/ADMIN.
+  kapalId      String?  @map("kapal_id") @db.Uuid
   aktif        Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
+  kapal               Kapal?             @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   goodsReceipts       GoodsReceipt[]     @relation("ReceiptCreator")
   requests            GoodsRequest[]     @relation("Requester")
   approvals           Approval[]
@@ -86,36 +114,50 @@ model User {
 
 model Location {
   id        String   @id @default(uuid()) @db.Uuid
-  kode      String   @unique
+  kapalId   String   @map("kapal_id") @db.Uuid
+  kode      String
   nama      String
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  kapal             Kapal        @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   items             Item[]
   stocktakeSessions StocktakeSession[]
 
+  @@unique([kapalId, kode])
+  @@index([kapalId])
   @@map("locations")
 }
 
 model Item {
   id          String   @id @default(uuid()) @db.Uuid
-  kode        String   @unique
+  kapalId     String   @map("kapal_id") @db.Uuid
+  kode        String
   nama        String
   spesifikasi String?
   satuan      String
   kategori    String?
+  /// Kode IMPA 6 digit untuk stores generik (opsional).
+  kodeImpa    String?  @map("kode_impa")
+  /// Maker part number untuk spare teknis mesin (opsional, teks bebas).
+  partNumber  String?  @map("part_number")
   stokMinimum Int      @default(0) @map("stok_minimum")
   locationId  String?  @map("location_id") @db.Uuid
   aktif       Boolean  @default(true)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  location       Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  kapal          Kapal            @relation(fields: [kapalId], references: [id], onDelete: Restrict)
+  location       Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
   receiptItems   GoodsReceiptItem[]
   requestItems   RequestItem[]
   movements      StockMovement[]
   stocktakeItems StocktakeItem[]
 
+  @@unique([kapalId, kode])
+  @@index([kapalId])
+  @@index([kapalId, kodeImpa])
+  @@index([kapalId, aktif])
   @@index([locationId])
   @@index([aktif])
   @@map("items")
@@ -123,7 +165,8 @@ model Item {
 
 model GoodsReceipt {
   id         String   @id @default(uuid()) @db.Uuid
-  nomorSurat String   @unique @map("nomor_surat")
+  kapalId    String   @map("kapal_id") @db.Uuid
+  nomorSurat String   @map("nomor_surat")
   tanggal    DateTime @db.Date
   pengirim   String
   catatan    String?
@@ -133,9 +176,12 @@ model GoodsReceipt {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
+  kapal   Kapal              @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   creator User               @relation("ReceiptCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   items   GoodsReceiptItem[]
 
+  @@unique([kapalId, nomorSurat])
+  @@index([kapalId])
   @@map("goods_receipts")
 }
 
@@ -156,14 +202,19 @@ model GoodsReceiptItem {
 // dengan tipe global Request (fetch) di TypeScript.
 model GoodsRequest {
   id             String        @id @default(uuid()) @db.Uuid
-  nomor          String        @unique
+  kapalId        String        @map("kapal_id") @db.Uuid
+  nomor          String
   pemintaId      String        @map("peminta_id") @db.Uuid
   keperluan      String
+  /// Mesin/aset tujuan pemakaian (opsional, teks bebas — belum PMS).
+  namaMesin      String?       @map("nama_mesin")
   status         RequestStatus @default(DIAJUKAN)
-  isEmergency    Boolean       @default(false) @map("is_emergency")
-  perluPengadaan Boolean       @default(false) @map("perlu_pengadaan")
-  catatanGudang  String?       @map("catatan_gudang")
-  alasanDarurat  String?       @map("alasan_darurat")
+  isEmergency     Boolean       @default(false) @map("is_emergency")
+  perluPengadaan  Boolean       @default(false) @map("perlu_pengadaan")
+  catatanGudang   String?       @map("catatan_gudang")
+  /// Waktu pengecekan stok oleh gudang (diisi saat REQUEST_GUDANG_CHECK atau direct issue).
+  gudangCheckedAt DateTime?     @map("gudang_checked_at")
+  alasanDarurat   String?       @map("alasan_darurat")
   dipakaiOleh    String?       @map("dipakai_oleh")
   ditinjauPada   DateTime?     @map("ditinjau_pada")
   ditinjauOlehId String?       @map("ditinjau_oleh") @db.Uuid
@@ -171,11 +222,15 @@ model GoodsRequest {
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
+  kapal        Kapal         @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   peminta      User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
   ditinjauOleh User?         @relation("EmergencyReviewer", fields: [ditinjauOlehId], references: [id], onDelete: SetNull)
   items        RequestItem[]
   approvals    Approval[]
 
+  @@unique([kapalId, nomor])
+  @@index([kapalId, status])
+  @@index([kapalId, status, gudangCheckedAt])
   @@index([pemintaId, status])
   @@index([status, createdAt])
   @@map("requests")
@@ -212,6 +267,7 @@ model Approval {
 
 model StockMovement {
   id         String       @id @default(uuid()) @db.Uuid
+  kapalId    String       @map("kapal_id") @db.Uuid
   itemId     String       @map("item_id") @db.Uuid
   tipe       MovementType
   jumlah     Int
@@ -221,9 +277,11 @@ model StockMovement {
   waktu      DateTime     @default(now())
   clientUuid String       @unique @map("client_uuid") @db.Uuid
 
-  item Item @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kapal Kapal @relation(fields: [kapalId], references: [id], onDelete: Restrict)
+  item  Item  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  @@index([kapalId, waktu])
   @@index([itemId, waktu])
   @@index([waktu])
   @@index([refType, refId])
@@ -231,20 +289,24 @@ model StockMovement {
 }
 
 model Notification {
-  id     String   @id @default(uuid()) @db.Uuid
-  userId String   @map("user_id") @db.Uuid
-  pesan  String
-  dibaca Boolean  @default(false)
-  waktu  DateTime @default(now())
+  id      String   @id @default(uuid()) @db.Uuid
+  kapalId String?  @map("kapal_id") @db.Uuid
+  userId  String   @map("user_id") @db.Uuid
+  pesan   String
+  dibaca  Boolean  @default(false)
+  waktu   DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kapal Kapal? @relation(fields: [kapalId], references: [id], onDelete: SetNull)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, dibaca])
+  @@index([kapalId])
   @@map("notifications")
 }
 
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
+  kapalId    String?  @map("kapal_id") @db.Uuid
   userId     String?  @map("user_id") @db.Uuid
   action     String
   entityType String   @map("entity_type")
@@ -252,8 +314,10 @@ model AuditLog {
   metadata   Json?    @db.JsonB
   createdAt  DateTime @default(now()) @map("created_at")
 
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kapal Kapal? @relation(fields: [kapalId], references: [id], onDelete: SetNull)
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([kapalId, createdAt])
   @@index([userId, createdAt])
   @@index([entityType, entityId])
   @@map("audit_logs")
@@ -285,6 +349,7 @@ model SyncOperation {
   id            String              @id @default(uuid()) @db.Uuid
   clientUuid    String              @unique @map("client_uuid") @db.Uuid
   operationType String              @map("operation_type")
+  kapalId       String?             @map("kapal_id") @db.Uuid
   userId        String              @map("user_id") @db.Uuid
   payloadHash   String              @map("payload_hash")
   status        SyncOperationStatus
@@ -295,8 +360,10 @@ model SyncOperation {
   createdAt     DateTime            @default(now()) @map("created_at")
   updatedAt     DateTime            @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  kapal Kapal? @relation(fields: [kapalId], references: [id], onDelete: SetNull)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  @@index([kapalId, createdAt])
   @@index([userId, createdAt])
   @@index([operationType, createdAt])
   @@map("sync_operations")
@@ -304,7 +371,8 @@ model SyncOperation {
 
 model StocktakeSession {
   id           String          @id @default(uuid()) @db.Uuid
-  nomor        String          @unique
+  kapalId      String          @map("kapal_id") @db.Uuid
+  nomor        String
   status       StocktakeStatus @default(DRAFT)
   locationId   String?         @map("location_id") @db.Uuid
   createdBy    String          @map("created_by") @db.Uuid
@@ -317,11 +385,14 @@ model StocktakeSession {
   createdAt    DateTime        @default(now()) @map("created_at")
   updatedAt    DateTime        @updatedAt @map("updated_at")
 
+  kapal      Kapal           @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   location   Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
   creator    User            @relation("StocktakeCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   approvedBy User?           @relation("StocktakeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   items      StocktakeItem[]
 
+  @@unique([kapalId, nomor])
+  @@index([kapalId, status, createdAt])
   @@index([status, createdAt])
   @@index([createdBy, createdAt])
   @@index([locationId])

@@ -1,6 +1,6 @@
 # SWMS Kapal — Stock Opname & Inventory Reconciliation
 
-Fitur stok opname (Tahap 7.3) memungkinkan petugas gudang menghitung fisik barang, membandingkannya dengan stok sistem dari ledger, mengajukan selisih untuk ditinjau approver, lalu memposting penyesuaian ke `stock_movements` — tanpa pernah menimpa angka stok secara langsung.
+Fitur stok opname (Tahap 7.3) memungkinkan petugas gudang menghitung fisik barang, membandingkannya dengan stok sistem dari ledger, mengajukan selisih untuk ditinjau approver, lalu memposting penyesuaian ke `stock_movements` — tanpa pernah menimpa angka stok secara langsung. Sejak multi-kapal (`docs/multi-kapal.md`), setiap sesi terikat satu kapal (diturunkan dari lokasi terpilih, kapal pengguna terikat, atau pilihan kapal pengguna global) dan nomor sesi unik per kapal.
 
 ## Alur status sesi
 

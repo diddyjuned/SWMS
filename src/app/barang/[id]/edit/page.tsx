@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import ItemForm from "@/components/ItemForm";
 
 type PageProps = {
@@ -33,28 +34,30 @@ async function EditBarangContent({ params, searchParams }: PageProps) {
     redirect("/barang?error=tidak-ditemukan");
   }
 
-  const [item, locations] = await Promise.all([
-    db.item.findUnique({
-      where: { id: parsedId.data },
-      select: {
-        id: true,
-        kode: true,
-        nama: true,
-        spesifikasi: true,
-        satuan: true,
-        kategori: true,
-        stokMinimum: true,
-        locationId: true,
-      },
-    }),
-    db.location.findMany({
-      orderBy: { kode: "asc" },
-      select: { id: true, kode: true, nama: true },
-    }),
-  ]);
-  if (!item) {
+  const item = await db.item.findUnique({
+    where: { id: parsedId.data },
+    select: {
+      id: true,
+      kapalId: true,
+      kode: true,
+      nama: true,
+      spesifikasi: true,
+      satuan: true,
+      kategori: true,
+      kodeImpa: true,
+      partNumber: true,
+      stokMinimum: true,
+      locationId: true,
+    },
+  });
+  if (!item || !canAccessKapal(user, item.kapalId)) {
     redirect("/barang?error=tidak-ditemukan");
   }
+  const locations = await db.location.findMany({
+    where: { kapalId: item.kapalId },
+    orderBy: { kode: "asc" },
+    select: { id: true, kode: true, nama: true },
+  });
 
   const { error } = await searchParams;
   const errorMessage =
@@ -88,6 +91,8 @@ async function EditBarangContent({ params, searchParams }: PageProps) {
           spesifikasi: item.spesifikasi,
           satuan: item.satuan,
           kategori: item.kategori,
+          kodeImpa: item.kodeImpa,
+          partNumber: item.partNumber,
           stokMinimum: item.stokMinimum,
           locationId: item.locationId,
         }}

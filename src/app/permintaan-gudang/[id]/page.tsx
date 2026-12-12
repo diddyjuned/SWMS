@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
@@ -54,7 +55,7 @@ async function DetailPermintaanGudangContent({
   }
 
   const detail = await getRequestDetail(parsedId.data);
-  if (!detail) {
+  if (!detail || !canAccessKapal(user, detail.request.kapalId)) {
     redirect("/permintaan-gudang?error=tidak-ditemukan");
   }
   const { request } = detail;
@@ -64,6 +65,10 @@ async function DetailPermintaanGudangContent({
   const anyKurang = request.items.some(
     (row) => (stocks.get(row.item.id) ?? 0) < row.jumlahDiminta,
   );
+  // Jalur langsung (hybrid): 1-klik (dan jalan offline) untuk konsumsi rutin
+  // stok penuh selama belum ditandai Perlu Pengadaan.
+  const canDirectIssue =
+    request.status === "DIAJUKAN" && !request.perluPengadaan && !anyKurang;
 
   const errorMessage =
     typeof error === "string"
@@ -96,6 +101,7 @@ async function DetailPermintaanGudangContent({
         </p>
         <p className="mt-1 text-slate-700 dark:text-slate-200">
           Keperluan: {request.keperluan}
+          {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
       </div>
 
@@ -142,17 +148,60 @@ async function DetailPermintaanGudangContent({
       </section>
 
       {request.status === "DIAJUKAN" ? (
-        <section aria-labelledby="pengecekan-gudang" className="flex flex-col gap-3">
-          <h2 id="pengecekan-gudang" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-            Pengecekan Gudang
-          </h2>
-          <GudangCheckForm
-            userId={user.id}
-            requestId={request.id}
-            perluPengadaanDefault={request.perluPengadaan || anyKurang}
-            catatanDefault={request.catatanGudang ?? ""}
-          />
-        </section>
+        <>
+          <section aria-labelledby="pengecekan-gudang" className="flex flex-col gap-3">
+            <h2 id="pengecekan-gudang" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+              Pengecekan Gudang
+            </h2>
+            <GudangCheckForm
+              userId={user.id}
+              requestId={request.id}
+              perluPengadaanDefault={request.perluPengadaan || anyKurang}
+              catatanDefault={request.catatanGudang ?? ""}
+            />
+          </section>
+
+          <section aria-labelledby="keluar-langsung" className="flex flex-col gap-3">
+            <h2 id="keluar-langsung" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+              Keluarkan Langsung (Stok Rutin)
+            </h2>
+            {canDirectIssue ? (
+              <>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Stok cukup penuh dan tidak ditandai Perlu Pengadaan. Barang
+                  dapat langsung dikeluarkan dalam 1 klik (termasuk saat
+                  offline) tanpa menunggu approval — jumlah penuh sesuai
+                  permintaan.
+                </p>
+                <IssueRequestForm
+                  direct
+                  userId={user.id}
+                  requestId={request.id}
+                  rows={request.items.map((row) => ({
+                    itemId: row.item.id,
+                    nama: row.item.nama,
+                    kode: row.item.kode,
+                    satuan: row.item.satuan,
+                    sisaDisetujui:
+                      row.jumlahDiminta - row.jumlahDikeluarkan,
+                    stock: stocks.get(row.item.id) ?? 0,
+                  }))}
+                />
+              </>
+            ) : request.perluPengadaan ? (
+              <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                Ditandai Perlu Pengadaan — menunggu keputusan approver darat
+                (global). Pengeluaran langsung tidak berlaku.
+              </p>
+            ) : (
+              <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                Stok belum cukup penuh. Simpan Pengecekan Gudang di atas dulu
+                agar approver (onboard kapal ini atau darat bila Perlu
+                Pengadaan) dapat memutuskannya.
+              </p>
+            )}
+          </section>
+        </>
       ) : request.status === "DISETUJUI" ? (
         <section aria-labelledby="keluarkan-barang" className="flex flex-col gap-3">
           <h2 id="keluarkan-barang" className="text-lg font-semibold text-slate-900 dark:text-slate-50">

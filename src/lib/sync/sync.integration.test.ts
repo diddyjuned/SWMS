@@ -31,9 +31,17 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
   let peminta1!: { id: string; nama: string; username: string; role: "PEMINTA" };
   let peminta2!: { id: string; nama: string; username: string; role: "PEMINTA" };
   let gudang!: { id: string; nama: string; username: string; role: "GUDANG" };
+  let gudangB!: { id: string; nama: string; username: string; role: "GUDANG" };
+  let pemintaB!: { id: string; nama: string; username: string; role: "PEMINTA" };
   let approver!: { id: string; nama: string; username: string; role: "APPROVER" };
+  let approverOnboard!: { id: string; nama: string; username: string; role: "APPROVER" };
+  const extraItemIds: string[] = [];
+  let kapalAId = "";
+  let kapalBId = "";
   let itemId = "";
+  let itemBId = "";
   let locationId = "";
+  let locationBId = "";
   let flowRequestId = "";
   let flowCreateOp: ReturnType<typeof makeOp> | null = null;
   let flowNomor = "";
@@ -66,29 +74,65 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
     stockLib = await import("@/lib/stock");
 
     const passwordHash = await bcrypt.hash("qa-pass-123", 10);
+
+    const kapalA = await db.kapal.create({
+      data: {
+        kode: `QA9-A-${suffix.toUpperCase()}`,
+        nama: "Kapal QA A",
+        aktif: true,
+      },
+      select: { id: true },
+    });
+    kapalAId = kapalA.id;
+    const kapalB = await db.kapal.create({
+      data: {
+        kode: `QA9-B-${suffix.toUpperCase()}`,
+        nama: "Kapal QA B",
+        aktif: true,
+      },
+      select: { id: true },
+    });
+    kapalBId = kapalB.id;
+
     const mkUser = async (
       username: string,
       nama: string,
       role: "PEMINTA" | "GUDANG" | "APPROVER" | "ADMIN",
+      kapalId: string | null,
     ) =>
       db.user.create({
-        data: { username, nama, passwordHash, role, aktif: true },
-        select: { id: true, nama: true, username: true, role: true },
+        data: { username, nama, passwordHash, role, kapalId, aktif: true },
+        select: {
+          id: true,
+          nama: true,
+          username: true,
+          role: true,
+          kapalId: true,
+        },
       });
 
-    peminta1 = (await mkUser(`qa9p1_${suffix}`, "QA Peminta 1", "PEMINTA")) as never;
-    peminta2 = (await mkUser(`qa9p2_${suffix}`, "QA Peminta 2", "PEMINTA")) as never;
-    gudang = (await mkUser(`qa9g_${suffix}`, "QA Gudang", "GUDANG")) as never;
-    approver = (await mkUser(`qa9a_${suffix}`, "QA Approver", "APPROVER")) as never;
-    await mkUser(`qa9adm_${suffix}`, "QA Admin", "ADMIN");
+    peminta1 = (await mkUser(`qa9p1_${suffix}`, "QA Peminta 1", "PEMINTA", kapalAId)) as never;
+    peminta2 = (await mkUser(`qa9p2_${suffix}`, "QA Peminta 2", "PEMINTA", kapalAId)) as never;
+    gudang = (await mkUser(`qa9g_${suffix}`, "QA Gudang", "GUDANG", kapalAId)) as never;
+    gudangB = (await mkUser(`qa9gb_${suffix}`, "QA Gudang B", "GUDANG", kapalBId)) as never;
+    pemintaB = (await mkUser(`qa9pb_${suffix}`, "QA Peminta B", "PEMINTA", kapalBId)) as never;
+    // Approver/admin QA sengaja global (null) untuk menguji akses lintas kapal sah.
+    approver = (await mkUser(`qa9a_${suffix}`, "QA Approver", "APPROVER", null)) as never;
+    approverOnboard = (await mkUser(`qa9ao_${suffix}`, "QA Approver Onboard", "APPROVER", kapalAId)) as never;
+    await mkUser(`qa9adm_${suffix}`, "QA Admin", "ADMIN", null);
 
     const location = await db.location.create({
-      data: { kode: `QA9-${suffix.toUpperCase()}`, nama: "Rak QA9" },
+      data: {
+        kapalId: kapalAId,
+        kode: `QA9-${suffix.toUpperCase()}`,
+        nama: "Rak QA9",
+      },
       select: { id: true },
     });
     locationId = location.id;
     const item = await db.item.create({
       data: {
+        kapalId: kapalAId,
         kode: `QA9-${suffix.toUpperCase()}-ITEM`,
         nama: `Barang QA9 ${suffix}`,
         satuan: "pcs",
@@ -102,11 +146,48 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
     itemId = item.id;
     await db.stockMovement.create({
       data: {
+        kapalId: kapalAId,
         itemId,
         tipe: "MASUK",
         jumlah: 10,
         refType: "TEST-SEED",
         userId: gudang.id,
+        clientUuid: randomUUID(),
+      },
+    });
+
+    const locationB = await db.location.create({
+      data: {
+        kapalId: kapalBId,
+        // Kode sama dengan kapal A — sah karena unik per kapal.
+        kode: `QA9-${suffix.toUpperCase()}`,
+        nama: "Rak QA9 B",
+      },
+      select: { id: true },
+    });
+    locationBId = locationB.id;
+    const itemB = await db.item.create({
+      data: {
+        kapalId: kapalBId,
+        kode: `QA9-${suffix.toUpperCase()}-ITEM`,
+        nama: `Barang QA9 B ${suffix}`,
+        satuan: "pcs",
+        kategori: "QA",
+        stokMinimum: 4,
+        locationId: locationBId,
+        aktif: true,
+      },
+      select: { id: true },
+    });
+    itemBId = itemB.id;
+    await db.stockMovement.create({
+      data: {
+        kapalId: kapalBId,
+        itemId: itemBId,
+        tipe: "MASUK",
+        jumlah: 7,
+        refType: "TEST-SEED",
+        userId: gudangB.id,
         clientUuid: randomUUID(),
       },
     });
@@ -127,6 +208,8 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
       where: {
         OR: [
           { itemId },
+          { itemId: itemBId },
+          ...(extraItemIds.length ? [{ itemId: { in: extraItemIds } }] : []),
           { refId: { in: [...requestIds, ...sessionIds, ...receiptIds] } },
         ],
       },
@@ -148,9 +231,14 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
     await db.stocktakeSession.deleteMany({
       where: { id: { in: sessionIds } },
     });
-    await db.item.deleteMany({ where: { id: itemId } });
-    await db.location.deleteMany({ where: { id: locationId } });
+    await db.item.deleteMany({
+      where: { id: { in: [itemId, itemBId, ...extraItemIds] } },
+    });
+    await db.location.deleteMany({
+      where: { id: { in: [locationId, locationBId] } },
+    });
     await db.user.deleteMany({ where: { username: { contains: suffix } } });
+    await db.kapal.deleteMany({ where: { id: { in: [kapalAId, kapalBId] } } });
     await db.$disconnect();
   });
 
@@ -492,5 +580,277 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata", () => {
         where: { refId: sessionId, refType: "STOCKTAKE" },
       }),
     ).toBe(1);
+  });
+
+  test("isolasi multi-kapal: gudang B tidak dapat memakai barang kapal A, stok B terpisah", async () => {
+    const stockABefore = await stockLib.getStock(itemId);
+    const stockBBefore = await stockLib.getStock(itemBId);
+    expect(stockBBefore).toBe(7);
+
+    // Gudang kapal B mencoba barang masuk memakai item kapal A → CONFLICT,
+    // stok kapal A tidak berubah.
+    const crossReceipt = await runOp(
+      makeOp("GOODS_RECEIPT_CREATE", {
+        nomor_surat: `QA9-X-${suffix}`,
+        tanggal: "2026-12-12",
+        pengirim: "PT QA9",
+        items: [{ item_id: itemId, jumlah: 3 }],
+      }),
+      gudangB,
+    );
+    expect(crossReceipt.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(itemId)).toBe(stockABefore);
+
+    // Gudang kapal B mencatat barang masuk item B sendiri → SUCCESS dan
+    // hanya stok B bertambah; nomor surat yang sama dengan kapal A tetap
+    // dapat dipakai di kapal B (unik per kapal, bukan global).
+    const receiptB = await runOp(
+      makeOp("GOODS_RECEIPT_CREATE", {
+        nomor_surat: `QA9-GR-${suffix}`,
+        tanggal: "2026-12-12",
+        pengirim: "PT QA9",
+        items: [{ item_id: itemBId, jumlah: 2 }],
+      }),
+      gudangB,
+    );
+    if (receiptB.entity_id) receiptIds.push(receiptB.entity_id);
+    expect(receiptB.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(itemBId)).toBe(stockBBefore + 2);
+    expect(await stockLib.getStock(itemId)).toBe(stockABefore);
+
+    // Peminta kapal B membuat permintaan dari item B; gudang kapal A yang
+    // mencoba mengeceknya ditolak sebagai bukan kapalnya.
+    const reqB = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Keperluan QA kapal B",
+        items: [{ item_id: itemBId, jumlah: 1 }],
+      }),
+      pemintaB,
+    );
+    expect(reqB.status).toBe("SUCCESS");
+    if (reqB.entity_id) requestIds.push(reqB.entity_id);
+    if (reqB.nomor) nomors.push(reqB.nomor);
+
+    const crossCheck = await runOp(
+      makeOp("REQUEST_GUDANG_CHECK", {
+        request_id: reqB.entity_id,
+        perlu_pengadaan: false,
+        catatan_gudang: "Coba cek lintas kapal",
+      }),
+      gudang,
+    );
+    expect(crossCheck.status).toBe("CONFLICT");
+
+    // Notifikasi permintaan baru kapal B hanya untuk gudang B (+ global),
+    // bukan untuk gudang kapal A. Nomor REQ kapal A dan B bisa sama persis
+    // (unik per kapal), jadi assertion memakai kapalId notifikasi.
+    const notifGudangA = await db.notification.count({
+      where: { userId: gudang.id, kapalId: kapalBId },
+    });
+    const notifGudangB = await db.notification.count({
+      where: { userId: gudangB.id, kapalId: kapalBId },
+    });
+    expect(notifGudangA).toBe(0);
+    expect(notifGudangB).toBeGreaterThanOrEqual(1);
+  });
+
+  test("hybrid: keluarkan langsung 1-klik stok rutin penuh (aman offline), parsial ditolak", async () => {
+    const directItem = await db.item.create({
+      data: {
+        kapalId: kapalAId,
+        kode: `QA9-DIR-${suffix.toUpperCase()}`,
+        nama: `Barang Direct QA9 ${suffix}`,
+        satuan: "pcs",
+        stokMinimum: 1,
+        kodeImpa: "123456",
+        partNumber: "PN-DIRECT-1",
+        locationId,
+        aktif: true,
+      },
+      select: { id: true },
+    });
+    extraItemIds.push(directItem.id);
+    await db.stockMovement.create({
+      data: {
+        kapalId: kapalAId,
+        itemId: directItem.id,
+        tipe: "MASUK",
+        jumlah: 10,
+        refType: "TEST-SEED",
+        userId: gudang.id,
+        clientUuid: randomUUID(),
+      },
+    });
+
+    const req = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Penggantian rutin QA9",
+        nama_mesin: "Main Engine No. 1",
+        items: [{ item_id: directItem.id, jumlah: 2 }],
+      }),
+      peminta1,
+    );
+    expect(req.status).toBe("SUCCESS");
+    if (req.entity_id) requestIds.push(req.entity_id);
+    if (req.nomor) nomors.push(req.nomor);
+    const stored = await db.goodsRequest.findUnique({
+      where: { id: req.entity_id ?? "" },
+      select: { namaMesin: true, status: true, gudangCheckedAt: true },
+    });
+    expect(stored?.namaMesin).toBe("Main Engine No. 1");
+    expect(stored?.gudangCheckedAt).toBeNull();
+
+    // Parsial lewat jalur langsung -> CONFLICT (wajib cek gudang + approval dulu).
+    const partial = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: req.entity_id,
+        items: [{ item_id: directItem.id, jumlah: 1 }],
+      }),
+      gudang,
+    );
+    expect(partial.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(directItem.id)).toBe(10);
+
+    // Jumlah penuh 1-klik tanpa REQUEST_GUDANG_CHECK terpisah -> SUCCESS,
+    // gudangCheckedAt terisi, audit khusus direct tercatat.
+    const direct = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: req.entity_id,
+        items: [{ item_id: directItem.id, jumlah: 2 }],
+      }),
+      gudang,
+    );
+    expect(direct.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(directItem.id)).toBe(8);
+    const afterDirect = await db.goodsRequest.findUnique({
+      where: { id: req.entity_id ?? "" },
+      select: { status: true, gudangCheckedAt: true },
+    });
+    expect(afterDirect?.status).toBe("DIKELUARKAN");
+    expect(afterDirect?.gudangCheckedAt).not.toBeNull();
+    expect(
+      await db.auditLog.count({
+        where: {
+          entityType: "REQUEST",
+          entityId: req.entity_id ?? "",
+          action: "REQUEST_ISSUED_DIRECT",
+        },
+      }),
+    ).toBe(1);
+  });
+
+  test("hybrid routing: approval ditolak sebelum cek gudang; Perlu Pengadaan hanya global + notif otomatis", async () => {
+    const req = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Suku cadang perlu pesan QA9",
+        items: [{ item_id: itemId, jumlah: 1 }],
+      }),
+      peminta1,
+    );
+    expect(req.status).toBe("SUCCESS");
+    if (req.entity_id) requestIds.push(req.entity_id);
+    if (req.nomor) nomors.push(req.nomor);
+
+    // Approver onboard/global tidak boleh memutuskan sebelum gudang cek stok.
+    const prematureApprove = await runOp(
+      makeOp("REQUEST_APPROVE", {
+        request_id: req.entity_id,
+        keputusan: "DISETUJUI",
+        catatan: "Coba bypass sebelum gudang cek",
+      }),
+      approverOnboard,
+    );
+    expect(prematureApprove.status).toBe("CONFLICT");
+    expect(
+      (await db.goodsRequest.findUnique({ where: { id: req.entity_id ?? "" } }))
+        ?.status,
+    ).toBe("DIAJUKAN");
+
+    const checked = await runOp(
+      makeOp("REQUEST_GUDANG_CHECK", {
+        request_id: req.entity_id,
+        perlu_pengadaan: true,
+        catatan_gudang: "Stok habis, perlu pesan QA9",
+      }),
+      gudang,
+    );
+    expect(checked.status).toBe("SUCCESS");
+
+    // Notifikasi Perlu Pengadaan otomatis terkirim ke approver global (darat).
+    const notifGlobalCount = await db.notification.count({
+      where: {
+        userId: approver.id,
+        kapalId: kapalAId,
+        pesan: { contains: req.nomor ?? "" },
+      },
+    });
+    expect(notifGlobalCount).toBeGreaterThanOrEqual(1);
+
+    const onboardApprove = await runOp(
+      makeOp("REQUEST_APPROVE", {
+        request_id: req.entity_id,
+        keputusan: "DISETUJUI",
+        catatan: "Coba approver onboard",
+      }),
+      approverOnboard,
+    );
+    expect(onboardApprove.status).toBe("CONFLICT");
+    expect(
+      (await db.goodsRequest.findUnique({ where: { id: req.entity_id ?? "" } }))
+        ?.status,
+    ).toBe("DIAJUKAN");
+
+    const globalApprove = await runOp(
+      makeOp("REQUEST_APPROVE", {
+        request_id: req.entity_id,
+        keputusan: "DISETUJUI",
+        catatan: "Disetujui darat QA9",
+      }),
+      approver,
+    );
+    expect(globalApprove.status).toBe("SUCCESS");
+  });
+
+  test("field maritim: ITEM_CREATE menyimpan kodeImpa/partNumber dan menolak IMPA tak valid", async () => {
+    const created = await runOp(
+      makeOp("ITEM_CREATE", {
+        kode: `QA9-FLD-${suffix.toUpperCase()}`,
+        nama: `Barang Field QA9 ${suffix}`,
+        spesifikasi: "",
+        satuan: "pcs",
+        kategori: "",
+        kodeImpa: "654321",
+        partNumber: "PN-FIELD-9",
+        stokMinimum: 0,
+        locationId,
+      }),
+      gudang,
+    );
+    expect(created.status).toBe("SUCCESS");
+    if (created.entity_id) extraItemIds.push(created.entity_id);
+    const stored = await db.item.findUnique({
+      where: { id: created.entity_id ?? "" },
+      select: { kodeImpa: true, partNumber: true },
+    });
+    expect(stored?.kodeImpa).toBe("654321");
+    expect(stored?.partNumber).toBe("PN-FIELD-9");
+
+    const invalid = await runOp(
+      makeOp("ITEM_CREATE", {
+        kode: `QA9-BAD-${suffix.toUpperCase()}`,
+        nama: `Barang Bad QA9 ${suffix}`,
+        satuan: "pcs",
+        kodeImpa: "123",
+        stokMinimum: 0,
+        locationId: "",
+      }),
+      gudang,
+    );
+    expect(invalid.status).toBe("CONFLICT");
+  });
+
+  test("role map operasi kapal: hanya ADMIN, dan hanya global yang membuat kapal", () => {
+    expect(handlers.OPERATION_ROLES.KAPAL_CREATE).toEqual(["ADMIN"]);
+    expect(handlers.OPERATION_ROLES.KAPAL_TOGGLE_ACTIVE).toEqual(["ADMIN"]);
   });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   createUserSchema,
   itemFormSchema,
+  kapalFormSchema,
   locationFormSchema,
 } from "@/lib/validators";
 
@@ -25,6 +26,8 @@ export const OPERATION_TYPES = [
   "LOCATION_DELETE",
   "USER_CREATE",
   "USER_TOGGLE_ACTIVE",
+  "KAPAL_CREATE",
+  "KAPAL_TOGGLE_ACTIVE",
   "STOCKTAKE_CREATE",
   "STOCKTAKE_SAVE_COUNTS",
   "STOCKTAKE_SUBMIT",
@@ -81,6 +84,8 @@ export const goodsReceiptPayloadSchema = z.object({
 
 export const requestCreatePayloadSchema = z.object({
   keperluan: z.string().trim().min(3, "Keperluan minimal 3 karakter."),
+  // Mesin/aset tujuan (opsional): "Main Engine No. 1", "Aux Gen 2", dst.
+  nama_mesin: z.string().trim().max(100, "Nama mesin maksimal 100 karakter.").nullable().optional(),
   items: z
     .array(syncItemSchema.extend({ jumlah: z.coerce.number().int().positive() }))
     .min(1, "Minimal satu item."),
@@ -114,6 +119,7 @@ export const emergencyPayloadSchema = z.object({
   jumlah: z.coerce.number().int().positive(),
   alasan: z.string().trim().min(3, "Alasan minimal 3 karakter."),
   dipakai_oleh: z.string().trim().min(2, "Nama pemakai wajib diisi."),
+  nama_mesin: z.string().trim().max(100, "Nama mesin maksimal 100 karakter.").nullable().optional(),
 });
 
 export const notificationMarkReadPayloadSchema = z.object({
@@ -134,9 +140,14 @@ export const locationUpdatePayloadSchema = locationFormSchema.extend({
 export const locationRefPayloadSchema = z.object({ id: z.uuid() });
 export const userCreatePayloadSchema = createUserSchema;
 export const userTogglePayloadSchema = z.object({ id: z.uuid() });
+export const kapalCreatePayloadSchema = kapalFormSchema;
+export const kapalRefPayloadSchema = z.object({ id: z.uuid() });
 
 export const stocktakeCreatePayloadSchema = z.object({
   location_id: z.uuid().nullable().optional(),
+  // Kapal sesi (wajib dipilih pengguna global bila tanpa lokasi; pengguna
+  // terikat selalu memakai kapalnya sendiri di server).
+  kapal_id: z.uuid().nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
 

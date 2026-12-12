@@ -43,8 +43,10 @@ export async function GET(request: NextRequest) {
     itemId = parsed.data;
   }
 
+  // Pengguna terikat hanya mengekspor mutasi kapalnya sendiri.
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
   const movements = await db.stockMovement.findMany({
-    where: itemId ? { itemId } : undefined,
+    where: { ...kapalScope, ...(itemId ? { itemId } : {}) },
     orderBy: { waktu: "desc" },
     take: 5000,
     select: {
@@ -55,7 +57,16 @@ export async function GET(request: NextRequest) {
       refId: true,
       clientUuid: true,
       waktu: true,
-      item: { select: { kode: true, nama: true, satuan: true } },
+      item: {
+        select: {
+          kode: true,
+          nama: true,
+          satuan: true,
+          kodeImpa: true,
+          partNumber: true,
+        },
+      },
+      kapal: { select: { kode: true, nama: true } },
       user: { select: { nama: true, username: true } },
     },
   });
@@ -67,7 +78,7 @@ export async function GET(request: NextRequest) {
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const [refRequests, refReceipts] = refIds.length
+  const [refRequests, refReceipts, refStocktakes] = refIds.length
     ? await Promise.all([
         db.goodsRequest.findMany({
           where: { id: { in: refIds } },
@@ -77,17 +88,26 @@ export async function GET(request: NextRequest) {
           where: { id: { in: refIds } },
           select: { id: true, nomorSurat: true },
         }),
+        db.stocktakeSession.findMany({
+          where: { id: { in: refIds } },
+          select: { id: true, nomor: true },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
   const refNomor = new Map<string, string>([
     ...refRequests.map((row) => [row.id, row.nomor] as const),
     ...refReceipts.map((row) => [row.id, row.nomorSurat] as const),
+    ...refStocktakes.map((row) => [row.id, row.nomor] as const),
   ]);
 
   const header = [
     "Waktu",
+    "Kode Kapal",
+    "Nama Kapal",
     "Kode Barang",
     "Nama Barang",
+    "Kode IMPA",
+    "Maker Part Number",
     "Tipe",
     "Jumlah",
     "Satuan",
@@ -102,8 +122,12 @@ export async function GET(request: NextRequest) {
   const lines = movements.map((movement) =>
     [
       movement.waktu.toISOString(),
+      movement.kapal.kode,
+      movement.kapal.nama,
       movement.item.kode,
       movement.item.nama,
+      movement.item.kodeImpa ?? "",
+      movement.item.partNumber ?? "",
       movement.tipe,
       movement.jumlah,
       movement.item.satuan,

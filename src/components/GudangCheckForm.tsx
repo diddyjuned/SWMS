@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { enqueueOperation, syncNow } from "@/offline/sync";
 
 interface GudangCheckFormProps {
@@ -16,6 +17,7 @@ export default function GudangCheckForm({
   perluPengadaanDefault,
   catatanDefault,
 }: GudangCheckFormProps) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -36,6 +38,9 @@ export default function GudangCheckForm({
       },
     });
     const summary = await syncNow(userId);
+    if (summary.synced > 0) {
+      router.refresh();
+    }
     setMessage(
       summary.synced > 0
         ? "Pengecekan berhasil disinkronkan ke server."

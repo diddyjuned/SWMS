@@ -27,13 +27,28 @@ async function DashboardContent() {
     return null;
   }
 
+  // Pengguna terikat hanya melihat dashboard kapalnya; pengguna global
+  // (APPROVER/ADMIN darat) melihat gabungan semua kapal.
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+
   const [totalItems, waitingApproval, waitingIssued, activeItems, latest] =
     await Promise.all([
-      db.item.count({ where: { aktif: true } }),
-      db.goodsRequest.count({ where: { status: "DIAJUKAN" } }),
-      db.goodsRequest.count({ where: { status: "DISETUJUI" } }),
+      db.item.count({ where: { aktif: true, ...kapalScope } }),
+      db.goodsRequest.count({
+        where: {
+          status: "DIAJUKAN",
+          gudangCheckedAt: { not: null },
+          ...kapalScope,
+          ...(user.role === "APPROVER" && user.kapalId
+            ? { perluPengadaan: false }
+            : {}),
+        },
+      }),
+      db.goodsRequest.count({
+        where: { status: "DISETUJUI", ...kapalScope },
+      }),
       db.item.findMany({
-        where: { aktif: true },
+        where: { aktif: true, ...kapalScope },
         take: 1000,
         orderBy: [{ nama: "asc" }, { kode: "asc" }],
         select: {
@@ -43,9 +58,11 @@ async function DashboardContent() {
           satuan: true,
           stokMinimum: true,
           location: { select: { kode: true, nama: true } },
+          kapal: { select: { kode: true, nama: true } },
         },
       }),
       db.stockMovement.findMany({
+        where: kapalScope,
         orderBy: { waktu: "desc" },
         take: 10,
         select: {
@@ -56,6 +73,7 @@ async function DashboardContent() {
           refId: true,
           waktu: true,
           item: { select: { id: true, kode: true, nama: true, satuan: true } },
+          kapal: { select: { kode: true, nama: true } },
           user: { select: { nama: true, username: true } },
         },
       }),
@@ -105,6 +123,9 @@ async function DashboardContent() {
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Selamat datang, {user.nama} ({user.role})
+            {user.kapal
+              ? ` · ${user.kapal.kode} — ${user.kapal.nama}`
+              : " · Semua Kapal"}
           </p>
         </div>
         {canExport ? (
@@ -169,6 +190,7 @@ async function DashboardContent() {
                     {item.location
                       ? `${item.location.kode} (${item.location.nama})`
                       : "Tanpa lokasi"}
+                    {!user.kapal ? ` · ${item.kapal.kode}` : ""}
                   </span>
                   <span className="block text-sm text-slate-600 dark:text-slate-300">
                     Stok {item.stock} {item.satuan} · minimum{" "}
@@ -207,6 +229,7 @@ async function DashboardContent() {
                   {movement.item.nama}{" "}
                   <span className="text-slate-500 dark:text-slate-400">
                     ({movement.item.kode}) · {movement.tipe}
+                    {!user.kapal ? ` · ${movement.kapal.kode}` : ""}
                     {movement.refId
                       ? ` · ${refNomor.get(movement.refId) ?? movement.refType ?? ""}`
                       : ""}
@@ -222,7 +245,7 @@ async function DashboardContent() {
         )}
       </section>
 
-      <LocalStockSnapshot userId={user.id} />
+      <LocalStockSnapshot userId={user.id} kapalId={user.kapalId} />
     </main>
   );
 }

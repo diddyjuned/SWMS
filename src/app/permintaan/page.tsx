@@ -16,7 +16,10 @@ async function PermintaanContent() {
   const user = await requireRole("PEMINTA");
 
   const requests = await db.goodsRequest.findMany({
-    where: { pemintaId: user.id },
+    where: {
+      pemintaId: user.id,
+      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {

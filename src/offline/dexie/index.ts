@@ -9,11 +9,14 @@ export type OutboxStatus =
 
 export interface LocalItem {
   id: string;
+  kapalId: string | null;
   kode: string;
   nama: string;
   spesifikasi: string | null;
   satuan: string;
   kategori: string | null;
+  kodeImpa: string | null;
+  partNumber: string | null;
   stokMinimum: number;
   locationId: string | null;
   aktif: boolean;
@@ -21,6 +24,7 @@ export interface LocalItem {
 
 export interface LocalLocation {
   id: string;
+  kapalId: string | null;
   kode: string;
   nama: string;
 }
@@ -42,9 +46,11 @@ export interface LocalRequestItem {
 export interface LocalRequest {
   /** ID server, atau client_uuid untuk permintaan lokal yang belum tersinkron. */
   id: string;
+  kapalId: string | null;
   clientUuid: string;
   nomor: string | null;
   keperluan: string;
+  namaMesin: string | null;
   status: string;
   isEmergency: boolean;
   perluPengadaan: boolean;
@@ -90,6 +96,9 @@ interface LegacyPendingSyncItem {
  *
  * Versi 1 adalah skema stub lama (pendingSync). Versi 2 adalah skema penuh
  * offline-first; migrasi versi 1 membuang tabel legacy yang tidak terpakai.
+ * Versi 3 (multi-kapal) menambah indeks kapalId pada master/permintaan
+ * snapshot; baris lama terisi kapalId saat pull snapshot berikutnya, dan
+ * tampilan lokal menyaring berdasarkan kapal pengguna aktif.
  */
 export class SwmsLocalDb extends Dexie {
   items!: Table<LocalItem, string>;
@@ -124,6 +133,12 @@ export class SwmsLocalDb extends Dexie {
         >;
         await legacy.clear();
       });
+
+    this.version(3).stores({
+      items: "id, kode, nama, kapalId",
+      locations: "id, kode, kapalId",
+      requests: "id, clientUuid, status, createdAt, kapalId",
+    });
   }
 }
 

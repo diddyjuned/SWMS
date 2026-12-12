@@ -32,6 +32,12 @@ export const createUserSchema = z.object({
     .transform((value) => value.toLowerCase()),
   password: z.string().min(6, "Kata sandi minimal 6 karakter."),
   role: z.enum(ROLES),
+  // Kapal tempat pengguna terikat. Kosong/null = global (hanya sah untuk
+  // APPROVER/ADMIN; aturan role ini ditegakkan di handler bisnis).
+  kapalId: z
+    .union([z.literal(""), z.uuid(), z.null()])
+    .transform((value) => (value === "" ? null : value))
+    .optional(),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
@@ -63,11 +69,28 @@ export const itemFormSchema = z.object({
   spesifikasi: optionalTextSchema,
   satuan: z.string().trim().min(1, "Satuan wajib diisi."),
   kategori: optionalTextSchema,
+  // Kode IMPA 6 digit untuk stores generik (opsional).
+  kodeImpa: z
+    .union([z.literal(""), z.string().trim()])
+    .transform((value) => (value === "" ? null : value))
+    .refine(
+      (value) => value === null || /^\d{6}$/.test(value),
+      "Kode IMPA harus tepat 6 digit angka.",
+    )
+    .optional(),
+  // Maker part number untuk spare teknis (opsional, teks bebas).
+  partNumber: z
+    .union([z.literal(""), z.string().trim().min(1).max(60, "Part number maksimal 60 karakter.")])
+    .transform((value) => (value === "" ? null : value))
+    .optional(),
   stokMinimum: z.coerce
     .number()
     .int("Stok minimum harus bilangan bulat.")
     .min(0, "Stok minimum tidak boleh negatif."),
   locationId: optionalUuidSchema,
+  // Kapal pemilik barang (wajib dipilih pengguna global saat membuat baru;
+  // pengguna terikat selalu memakai kapalnya sendiri di server).
+  kapalId: optionalUuidSchema,
 });
 
 export type ItemFormInput = z.infer<typeof itemFormSchema>;
@@ -84,9 +107,27 @@ export const locationFormSchema = z.object({
       "Kode lokasi hanya boleh huruf, angka, dan strip.",
     ),
   nama: z.string().trim().min(2, "Nama lokasi minimal 2 karakter."),
+  // Kapal pemilik lokasi (wajib dipilih pengguna global saat membuat baru).
+  kapalId: optionalUuidSchema,
 });
 
 export type LocationFormInput = z.infer<typeof locationFormSchema>;
+
+export const kapalFormSchema = z.object({
+  kode: z
+    .string()
+    .trim()
+    .min(1, "Kode kapal wajib diisi.")
+    .max(20, "Kode kapal maksimal 20 karakter.")
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => /^[A-Z0-9][A-Z0-9-]*$/.test(value),
+      "Kode kapal hanya boleh huruf, angka, dan strip.",
+    ),
+  nama: z.string().trim().min(2, "Nama kapal minimal 2 karakter."),
+});
+
+export type KapalFormInput = z.infer<typeof kapalFormSchema>;
 
 export const goodsReceiptSchema = z.object({
   // Nomor surat dari kertas; kosong berarti dibuat otomatis (BM-<tahun>-XXXX).

@@ -15,11 +15,27 @@ export default function TambahStokOpnamePage() {
 async function TambahStokOpnameContent() {
   const user = await requireRole("GUDANG");
 
-  const locations = await db.location.findMany({
-    orderBy: { kode: "asc" },
-    take: 500,
-    select: { id: true, kode: true, nama: true },
-  });
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const [locations, kapals] = await Promise.all([
+    db.location.findMany({
+      where: kapalScope,
+      orderBy: { kode: "asc" },
+      take: 500,
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        kapal: { select: { kode: true } },
+      },
+    }),
+    user.kapalId
+      ? Promise.resolve([])
+      : db.kapal.findMany({
+          where: { aktif: true },
+          orderBy: { kode: "asc" },
+          select: { id: true, kode: true, nama: true },
+        }),
+  ]);
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">
@@ -38,7 +54,17 @@ async function TambahStokOpnameContent() {
           setelah itu akan terdeteksi saat pengajuan/posting.
         </p>
       </div>
-      <StocktakeCreateForm userId={user.id} locations={locations} />
+      <StocktakeCreateForm
+        userId={user.id}
+        locations={locations.map((location) => ({
+          id: location.id,
+          kode: location.kode,
+          nama: user.kapalId
+            ? location.nama
+            : `${location.nama} (${location.kapal.kode})`,
+        }))}
+        kapals={kapals}
+      />
     </main>
   );
 }

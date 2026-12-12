@@ -17,18 +17,30 @@ export default function AdminUsersPage() {
 async function AdminUsersContent() {
   const admin = await requireRole("ADMIN");
 
-  const users = await db.user.findMany({
-    orderBy: [{ role: "asc" }, { nama: "asc" }],
-    take: 200,
-    select: {
-      id: true,
-      nama: true,
-      username: true,
-      role: true,
-      aktif: true,
-      createdAt: true,
-    },
-  });
+  // Admin terikat hanya melihat pengguna kapalnya; admin global melihat semua.
+  const [users, kapals] = await Promise.all([
+    db.user.findMany({
+      where: admin.kapalId ? { kapalId: admin.kapalId } : {},
+      orderBy: [{ role: "asc" }, { nama: "asc" }],
+      take: 200,
+      select: {
+        id: true,
+        nama: true,
+        username: true,
+        role: true,
+        kapalId: true,
+        aktif: true,
+        createdAt: true,
+        kapal: { select: { kode: true, nama: true } },
+      },
+    }),
+    admin.kapalId
+      ? Promise.resolve([])
+      : db.kapal.findMany({
+          orderBy: { kode: "asc" },
+          select: { id: true, kode: true, nama: true },
+        }),
+  ]);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
@@ -40,7 +52,14 @@ async function AdminUsersContent() {
         <h2 id="tambah-pengguna" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Tambah Pengguna
         </h2>
-        <CreateUserForm userId={admin.id} />
+        <CreateUserForm
+          userId={admin.id}
+          kapals={kapals}
+          fixedKapalId={admin.kapalId}
+          fixedKapalLabel={
+            admin.kapal ? `${admin.kapal.kode} — ${admin.kapal.nama}` : undefined
+          }
+        />
       </section>
 
       <section aria-labelledby="daftar-pengguna" className="flex flex-col gap-3">
@@ -64,7 +83,10 @@ async function AdminUsersContent() {
                 </p>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   @{user.username} · {user.role} ·{" "}
-                  {user.aktif ? "Aktif" : "Nonaktif"} ·{" "}
+                  {user.kapal
+                    ? `${user.kapal.kode} — ${user.kapal.nama}`
+                    : "Semua Kapal (global)"}{" "}
+                  · {user.aktif ? "Aktif" : "Nonaktif"} ·{" "}
                   {user.createdAt.toISOString().slice(0, 10)}
                 </p>
               </div>

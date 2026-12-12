@@ -21,11 +21,14 @@ export default function PerluDitinjauPage(props: PageProps) {
 }
 
 async function PerluDitinjauContent({ searchParams }: PageProps) {
-  await requireRole("APPROVER", "ADMIN");
+  const user = await requireRole("APPROVER", "ADMIN");
   const { error } = await searchParams;
 
   const records = await db.goodsRequest.findMany({
-    where: { isEmergency: true },
+    where: {
+      isEmergency: true,
+      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {

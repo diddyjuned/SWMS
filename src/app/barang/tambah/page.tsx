@@ -25,10 +25,26 @@ async function TambahBarangContent({ searchParams }: PageProps) {
   const user = await requireRole("ADMIN", "GUDANG");
   const { error } = await searchParams;
 
-  const locations = await db.location.findMany({
-    orderBy: { kode: "asc" },
-    select: { id: true, kode: true, nama: true },
-  });
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const [locations, kapals] = await Promise.all([
+    db.location.findMany({
+      where: kapalScope,
+      orderBy: { kode: "asc" },
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        kapal: { select: { kode: true } },
+      },
+    }),
+    user.kapalId
+      ? Promise.resolve([])
+      : db.kapal.findMany({
+          where: { aktif: true },
+          orderBy: { kode: "asc" },
+          select: { id: true, kode: true, nama: true },
+        }),
+  ]);
 
   const errorMessage =
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
@@ -48,7 +64,17 @@ async function TambahBarangContent({ searchParams }: PageProps) {
           {errorMessage}
         </p>
       ) : null}
-      <ItemForm userId={user.id} locations={locations} />
+      <ItemForm
+        userId={user.id}
+        locations={locations.map((location) => ({
+          id: location.id,
+          kode: location.kode,
+          nama: user.kapalId
+            ? location.nama
+            : `${location.nama} (${location.kapal.kode})`,
+        }))}
+        kapals={kapals}
+      />
     </main>
   );
 }

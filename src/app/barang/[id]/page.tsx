@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { getStock } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import ItemActions from "@/components/ItemActions";
 import StockMovementTable from "@/components/business/StockMovementTable";
 
@@ -59,11 +60,15 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
     where: { id: parsedId.data },
     select: {
       id: true,
+      kapalId: true,
+      kapal: { select: { kode: true, nama: true } },
       kode: true,
       nama: true,
       spesifikasi: true,
       satuan: true,
       kategori: true,
+      kodeImpa: true,
+      partNumber: true,
       stokMinimum: true,
       aktif: true,
       location: { select: { kode: true, nama: true } },
@@ -82,7 +87,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
       },
     },
   });
-  if (!item) {
+  if (!item || !canAccessKapal(user, item.kapalId)) {
     redirect("/barang?error=tidak-ditemukan");
   }
 
@@ -152,6 +157,12 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
           <dd>{item.kode}</dd>
         </div>
         <div className="flex gap-2">
+          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kapal</dt>
+          <dd>
+            {item.kapal.kode} — {item.kapal.nama}
+          </dd>
+        </div>
+        <div className="flex gap-2">
           <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Spesifikasi</dt>
           <dd>{item.spesifikasi ?? "-"}</dd>
         </div>
@@ -162,6 +173,14 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         <div className="flex gap-2">
           <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Satuan</dt>
           <dd>{item.satuan}</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kode IMPA</dt>
+          <dd>{item.kodeImpa ?? "-"}</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Maker Part No.</dt>
+          <dd>{item.partNumber ?? "-"}</dd>
         </div>
         <div className="flex gap-2">
           <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Lokasi rak</dt>

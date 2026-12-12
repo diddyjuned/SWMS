@@ -53,9 +53,9 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 ## 5. Akun asli (pengganti akun awal)
 
 1. Deploy dengan seed awal hanya sebagai bootstrap bila project benar-benar baru, atau buat admin pertama langsung di database dengan hash bcrypt yang dibuat aman (jangan menaruh kata sandi di chat/dokumen).
-2. Login sebagai admin awal, buat akun asli per orang (2 peminta/koordinator, 1 gudang, 1 approver darat, 1 admin) melalui **Admin → Pengguna** dengan kata sandi kuat yang unik.
-3. Login sebagai tiap akun asli untuk memastikan sesi & menu benar.
-4. Nonaktifkan seluruh akun awal (`peminta1`, `peminta2`, `gudang`, `approver`, `admin`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
+2. Login sebagai admin awal, buat kapal-kapal lewat **Admin → Kapal**, lalu buat akun asli per orang **per kapal** (per kapal: 2 peminta/koordinator, 1 gudang; approver darat dan admin boleh global "Semua Kapal" atau terikat satu kapal) melalui **Admin → Pengguna** dengan kata sandi kuat yang unik. Lihat `docs/multi-kapal.md`.
+3. Login sebagai tiap akun asli untuk memastikan sesi, menu, dan label kapal benar.
+4. Nonaktifkan seluruh akun awal (`peminta1`, `peminta2`, `peminta3`, `gudang`, `gudang2`, `approver`, `admin`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
 5. Tidak ada fitur ganti kata sandi mandiri saat ini: perubahan kata sandi pengguna dilakukan admin dengan menonaktifkan lalu membuat akun baru, atau rotasi hash terencana oleh administrator database. Catat sebagai keterbatasan.
 
 ## 6. Backup & restore
@@ -97,7 +97,7 @@ Simpan dump dan arsip storage di lokasi terpisah dari server (bukan di repo), te
 
 ## 8. Kelayakan biaya Free Tier (diverifikasi 2026-12-12 dari dokumentasi resmi)
 
-| Layanan | Free/Hobby | Kesesuaian SWMS (5 pengguna, 1 kapal) | Pemicu upgrade |
+| Layanan | Free/Hobby | Kesesuaian SWMS (5 pengguna per kapal; skala kapal mengikuti jumlah data, lihat batas snapshot di audit) | Pemicu upgrade |
 |---|---|---|---|
 | Vercel Hobby | Transfer cepat 100 GB/bln; 1.000.000 invocations/bln pertama; Active CPU 4 jam; memori provisioned 360 GB-jam; durasi fungsi maks 300 dtk (Fluid); 200 project, 100 deployment/hari | Sangat longgar untuk 5 pengguna; risiko utama adalah invocations dari halaman dinamis + prefetch berulang | Mendekati kuota, butuh durasi/konkurensi lebih, atau syarat komersial |
 | Supabase Free | DB 500 MB/project; Storage 1 GB; egress 5 GB + cached 5 GB; 2 project aktif; **pause setelah 1 minggu inaktif**; **tanpa backup otomatis/PITR**; MAU 50.000 | Cukup untuk pilot 1 kapal (data teks kecil); risiko nyata: pause saat kapal berlayar tanpa aktivitas, tanpa backup bawaan, egress foto | Pakai Pro (±US$25/bln + compute) bila butuh tanpa pause, backup harian 7 hari, atau mendekati batas DB/egress |

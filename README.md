@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 10 — Finalisasi production** (design system konsisten di seluruh halaman, hardening serverless & keamanan, CI otomatis, dan dokumentasi deployment/backup — deployment publik menunggu tindakan pemilik akun Vercel/Supabase, lihat `docs/deployment.md`).
+Tahap saat ini: **Tahap 10 — Finalisasi production + Multi-kapal** (design system konsisten di seluruh halaman, hardening serverless & keamanan, CI otomatis, dokumentasi deployment/backup — deployment publik menunggu tindakan pemilik akun Vercel/Supabase, lihat `docs/deployment.md`). Satu instalasi aplikasi sekarang melayani **banyak kapal** dengan gudang terisolasi per kapal (stok, riwayat, master, dan dokumen tidak saling terlihat) — lihat `docs/multi-kapal.md`.
 
 ## Cara menjalankan
 
@@ -77,17 +77,21 @@ Jika Direct Connection Supabase tidak terjangkau dari jaringan Anda (umumnya kar
 
 > Kata sandi awal seed — wajib diganti dengan akun asli sebelum production (lihat `docs/deployment.md` §5).
 
-| Username    | Nama         | Role     |
-|-------------|--------------|----------|
-| `peminta1`  | Andi Pratama | PEMINTA  |
-| `peminta2`  | Budi Santoso | PEMINTA  |
-| `gudang`    | Joko Prasetyo| GUDANG   |
-| `approver`  | Rina Wijaya  | APPROVER |
-| `admin`     | Sari Dewi    | ADMIN    |
+| Username    | Nama          | Role     | Kapal |
+|-------------|---------------|----------|-------|
+| `peminta1`  | Andi Pratama  | PEMINTA  | KPL-A (Kapal A) |
+| `peminta2`  | Budi Santoso  | PEMINTA  | KPL-A |
+| `gudang`    | Joko Prasetyo | GUDANG   | KPL-A |
+| `peminta3`  | Citra Lestari | PEMINTA  | KPL-B (Kapal B) |
+| `gudang2`   | Dedi Kurniawan| GUDANG   | KPL-B |
+| `approver`  | Rina Wijaya   | APPROVER | Global (darat, semua kapal) |
+| `admin`     | Sari Dewi     | ADMIN    | Global (semua kapal) |
+| `approver-a`| Kepala Kamar Mesin A | APPROVER | KPL-A (onboard) |
+| `approver-b`| Mualim I Kapal B | APPROVER | KPL-B (onboard) |
 
 ### Lokasi & item awal
 
-Seed membuat **58 item** kebutuhan kapal (stok awal lewat `stock_movements` tipe MASUK) berkode berurutan `BRG-0001`…`BRG-0058`, antara lain: Flow Control 1/2″/3/8″/1/4″, Counter Balance 1/2″/3/8″/1/4″, Ball Valve 1/4″–3/4″, check valve, regulator & solenoid pneumatik, quick coupling, selang PU/hidrolik, globe/gate/non-return valve, pressure gauge, fitting (elbow/tee/nipple/klem), filter bahan bakar/oli/udara, impeller, v-belt, busi, injector nozzle, thermostat, bearing 6204/6205, mechanical seal, seal-kit hidrolik, o-ring & gasket set, gemuk lithium, oli 15W-40, sekering/MCB/relay/lampu LED/kabel ties/isolasi, tali mooring, shackle, wire rope, cat primer/topcoat, elektroda & mata gerinda, serta helm/sarung tangan/kacamata pelindung/rompi pelampung. Daftar lengkap beserta spesifikasi, stok minimum, dan stok awal ada di `prisma/seed.ts`.
+Seed membuat **58 item** kebutuhan kapal di Kapal A (stok awal lewat `stock_movements` tipe MASUK) berkode berurutan `BRG-0001`…`BRG-0058`, antara lain: Flow Control 1/2″/3/8″/1/4″, Counter Balance 1/2″/3/8″/1/4″, Ball Valve 1/4″–3/4″, check valve, regulator & solenoid pneumatik, quick coupling, selang PU/hidrolik, globe/gate/non-return valve, pressure gauge, fitting (elbow/tee/nipple/klem), filter bahan bakar/oli/udara, impeller, v-belt, busi, injector nozzle, thermostat, bearing 6204/6205, mechanical seal, seal-kit hidrolik, o-ring & gasket set, gemuk lithium, oli 15W-40, sekering/MCB/relay/lampu LED/kabel ties/isolasi, tali mooring, shackle, wire rope, cat primer/topcoat, elektroda & mata gerinda, serta helm/sarung tangan/kacamata pelindung/rompi pelampung. Kapal B mendapat 12 barang pertama dengan kode yang sama (`BRG-0001`…`BRG-0012` sah karena unik per kapal) tetapi stok awal lebih kecil 2 per item, sehingga isolasi stok antar kapal langsung terlihat (BRG-0001: 10 di Kapal A, 8 di Kapal B). Daftar lengkap beserta spesifikasi, stok minimum, dan stok awal ada di `prisma/seed.ts`.
 
 Keenam lokasi: `RAK-A01` Hidrolik & Pneumatik, `RAK-A02` Valve & Fitting, `RAK-B01` Filter & Mesin, `RAK-B02` Seal, Gasket & Pelumas, `RAK-C01` Listrik & Instrument, `RAK-C02` Dek, Umum & Keselamatan.
 
@@ -96,12 +100,21 @@ Keenam lokasi: `RAK-A01` Hidrolik & Pneumatik, `RAK-A02` Valve & Fitting, `RAK-B
 - Login di `/login` (username + kata sandi, diverifikasi bcrypt). Sesi berupa cookie `swms_session` bertanda tangan HMAC (`SESSION_SECRET`), `httpOnly`, `sameSite=lax`, `Secure` di production, kedaluwarsa 7 hari.
 - `src/proxy.ts` melakukan cek optimistik dari cookie: belum masuk → `/login`; role token tidak sesuai → beranda role sendiri (`?akses=ditolak`). Pengecekan aman ke database (termasuk akun nonaktif) dilakukan di DAL `src/lib/auth/dal.ts` (`getCurrentUser`/`requireRole`) pada halaman dan server action.
 - Beranda per role: `/peminta`, `/gudang`, `/approver`, `/admin`. Menu navigasi di header hanya menampilkan menu milik role yang sedang login.
-- Admin mengelola pengguna di `/admin/pengguna`: tambah pengguna (nama, username, kata sandi, role) dan nonaktifkan/aktifkan pengguna. Admin tidak dapat menonaktifkan akunnya sendiri; perubahan tercatat di `audit_logs`.
+- Admin mengelola pengguna di `/admin/pengguna`: tambah pengguna (nama, username, kata sandi, role, kapal) dan nonaktifkan/aktifkan pengguna. Admin tidak dapat menonaktifkan akunnya sendiri; perubahan tercatat di `audit_logs`.
+
+## Multi-kapal
+
+Satu instalasi melayani banyak kapal; tiap kapal adalah gudang terpisah.
+
+- `PEMINTA`/`GUDANG` selalu terikat satu kapal (`users.kapal_id`); `APPROVER`/`ADMIN` boleh terikat atau **global** (`Semua Kapal`, untuk pejabat darat). Kapal efektif selalu dibaca dari database per request (bukan token), jadi memindah pengguna antar kapal langsung mengubah cakupannya. Pengguna kapal yang nonaktif tidak dapat login.
+- Semua data operasional berdimensi kapal: lokasi, barang, surat masuk, permintaan, `stock_movements`, dan sesi opname. Kode/nomor unik **per kapal** — `BRG-0001` dan `REQ-202612-0001` boleh ada di kapal berbeda dengan stok/riwayat masing-masing. Nomor otomatis (`BRG-`, `REQ-`, `BM-`, `OT-`) dibuat per kapal.
+- Penegakan di server: halaman & `/api/offline-data` menyaring per kapal pengguna; `POST /api/sync` menolak dokumen yang mencampur barang antar kapal, menolak akses dokumen kapal lain, dan hanya mengirim notifikasi ke petugas kapal yang sama (+ global). Detail: `docs/multi-kapal.md`.
+- Admin global mengelola kapal di **Admin → Kapal** (tambah kapal; aktif/nonaktifkan). Setelah kapal dibuat, buat akun kapalnya di Admin → Pengguna dengan memilih kapal tersebut.
 
 ## Master barang & lokasi (ADMIN dan GUDANG)
 
 - Daftar barang di `/barang`: pencarian cepat berdasarkan potongan nama/kode/spesifikasi (`?q=`) dan filter lokasi rak (`?lokasi=<id>`). Setiap barang menampilkan lokasi rak, stok saat ini (dihitung dari `stock_movements`), stok minimum, dan badge merah **“Di bawah stok minimum”** bila stok < minimum.
-- CRUD barang di `/barang/tambah` dan `/barang/[id]/edit`: kode, nama, spesifikasi, satuan, kategori, stok minimum, lokasi rak. Kode kosong di-generate otomatis dengan pola `BRG-0001`, `BRG-0002`, …
+- CRUD barang di `/barang/tambah` dan `/barang/[id]/edit`: kode, nama, spesifikasi, satuan, kategori, **kode IMPA** (6 digit, opsional), **maker part number** (opsional), stok minimum, lokasi rak. Kode kosong di-generate otomatis dengan pola `BRG-0001`, `BRG-0002`, …
 - Detail barang di `/barang/[id]`: stok saat ini, lokasi, dan riwayat mutasi dari tabel `stock_movements` (terbaru dulu). Barang yang sudah pernah bermutasi tidak dapat dihapus (ledger harus utuh) — gunakan **Nonaktifkan**; hapus hanya bisa untuk barang tanpa riwayat.
 - Lokasi rak/bin dikelola di `/lokasi` (tambah, ubah, hapus; lokasi yang masih dipakai barang tidak dapat dihapus).
 - Semua perubahan master data tercatat di `audit_logs`. Role PEMINTA/APPROVER tidak dapat membuka halaman barang/lokasi.
@@ -115,17 +128,18 @@ Keenam lokasi: `RAK-A01` Hidrolik & Pneumatik, `RAK-A02` Valve & Fitting, `RAK-B
 
 ## Permintaan & approval
 
-Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di tahap berikutnya).
+Alur **hybrid onboard vs darat** (detail: `docs/alur-operasional.md`): **DIAJUKAN → dicek gudang →** salah satu dari (a) **dikeluarkan langsung** untuk konsumsi rutin stok penuh, (b) **DISETUJUI/DITOLAK** approver untuk kasus lain, (c) keputusan **approver darat** bila ditandai Perlu Pengadaan. Pengeluaran & konfirmasi penerimaan menyusul seperti di bawah.
 
-- **PEMINTA** (`/permintaan`, `/permintaan/tambah`, `/permintaan/[id]`): membuat permintaan (daftar item + jumlah + keperluan), nomor otomatis `REQ-YYYYMM-XXXX`, status awal `DIAJUKAN`. Daftar milik sendiri dan timeline status dari `audit_logs`.
-- **GUDANG** (`/permintaan-gudang`, `/permintaan-gudang/[id]`): tiap permintaan menampilkan stok tersedia vs diminta (badge “Kurang N” bila kurang). Bila kurang, GUDANG mencentang **Perlu Pengadaan** dan wajib memberi catatan; catatan juga boleh diisi bila stok cukup.
-- **APPROVER** (`/persetujuan`, `/persetujuan/[id]`): daftar berstatus `DIAJUKAN` (terlama dulu), menampilkan catatan gudang dan stok vs diminta. Menyetujui atau menolak wajib dengan catatan; keputusan hanya bisa diambil sekali saat status masih `DIAJUKAN`.
-- Setiap perubahan status/utilitas penting (dibuat, dicek gudang, disetujui, ditolak) dicatat di `audit_logs` dalam transaksi yang sama dengan perubahan statusnya.
-- **Notifikasi in-app** (`/notifikasi`, badge jumlah belum dibaca di header): permintaan baru → semua GUDANG aktif; hasil pengecekan gudang → peminta; keputusan approver → peminta + semua GUDANG aktif. Pengguna dapat menandai satu/semua notifikasi sebagai dibaca.
+- **PEMINTA** (`/permintaan`, `/permintaan/tambah`, `/permintaan/[id]`): membuat permintaan (daftar item + jumlah + keperluan + **nama mesin/aset tujuan opsional**, mis. "Main Engine No. 1"), nomor otomatis `REQ-YYYYMM-XXXX`, status awal `DIAJUKAN`. Daftar milik sendiri dan timeline status dari `audit_logs`.
+- **GUDANG** (`/permintaan-gudang`, `/permintaan-gudang/[id]`): tiap permintaan menampilkan stok tersedia vs diminta (badge “Kurang N” bila kurang). Bila kurang, GUDANG mencentang **Perlu Pengadaan** dan wajib memberi catatan; catatan juga boleh diisi bila stok cukup. Setelah pengecekan tersimpan tanpa Perlu Pengadaan dan stok cukup penuh, GUDANG dapat **mengeluarkan langsung jumlah penuh tanpa approval** (bagian "Keluarkan Langsung (Stok Rutin)").
+- **APPROVER** (`/persetujuan`, `/persetujuan/[id]`): daftar berstatus `DIAJUKAN` (terlama dulu), menampilkan catatan gudang dan stok vs diminta. Menyetujui atau menolak wajib dengan catatan; keputusan hanya bisa diambil sekali saat status masih `DIAJUKAN`. Approver **onboard** (terikat kapal) tidak melihat dan tidak dapat memutuskan permintaan bertanda Perlu Pengadaan — itu wewenang approver **global darat**; untuk permintaan biasa approver onboard boleh memutuskan, global tetap boleh sebagai fallback.
+- Setiap perubahan status/utilitas penting (dibuat, dicek gudang, disetujui, ditolak, dikeluarkan langsung) dicatat di `audit_logs` dalam transaksi yang sama dengan perubahan statusnya.
+- **Notifikasi in-app** (`/notifikasi`, badge jumlah belum dibaca di header): permintaan baru → GUDANG kapal tujuan (+ global); hasil pengecekan gudang → peminta; keputusan approver → peminta + GUDANG kapal tujuan. Pengguna dapat menandai satu/semua notifikasi sebagai dibaca.
 
 ## Barang keluar & konfirmasi
 
 - **Keluarkan Barang (GUDANG)**: pada detail permintaan berstatus `DISETUJUI` di `/permintaan-gudang/[id]`, gudang mengisi jumlah per item (boleh sebagian / 0 untuk item tertentu). Sistem memvalidasi dalam satu transaksi (baris permintaan & item dikunci): jumlah dikeluarkan tidak boleh melebihi sisa yang disetujui (`jumlah_diminta − jumlah_dikeluarkan`) dan tidak boleh melebihi stok tersedia. Bila valid, dibuat `stock_movements` tipe **KELUAR**, `jumlah_dikeluarkan` bertambah, status menjadi `DIKELUARKAN`, tercatat di `audit_logs`, dan peminta mendapat notifikasi. Stok tidak dapat menjadi negatif; pesan error menyebut item dan alasannya (melebihi stok / melebihi yang disetujui).
+- **Keluarkan Langsung (GUDANG, stok rutin)**: pada permintaan `DIAJUKAN` yang sudah dicek gudang, tidak bertanda Perlu Pengadaan, dan stoknya cukup penuh, gudang dapat mengeluarkan **jumlah penuh** tanpa approval. Server menolak bila belum dicek, bertanda Perlu Pengadaan, jumlahnya sebagian, atau stok berkurang di tengah jalan. Aksi tercatat sebagai audit `REQUEST_ISSUED_DIRECT` dengan label timeline tersendiri, sisanya sama seperti pengeluaran biasa (movement KELUAR, status `DIKELUARKAN`, notifikasi ke peminta).
 - **Konfirmasi terima (PEMINTA)**: tombol **Konfirmasi Terima** muncul pada detail permintaan berstatus `DIKELUARKAN`; setelah dikonfirmasi status menjadi `SELESAI` (tercatat di audit + timeline, gudang diberi notifikasi).
 - **Barang Keluar Darurat (GUDANG, `/barang-keluar-darurat`)**: form singkat berisi barang, jumlah, alasan (wajib), dan siapa yang memakai. Stok langsung terpotong dalam transaksi yang sama (validasi stok berlaku), tercatat sebagai permintaan `is_emergency` berstatus `SELESAI` dengan movement `KELUAR` bereferensi `EMERGENCY`.
 - **Perlu Ditinjau (APPROVER & ADMIN, `/perlu-ditinjau`)**: semua catatan darurat tampil di sini (terbaru dulu) lengkap dengan alasan & pemakai; approver/admin menandainya **Sudah Ditinjau** (tersimpan peninjau + waktu, tercatat di audit, pencatat darurat diberi notifikasi).
@@ -135,14 +149,14 @@ Alur: **DIAJUKAN → DISETUJUI/DITOLAK** (pengeluaran & konfirmasi penerimaan di
 - **Dashboard** (`/dashboard`, semua role): total jenis barang aktif, jumlah barang di bawah stok minimum, permintaan menunggu approval (`DIAJUKAN`), permintaan menunggu dikeluarkan (`DISETUJUI`), daftar barang di bawah minimum, dan 10 mutasi terbaru. Semua stok dihitung dari ledger `stock_movements` (`getStockMap`), sehingga konsisten dengan detail barang dan CSV.
 - **Pelacakan** (`/pelacakan`, semua role): cari berdasarkan nomor permintaan (`REQ-…`), nomor surat masuk, atau nama/kode/spesifikasi barang. Hasil menampilkan timeline lengkap dokumen (siapa, kapan, status — dari `audit_logs`), tabel item, serta untuk barang: lokasi rak, stok saat ini, dan mutasi terbaru. PEMINTA hanya dapat melacak permintaannya sendiri.
 - **Notifikasi stok minimum (reorder point)**: ketika stok **jatuh melewati** stok minimum akibat pengeluaran (barang keluar permintaan maupun darurat), sistem otomatis membuat notifikasi untuk semua GUDANG & ADMIN aktif dalam transaksi yang sama — hanya pada perpindahan ≥ minimum → < minimum, bukan setiap mutasi saat sudah di bawah. Notifikasi tampil di `/notifikasi` dan pada ikon lonceng header (dengan badge jumlah belum dibaca).
-- **Ekspor CSV**: tombol di Dashboard (semua mutasi) dan di detail barang (mutasi satu barang) mengunduh `/api/ekspor-mutasi` (hanya ADMIN/GUDANG) berisi waktu, kode/nama barang, tipe, jumlah ledger, satuan, referensi & nomor dokumen, user, dan `client_uuid` (maks. 5000 baris terbaru).
+- **Ekspor CSV**: tombol di Dashboard (semua mutasi) dan di detail barang (mutasi satu barang) mengunduh `/api/ekspor-mutasi` (hanya ADMIN/GUDANG) berisi waktu, kapal, kode/nama barang, kode IMPA, maker part number, tipe, jumlah ledger, satuan, referensi & nomor dokumen, user, dan `client_uuid` (maks. 5000 baris terbaru).
 
 ## Offline-first, PWA & sinkronisasi
 
 Arsitektur: client menyimpan data & antrean di IndexedDB (Dexie, **database terpisah per akun** `swms-kapal-<userId>` — tidak ada password/session di IndexedDB), server hanya menerima operasi lewat `POST /api/sync` (stateless, cocok Serverless Functions + Supabase pooler), dan `stock_movements` tetap satu-satunya sumber kebenaran stok (stok lokal hanyalah snapshot terakhir tersinkronisasi).
 
 - **PWA (Serwist Turbopack)**: manifest + ikon 192/512 (dapat di-install), precache shell & halaman `/~offline`, `NetworkFirst` untuk halaman yang pernah dibuka, tetapi **`/api/*` dan `/login` selalu `NetworkOnly`** (tidak meng-cache API privat/sesi). Service worker baru aktif penuh di production build (`npm run build` + `npm start`), bukan di `next dev`.
-- **Data lokal Dexie** (versi 2, dengan migrasi dari skema stub v1): master barang, lokasi, snapshot stok + waktu server terakhir, permintaan pengguna, outbox, dan status sinkronisasi. Ditarik dari `GET /api/offline-data` (terfilter role di server) setiap sinkronisasi berhasil.
+- **Data lokal Dexie** (versi 3, dengan migrasi dari skema stub v1): master barang, lokasi, snapshot stok + waktu server terakhir, permintaan pengguna, outbox, dan status sinkronisasi. Baris snapshot membawa `kapalId` dan panel stok lokal menyaring berdasarkan kapal pengguna aktif. Ditarik dari `GET /api/offline-data` (terfilter role **dan kapal** di server) setiap sinkronisasi berhasil.
 - **Outbox**: semua mutasi client (barang masuk, permintaan, cek gudang, approval, pengeluaran, konfirmasi, darurat, tinjau darurat, tanda dibaca notifikasi, CRUD barang/lokasi, dan CRUD pengguna admin) selalu disimpan dulu ke outbox (`client_uuid`, `operation_type`, `payload`, `dependency_id`, `schema_version`, `attempt_count`, `error_message`, status PENDING/SYNCING/SYNCED/FAILED/CONFLICT), lalu dikirim berurutan per batch maks. 10. Operasi di belakang dependensi yang gagal ditandai CONFLICT tanpa dikirim; konflik bisnis tidak di-retry otomatis; kegagalan koneksi di-retry dengan exponential backoff + jitter; sesi berakhir menghentikan sinkronisasi tanpa menghilangkan antrean; antrean tidak pernah berpindah antar akun.
 - **Server sync** (`POST /api/sync`): sesi diverifikasi dari cookie (identitas dari client tidak dipercaya), payload divalidasi Zod per tipe operasi, role per operasi diverifikasi, dependensi `request_client_uuid` di-resolve dari registry/hasil batch sebelumnya. Hasil per operasi: `SUCCESS` / `CONFLICT` / `FAILED` / `AUTH_REQUIRED` (401). Tiap operasi diproses atomik dalam transaksinya sendiri (registry `sync_operations` + bisnis + audit + notifikasi), timeout transaksi dinaikkan untuk latensi pooler.
 - **Idempotency**: tabel `sync_operations` (`client_uuid` unik + hash payload). Kirim ulang payload identik → hasil sebelumnya; UUID sama dengan payload berbeda → CONFLICT; dua request bersamaan aman karena unique constraint + penanganan race. `sync_log` tetap hanya log aktivitas sinkronisasi (upsert per `client_uuid`), bukan mekanisme idempotency.
@@ -180,7 +194,7 @@ Ringkasan; prosedur lengkap ada di `docs/deployment.md`, skrip presentasi 5 meni
 
 - **Target production**: Next.js di Vercel (`vercel.json`: region `syd1`, fungsi sync/ekspor maks. 60 detik) + Supabase PostgreSQL (pooler) + Supabase Storage. Backend stateless; file tidak disimpan di filesystem server.
 - **Urutan deploy aman**: (1) CI hijau (`.github/workflows/ci.yml`: lint → typecheck → unit → integration PostgreSQL service → build), (2) `npx prisma migrate deploy` dengan `DIRECT_URL` production, (3) deploy aplikasi, (4) smoke test (`GET /api/health`, login tiap role, PWA/offline, foto, CSV). Jangan memakai `prisma migrate dev` di production.
-- **Akun asli**: seed awal hanya untuk bootstrap pengembangan. Di production, buat akun asli per orang lewat Admin → Pengguna, verifikasi login, lalu nonaktifkan semua akun awal (tidak ada fitur ganti kata sandi mandiri saat ini).
+- **Akun asli**: seed awal hanya untuk bootstrap pengembangan. Di production, buat kapal lewat Admin → Kapal lalu akun asli per orang **per kapal** lewat Admin → Pengguna (pilih kapalnya; APPROVER/ADMIN darat boleh global), verifikasi login, lalu nonaktifkan semua akun awal (tidak ada fitur ganti kata sandi mandiri saat ini). Lihat `docs/multi-kapal.md`.
 - **Backup**: Supabase Free tidak menyediakan backup otomatis — jadwalkan `pg_dump` berkala ke luar repo dan salin objek bucket `goods-receipts`; prosedur restore + rollback aplikasi (Vercel instant rollback) dan database (restore/migrasi maju) didokumentasikan di `docs/deployment.md`. Prosedur restore logis aplikasi telah diverifikasi ke schema uji (hitungan per tabel cocok); dump fisik production oleh pemilik tetap wajib sebelum dinyatakan siap operasional.
 - **Biaya**: Free Tier cukup longgar untuk 5 pengguna (Vercel Hobby & Supabase Free, diverifikasi 2026-12-12 di `docs/deployment.md`), tetapi **tidak dijamin selalu Rp0** — Supabase Free dapat ter-pause setelah ±1 minggu inaktif dan tanpa backup; pantau kuota dan pertimbangkan upgrade bila mendekati batas.
 - **Troubleshooting cepat**: operasi CONFLICT → halaman **Sinkronisasi** memuat penyebabnya (konflik tidak di-retry otomatis); sesi berakhir → antrean tetap aman, login kembali dengan akun yang sama; PWA terasa lama → tutup semua tab aplikasi; foto gagal → periksa bucket `goods-receipts` & env storage server.

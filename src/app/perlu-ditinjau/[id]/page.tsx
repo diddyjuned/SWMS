@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
@@ -38,7 +39,11 @@ async function DetailPerluDitinjauContent({
   }
 
   const detail = await getRequestDetail(parsedId.data);
-  if (!detail || !detail.request.isEmergency) {
+  if (
+    !detail ||
+    !detail.request.isEmergency ||
+    !canAccessKapal(user, detail.request.kapalId)
+  ) {
     redirect("/perlu-ditinjau?error=tidak-ditemukan");
   }
   const { request, timeline } = detail;
@@ -76,6 +81,7 @@ async function DetailPerluDitinjauContent({
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Dicatat {request.peminta.nama} ({request.peminta.username}) pada{" "}
           {request.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+          {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
         {request.ditinjauPada ? (
           <p className="text-sm text-emerald-700 dark:text-emerald-300">

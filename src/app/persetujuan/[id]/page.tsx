@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
@@ -45,7 +46,7 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
   }
 
   const detail = await getRequestDetail(parsedId.data);
-  if (!detail) {
+  if (!detail || !canAccessKapal(user, detail.request.kapalId)) {
     redirect("/persetujuan?error=tidak-ditemukan");
   }
   const { request } = detail;
@@ -88,6 +89,7 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
         </p>
         <p className="mt-1 text-slate-700 dark:text-slate-200">
           Keperluan: {request.keperluan}
+          {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
       </div>
 
@@ -127,7 +129,17 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
         />
       </section>
 
-      {request.status === "DIAJUKAN" ? (
+      {request.status === "DIAJUKAN" && !request.gudangCheckedAt ? (
+        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          Permintaan ini belum diperiksa stoknya oleh gudang kapal. Tunggu
+          pengecekan gudang sebelum dapat diputuskan.
+        </p>
+      ) : request.status === "DIAJUKAN" && user.kapalId && request.perluPengadaan ? (
+        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          Permintaan ini ditandai Perlu Pengadaan dan menunggu keputusan
+          approver darat (global). Approver onboard tidak dapat memutuskannya.
+        </p>
+      ) : request.status === "DIAJUKAN" ? (
         <section aria-labelledby="keputusan" className="flex flex-col gap-4">
           <h2 id="keputusan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
             Keputusan Approver

@@ -21,7 +21,11 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
   const { sukses } = await searchParams;
 
   const records = await db.goodsRequest.findMany({
-    where: { isEmergency: true, pemintaId: user.id },
+    where: {
+      isEmergency: true,
+      pemintaId: user.id,
+      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {

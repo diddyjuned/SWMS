@@ -36,24 +36,28 @@ export default function BarangPage(props: PageProps) {
 }
 
 async function BarangContent({ searchParams }: PageProps) {
-  await requireRole("ADMIN", "GUDANG");
+  const user = await requireRole("ADMIN", "GUDANG");
   const params = await searchParams;
 
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const lokasi =
     typeof params.lokasi === "string" ? params.lokasi.trim() : "";
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
 
   const locations = await db.location.findMany({
+    where: kapalScope,
     orderBy: { kode: "asc" },
     select: { id: true, kode: true, nama: true },
   });
 
-  const where: Prisma.ItemWhereInput = {};
+  const where: Prisma.ItemWhereInput = { ...kapalScope };
   if (q) {
     where.OR = [
       { nama: { contains: q, mode: "insensitive" } },
       { kode: { contains: q, mode: "insensitive" } },
       { spesifikasi: { contains: q, mode: "insensitive" } },
+      { kodeImpa: { contains: q, mode: "insensitive" } },
+      { partNumber: { contains: q, mode: "insensitive" } },
     ];
   }
   if (lokasi) {
@@ -71,9 +75,12 @@ async function BarangContent({ searchParams }: PageProps) {
       spesifikasi: true,
       satuan: true,
       kategori: true,
+      kodeImpa: true,
+      partNumber: true,
       stokMinimum: true,
       aktif: true,
       location: { select: { kode: true, nama: true } },
+      kapal: { select: { kode: true, nama: true } },
     },
   });
 
@@ -172,6 +179,9 @@ async function BarangContent({ searchParams }: PageProps) {
                 </div>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                   {item.kode}
+                  {!user.kapalId ? ` · ${item.kapal.kode}` : ""}
+                  {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
+                  {item.partNumber ? ` · PN ${item.partNumber}` : ""}
                   {item.kategori ? ` · ${item.kategori}` : ""}
                   {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
                 </p>

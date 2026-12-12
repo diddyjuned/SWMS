@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import LocationForm from "@/components/LocationForm";
 
 type PageProps = {
@@ -35,9 +36,9 @@ async function EditLokasiContent({ params, searchParams }: PageProps) {
 
   const location = await db.location.findUnique({
     where: { id: parsedId.data },
-    select: { id: true, kode: true, nama: true },
+    select: { id: true, kapalId: true, kode: true, nama: true },
   });
-  if (!location) {
+  if (!location || !canAccessKapal(user, location.kapalId)) {
     redirect("/lokasi?error=tidak-ditemukan");
   }
 

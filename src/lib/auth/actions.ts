@@ -10,6 +10,7 @@ export async function logoutAction(): Promise<void> {
     try {
       await db.auditLog.create({
         data: {
+          kapalId: user.kapalId,
           userId: user.id,
           action: "LOGOUT",
           entityType: "USER",

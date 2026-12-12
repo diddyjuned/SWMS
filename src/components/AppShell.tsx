@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  Ship,
   LifeBuoy,
   ListChecks,
   LogOut,
@@ -33,6 +34,9 @@ export interface ShellUser {
   nama: string;
   username: string;
   role: Role;
+  /** Kapal terikat pengguna; null = global "Semua Kapal". */
+  kapalId?: string | null;
+  kapalLabel?: string;
 }
 
 interface MenuItem {
@@ -65,6 +69,7 @@ const MENUS: Record<Role, MenuItem[]> = {
   ],
   ADMIN: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/admin/kapal", label: "Kapal", icon: Ship },
     { href: "/admin/pengguna", label: "Pengguna", icon: Users },
     { href: "/barang", label: "Master Barang", icon: Package },
     { href: "/lokasi", label: "Lokasi", icon: MapPin },
@@ -87,6 +92,7 @@ const BREADCRUMB_LABELS: Record<string, string> = {
   notifikasi: "Notifikasi",
   lokasi: "Lokasi",
   admin: "Admin",
+  kapal: "Kapal",
   pengguna: "Pengguna",
   peminta: "Beranda Peminta",
   gudang: "Beranda Gudang",
@@ -211,7 +217,7 @@ export default function AppShell({
             <span>
               <span className="block font-bold">SWMS Kapal</span>
               <span className="block text-xs text-sidebar-foreground">
-                Gudang Kapal
+                {user.kapalLabel ?? "Gudang Kapal"}
               </span>
             </span>
           </Link>
@@ -236,6 +242,7 @@ export default function AppShell({
           <p className="mb-1 truncate font-semibold text-white">{user.nama}</p>
           <p className="mb-3 text-xs text-sidebar-foreground">
             @{user.username} · {user.role}
+            {user.kapalLabel ? ` · ${user.kapalLabel}` : ""}
           </p>
           {logoutForm}
         </div>
@@ -283,6 +290,7 @@ export default function AppShell({
               </Link>
               <span className="hidden text-sm text-secondary lg:inline dark:text-slate-400">
                 {user.nama} ({user.role})
+                {user.kapalLabel ? ` · ${user.kapalLabel}` : ""}
               </span>
             </div>
           </div>

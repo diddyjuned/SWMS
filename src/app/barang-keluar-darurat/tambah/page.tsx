@@ -35,20 +35,24 @@ async function TambahDaruratContent({ searchParams }: PageProps) {
   const { error, item } = await searchParams;
 
   const masterItems = await db.item.findMany({
-    where: { aktif: true },
+    where: {
+      aktif: true,
+      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+    },
     orderBy: [{ nama: "asc" }, { kode: "asc" }],
     select: {
       id: true,
       kode: true,
       nama: true,
       satuan: true,
+      kapal: { select: { kode: true } },
       location: { select: { kode: true } },
     },
   });
   const stocks = await getStockMap(masterItems.map((row) => row.id));
   const items = masterItems.map((itemRow) => ({
     id: itemRow.id,
-    label: `${itemRow.kode} — ${itemRow.nama} (${itemRow.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(itemRow.id) ?? 0} ${itemRow.satuan})`,
+    label: `${itemRow.kode} — ${itemRow.nama} (${itemRow.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(itemRow.id) ?? 0} ${itemRow.satuan}${!user.kapalId ? `, ${itemRow.kapal.kode}` : ""})`,
   }));
 
   const errorMessage =

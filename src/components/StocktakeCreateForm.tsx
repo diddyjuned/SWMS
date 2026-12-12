@@ -10,11 +10,14 @@ import Textarea from "@/components/ui/Textarea";
 interface StocktakeCreateFormProps {
   userId: string;
   locations: { id: string; kode: string; nama: string }[];
+  /** Daftar kapal aktif — hanya diisi untuk pengguna global (wajib memilih kapal). */
+  kapals?: { id: string; kode: string; nama: string }[];
 }
 
 export default function StocktakeCreateForm({
   userId,
   locations,
+  kapals,
 }: StocktakeCreateFormProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -27,12 +30,14 @@ export default function StocktakeCreateForm({
     setMessage(null);
     const formData = new FormData(event.currentTarget);
     const locationId = String(formData.get("locationId") ?? "");
+    const kapalId = String(formData.get("kapalId") ?? "");
     const notes = String(formData.get("notes") ?? "").trim();
 
     await enqueueOperation(userId, {
       operationType: "STOCKTAKE_CREATE",
       payload: {
         location_id: locationId || null,
+        kapal_id: kapalId || null,
         notes: notes || null,
       },
     });
@@ -56,6 +61,20 @@ export default function StocktakeCreateForm({
         <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm font-medium text-green-900 dark:bg-green-950 dark:text-green-100">
           {message}
         </p>
+      ) : null}
+      {kapals && kapals.length > 0 ? (
+        <Field label="Kapal" htmlFor="kapalId" hint="Sesi opname hanya menghitung barang kapal ini.">
+          <Select id="kapalId" name="kapalId" required defaultValue="">
+            <option value="" disabled>
+              Pilih kapal…
+            </option>
+            {kapals.map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>
+                {kapal.kode} — {kapal.nama}
+              </option>
+            ))}
+          </Select>
+        </Field>
       ) : null}
       <Field
         label="Lokasi rak/bin"

@@ -16,16 +16,19 @@ interface PullResponse {
   serverTime: string;
   items: {
     id: string;
+    kapalId: string | null;
     kode: string;
     nama: string;
     spesifikasi: string | null;
     satuan: string;
     kategori: string | null;
+    kodeImpa: string | null;
+    partNumber: string | null;
     stokMinimum: number;
     locationId: string | null;
     aktif: boolean;
   }[];
-  locations: { id: string; kode: string; nama: string }[];
+  locations: { id: string; kapalId: string | null; kode: string; nama: string }[];
   stocks: {
     itemId: string;
     stock: number;
@@ -34,9 +37,11 @@ interface PullResponse {
   }[];
   requests: {
     id: string;
+    kapalId: string | null;
     clientUuid: string;
     nomor: string | null;
     keperluan: string;
+    namaMesin: string | null;
     status: string;
     isEmergency: boolean;
     perluPengadaan: boolean;

@@ -38,6 +38,8 @@ Next.js (App Router) + TypeScript, Tailwind CSS, Prisma ORM + PostgreSQL (Supaba
 - Akun awal: akun dummy default untuk tiap role, dapat diganti ADMIN setelah login pertama.
 - Master barang: data dummy dulu agar alur bisa langsung diuji.
 - Barang Keluar Darurat: dicatat oleh GUDANG, lalu ditinjau/disetujui APPROVER.
+- Multi-kapal: satu instalasi melayani banyak kapal sebagai tenant terisolasi. `users.kapal_id` mengikat PEMINTA/GUDANG ke satu kapal; APPROVER/ADMIN boleh global (NULL = semua kapal) atau terikat. Semua entitas operasional (lokasi, barang, surat, permintaan, `stock_movements`, sesi opname) berdimensi `kapal_id`; kode/nomor unik per kapal; cakupan ditegakkan di server (halaman, `/api/offline-data`, `POST /api/sync`, notifikasi) dan kapal efektif selalu dari database. Detail: `docs/multi-kapal.md`.
+- Alur hybrid onboard vs darat (target pilot kapal nyata): konsumsi rutin stok onboard yang sudah dicek gudang, tidak Perlu Pengadaan, dan stok cukup penuh boleh dikeluarkan GUDANG langsung tanpa approval (audit `REQUEST_ISSUED_DIRECT`); pengeluaran sebagian lewat approval (approver onboard terikat atau global fallback); permintaan bertanda Perlu Pengadaan hanya boleh diputuskan APPROVER global (darat). Item boleh membawa `kode_impa` (6 digit) dan `part_number`; permintaan boleh membawa `nama_mesin` teks bebas. Detail: `docs/alur-operasional.md`.
 
 ## DESIGN SYSTEM & UI/UX WAJIB
 

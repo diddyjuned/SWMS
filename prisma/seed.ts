@@ -6,12 +6,27 @@ const prisma = new PrismaClient();
 // Kata sandi awal semua akun seed — wajib diganti dengan akun asli di production.
 const DEFAULT_PASSWORD = "swmskapal1";
 
-const seedUsers: { nama: string; username: string; role: Role }[] = [
-  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA },
-  { nama: "Budi Santoso", username: "peminta2", role: Role.PEMINTA },
-  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG },
-  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER },
-  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN },
+const seedKapals: { kode: string; nama: string }[] = [
+  { kode: "KPL-A", nama: "Kapal A" },
+  { kode: "KPL-B", nama: "Kapal B" },
+];
+
+// kapalKode: kode kapal tempat pengguna terikat; null = global (semua kapal).
+const seedUsers: {
+  nama: string;
+  username: string;
+  role: Role;
+  kapalKode: string | null;
+}[] = [
+  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A" },
+  { nama: "Budi Santoso", username: "peminta2", role: Role.PEMINTA, kapalKode: "KPL-A" },
+  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "KPL-A" },
+  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B" },
+  { nama: "Dedi Kurniawan", username: "gudang2", role: Role.GUDANG, kapalKode: "KPL-B" },
+  { nama: "Kepala Kamar Mesin A", username: "approver-a", role: Role.APPROVER, kapalKode: "KPL-A" },
+  { nama: "Mualim I Kapal B", username: "approver-b", role: Role.APPROVER, kapalKode: "KPL-B" },
+  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null },
+  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null },
 ];
 
 const seedLocations = [
@@ -121,79 +136,143 @@ function itemCode(index: number): string {
 async function main() {
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
+  const kapals = new Map<string, string>();
+  for (const seedKapal of seedKapals) {
+    const kapal = await prisma.kapal.upsert({
+      where: { kode: seedKapal.kode },
+      update: { nama: seedKapal.nama, aktif: true },
+      create: { ...seedKapal, aktif: true },
+    });
+    kapals.set(kapal.kode, kapal.id);
+  }
+
   const users = new Map<string, string>();
   for (const seedUser of seedUsers) {
+    const { kapalKode, ...userData } = seedUser;
+    const kapalId = kapalKode ? (kapals.get(kapalKode) ?? null) : null;
     const user = await prisma.user.upsert({
       where: { username: seedUser.username },
       update: {
         nama: seedUser.nama,
         passwordHash,
         role: seedUser.role,
+        kapalId,
         aktif: true,
       },
-      create: { ...seedUser, passwordHash, aktif: true },
+      create: { ...userData, passwordHash, kapalId, aktif: true },
     });
     users.set(seedUser.username, user.id);
   }
 
+  // Lokasi rak dibuat per kapal (kode sama antar kapal sah sejak multi-kapal).
   const locations = new Map<string, string>();
-  for (const seedLocation of seedLocations) {
-    const location = await prisma.location.upsert({
-      where: { kode: seedLocation.kode },
-      update: { nama: seedLocation.nama },
-      create: seedLocation,
-    });
-    locations.set(location.kode, location.id);
+  for (const kapalKode of ["KPL-A", "KPL-B"]) {
+    const kapalId = kapals.get(kapalKode);
+    if (!kapalId) continue;
+    for (const seedLocation of seedLocations) {
+      const location = await prisma.location.upsert({
+        where: { kapalId_kode: { kapalId, kode: seedLocation.kode } },
+        update: { nama: seedLocation.nama },
+        create: { ...seedLocation, kapalId },
+      });
+      locations.set(`${kapalKode}:${location.kode}`, location.id);
+    }
   }
 
-  const gudangUserId = users.get("gudang");
-  if (!gudangUserId) {
-    throw new Error("User gudang tidak ditemukan setelah upsert");
+  const gudangAId = users.get("gudang");
+  const gudangBId = users.get("gudang2");
+  const kapalAId = kapals.get("KPL-A");
+  const kapalBId = kapals.get("KPL-B");
+  if (!gudangAId || !gudangBId || !kapalAId || !kapalBId) {
+    throw new Error("User/kapal seed tidak ditemukan setelah upsert");
   }
 
-  for (const [index, seedItem] of seedItems.entries()) {
-    const kode = itemCode(index);
+  async function seedItemForKapal(params: {
+    kapalKode: string;
+    kapalId: string;
+    gudangUserId: string;
+    seedItem: SeedItem;
+    index: number;
+    stokAwal: number;
+    movementUuidIndex: number;
+  }): Promise<void> {
+    const kode = itemCode(params.index);
+    const locationId = locations.get(
+      `${params.kapalKode}:${params.seedItem.locationKode}`,
+    );
     const item = await prisma.item.upsert({
-      where: { kode },
+      where: { kapalId_kode: { kapalId: params.kapalId, kode } },
       update: {
-        nama: seedItem.nama,
-        spesifikasi: seedItem.spesifikasi,
-        satuan: seedItem.satuan,
-        kategori: seedItem.kategori,
-        stokMinimum: seedItem.stokMinimum,
-        locationId: locations.get(seedItem.locationKode),
+        nama: params.seedItem.nama,
+        spesifikasi: params.seedItem.spesifikasi,
+        satuan: params.seedItem.satuan,
+        kategori: params.seedItem.kategori,
+        stokMinimum: params.seedItem.stokMinimum,
+        locationId,
         aktif: true,
       },
       create: {
+        kapalId: params.kapalId,
         kode,
-        nama: seedItem.nama,
-        spesifikasi: seedItem.spesifikasi,
-        satuan: seedItem.satuan,
-        kategori: seedItem.kategori,
-        stokMinimum: seedItem.stokMinimum,
-        locationId: locations.get(seedItem.locationKode),
+        nama: params.seedItem.nama,
+        spesifikasi: params.seedItem.spesifikasi,
+        satuan: params.seedItem.satuan,
+        kategori: params.seedItem.kategori,
+        stokMinimum: params.seedItem.stokMinimum,
+        locationId,
         aktif: true,
       },
     });
 
     // Stok awal hanya lewat ledger stock_movements (tidak ada kolom stok).
     await prisma.stockMovement.upsert({
-      where: { clientUuid: seedMovementUuid(index + 1) },
+      where: { clientUuid: seedMovementUuid(params.movementUuidIndex) },
       update: {},
       create: {
-        clientUuid: seedMovementUuid(index + 1),
+        clientUuid: seedMovementUuid(params.movementUuidIndex),
+        kapalId: params.kapalId,
         itemId: item.id,
         tipe: "MASUK",
-        jumlah: seedItem.stokAwal,
+        jumlah: params.stokAwal,
         refType: "STOK_AWAL",
         refId: null,
-        userId: gudangUserId,
+        userId: params.gudangUserId,
       },
     });
   }
 
-  const [userCount, locationCount, itemCount, movementCount] =
+  // Kapal A: seluruh 58 barang katalog.
+  for (const [index, seedItem] of seedItems.entries()) {
+    await seedItemForKapal({
+      kapalKode: "KPL-A",
+      kapalId: kapalAId,
+      gudangUserId: gudangAId,
+      seedItem,
+      index,
+      stokAwal: seedItem.stokAwal,
+      // Rentang 2001+ disimpan terpisah dari seed lama (1..58, kini milik
+      // kapal legacy KPL-UTAMA hasil migrasi) agar tidak bertabrakan.
+      movementUuidIndex: 2001 + index,
+    });
+  }
+
+  // Kapal B: 12 barang pertama dengan kode sama seperti Kapal A (sah karena
+  // unik per kapal) tetapi stok awal lebih kecil — bukti isolasi stok.
+  for (const [index, seedItem] of seedItems.slice(0, 12).entries()) {
+    await seedItemForKapal({
+      kapalKode: "KPL-B",
+      kapalId: kapalBId,
+      gudangUserId: gudangBId,
+      seedItem,
+      index,
+      stokAwal: Math.max(1, seedItem.stokAwal - 2),
+      movementUuidIndex: 3001 + index,
+    });
+  }
+
+  const [kapalCount, userCount, locationCount, itemCount, movementCount] =
     await Promise.all([
+      prisma.kapal.count(),
       prisma.user.count(),
       prisma.location.count(),
       prisma.item.count(),
@@ -201,7 +280,7 @@ async function main() {
     ]);
 
   console.log(
-    `Seed selesai: ${userCount} users, ${locationCount} locations, ${itemCount} items, ${movementCount} stock_movements.`,
+    `Seed selesai: ${kapalCount} kapals, ${userCount} users, ${locationCount} locations, ${itemCount} items, ${movementCount} stock_movements.`,
   );
 }
 

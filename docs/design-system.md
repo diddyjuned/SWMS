@@ -75,7 +75,7 @@ Pemisahan tanggung jawab: komponen bisnis menerima data terformat (label waktu, 
 
 `src/components/AppShell.tsx` (client) menerima pengguna dari server (`src/app/layout.tsx`, di balik `Suspense` agar cache shell tidak terblokir sesi):
 
-- **Desktop (≥ md)**: sidebar navy 256px (brand, menu per role, kartu pengguna + Keluar di kaki) dan topbar sticky berisi **breadcrumb** berdasarkan path, ikon **lonceng** notifikasi dengan badge jumlah belum dibaca, serta nama/role pengguna. Di bawah topbar ada bar status sinkronisasi.
+- **Desktop (≥ md)**: sidebar navy 256px (brand, menu per role, kartu pengguna + Keluar di kaki) dan topbar sticky berisi **breadcrumb** berdasarkan path, ikon **lonceng** notifikasi dengan badge jumlah belum dibaca, serta nama/role pengguna. Di bawah topbar ada bar status sinkronisasi. Sidebar dan topbar menampilkan label kapal pengguna terikat (mis. `KPL-A — Kapal A`) atau `Semua Kapal` untuk pengguna global (multi-kapal, lihat `docs/multi-kapal.md`); daftar untuk pengguna global menampilkan kode kapal pada barisnya.
 - **Mobile (< md)**: topbar ringkas (tombol menu → **drawer** dari kiri dengan menu lengkap, brand, lonceng) dan **navigasi bawah** tetap berisi maksimal 4 menu utama per role (target sentuh ≥ 64px). Konten diberi padding bawah agar tidak tertutup navigasi bawah; tidak ada overflow horizontal (tabel memakai scroll internal).
 - **Belum login**: shell sederhana (header brand saja) untuk halaman login.
 
@@ -86,7 +86,7 @@ Menu mengikuti fitur yang **sudah ada** (menu yang belum diimplementasikan tidak
 | PEMINTA | Dashboard, Permintaan Saya, Pelacakan |
 | GUDANG | Dashboard, Inventaris, Barang Masuk, Permintaan, Darurat, Lokasi |
 | APPROVER | Dashboard, Persetujuan, Pelacakan, Peninjauan Darurat |
-| ADMIN | Dashboard, Pengguna, Master Barang, Lokasi, Perlu Ditinjau |
+| ADMIN | Dashboard, Kapal, Pengguna, Master Barang, Lokasi, Perlu Ditinjau |
 
 Item **Sinkronisasi** (halaman antrean) tersedia untuk semua role login di sidebar/drawer, dan lonceng selalu menuju **Notifikasi**.
 

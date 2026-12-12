@@ -91,10 +91,11 @@ export function didCrossMinimum(
 }
 
 /**
- * Buat notifikasi reorder-point untuk semua GUDANG & ADMIN aktif bila stok
- * item baru saja jatuh melewati stok minimum dalam transaksi yang berjalan.
- * Dipanggil di dalam transaksi pemotongan stok (keluar/darurat/opname)
- * setelah movement dibuat. Mengembalikan jumlah notifikasi yang dibuat.
+ * Buat notifikasi reorder-point untuk GUDANG kapal item tersebut dan semua
+ * ADMIN global bila stok item baru saja jatuh melewati stok minimum dalam
+ * transaksi yang berjalan. Dipanggil di dalam transaksi pemotongan stok
+ * (keluar/darurat/opname) setelah movement dibuat. Mengembalikan jumlah
+ * notifikasi yang dibuat.
  */
 export async function createLowStockNotificationsIfCrossed(
   tx: Prisma.TransactionClient,
@@ -107,7 +108,13 @@ export async function createLowStockNotificationsIfCrossed(
 ): Promise<number> {
   const item = await tx.item.findUnique({
     where: { id: params.itemId },
-    select: { kode: true, nama: true, satuan: true, stokMinimum: true },
+    select: {
+      kode: true,
+      nama: true,
+      satuan: true,
+      stokMinimum: true,
+      kapalId: true,
+    },
   });
   if (!item) {
     return 0;
@@ -116,8 +123,14 @@ export async function createLowStockNotificationsIfCrossed(
     return 0;
   }
 
+  // Hanya petugas kapal yang sama (atau ADMIN global) yang diberi tahu —
+  // notifikasi stok satu kapal tidak boleh bocor ke kapal lain.
   const recipients = await tx.user.findMany({
-    where: { role: { in: ["GUDANG", "ADMIN"] }, aktif: true },
+    where: {
+      role: { in: ["GUDANG", "ADMIN"] },
+      aktif: true,
+      OR: [{ kapalId: item.kapalId }, { kapalId: null }],
+    },
     select: { id: true },
   });
   if (recipients.length === 0) {
@@ -127,6 +140,7 @@ export async function createLowStockNotificationsIfCrossed(
   await tx.notification.createMany({
     data: recipients.map((recipient) => ({
       userId: recipient.id,
+      kapalId: item.kapalId,
       pesan: `Stok ${item.kode} (${item.nama}) turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan}) setelah ${params.refNomor}. Perlu pesan ulang.`,
     })),
   });

@@ -34,13 +34,17 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
   const { error } = await searchParams;
 
   const masterItems = await db.item.findMany({
-    where: { aktif: true },
+    where: {
+      aktif: true,
+      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+    },
     orderBy: [{ nama: "asc" }, { kode: "asc" }],
     select: {
       id: true,
       kode: true,
       nama: true,
       satuan: true,
+      kapal: { select: { kode: true } },
       location: { select: { kode: true } },
     },
   });
@@ -48,7 +52,7 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
 
   const items = masterItems.map((item) => ({
     id: item.id,
-    label: `${item.kode} — ${item.nama} (${item.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(item.id) ?? 0} ${item.satuan})`,
+    label: `${item.kode} — ${item.nama} (${item.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(item.id) ?? 0} ${item.satuan}${!user.kapalId ? `, ${item.kapal.kode}` : ""})`,
   }));
 
   const errorMessage =

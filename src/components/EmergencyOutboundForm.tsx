@@ -37,6 +37,7 @@ export default function EmergencyOutboundForm({
         jumlah: Number(formData.get("jumlah") ?? 0),
         alasan: String(formData.get("alasan") ?? ""),
         dipakai_oleh: String(formData.get("dipakaiOleh") ?? ""),
+        nama_mesin: String(formData.get("namaMesin") ?? "").trim() || null,
       },
     });
     setCurrentUuid(crypto.randomUUID());
@@ -102,6 +103,19 @@ export default function EmergencyOutboundForm({
           minLength={3}
           rows={3}
           placeholder="Contoh: mesin utama berhenti, perlu segera."
+          className={inputClass}
+        />
+      </div>
+      <div>
+        <label htmlFor="namaMesin" className={labelClass}>
+          Mesin / aset tujuan (opsional)
+        </label>
+        <input
+          id="namaMesin"
+          name="namaMesin"
+          type="text"
+          maxLength={100}
+          placeholder="Main Engine No. 1, Aux Gen 2, dst."
           className={inputClass}
         />
       </div>

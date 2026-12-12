@@ -15,6 +15,9 @@ export interface CurrentUser {
   nama: string;
   username: string;
   role: Role;
+  /** Kapal tempat pengguna terikat; null = global (semua kapal, APPROVER/ADMIN). */
+  kapalId: string | null;
+  kapal: { id: string; kode: string; nama: string } | null;
 }
 
 /**
@@ -34,14 +37,36 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const user = await db.user.findUnique({
     where: { id: payload.userId },
-    select: { id: true, nama: true, username: true, role: true, aktif: true },
+    select: {
+      id: true,
+      nama: true,
+      username: true,
+      role: true,
+      aktif: true,
+      kapalId: true,
+      kapal: { select: { id: true, kode: true, nama: true, aktif: true } },
+    },
   });
 
   if (!user || !user.aktif) {
     return null;
   }
+  // Pengguna yang terikat ke kapal nonaktif tidak dapat masuk/mengakses;
+  // pengguna global (tanpa kapal) tidak terpengaruh.
+  if (user.kapal && !user.kapal.aktif) {
+    return null;
+  }
 
-  return { id: user.id, nama: user.nama, username: user.username, role: user.role };
+  return {
+    id: user.id,
+    nama: user.nama,
+    username: user.username,
+    role: user.role,
+    kapalId: user.kapalId,
+    kapal: user.kapal
+      ? { id: user.kapal.id, kode: user.kapal.kode, nama: user.kapal.nama }
+      : null,
+  };
 });
 
 /**

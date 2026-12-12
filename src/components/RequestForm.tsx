@@ -50,6 +50,7 @@ export default function RequestForm({
       operationType: "REQUEST_CREATE",
       payload: {
         keperluan: String(formData.get("keperluan") ?? ""),
+        nama_mesin: String(formData.get("namaMesin") ?? "").trim() || null,
         items: itemIds.map((itemId, index) => ({
           item_id: itemId,
           jumlah: Number(quantities[index] ?? 0),
@@ -146,6 +147,20 @@ export default function RequestForm({
           Tambah baris item
         </button>
       </fieldset>
+
+      <div>
+        <label htmlFor="namaMesin" className={labelClass}>
+          Mesin / aset tujuan (opsional)
+        </label>
+        <input
+          id="namaMesin"
+          name="namaMesin"
+          type="text"
+          maxLength={100}
+          placeholder='Contoh: Main Engine No. 1, Aux Gen 2, Crane Hidrolik'
+          className={inputClass}
+        />
+      </div>
 
       <div>
         <label htmlFor="keperluan" className={labelClass}>

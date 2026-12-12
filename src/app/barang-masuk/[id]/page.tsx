@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -23,7 +24,7 @@ export default function DetailBarangMasukPage(props: PageProps) {
 }
 
 async function DetailBarangMasukContent({ params, searchParams }: PageProps) {
-  await requireRole("GUDANG");
+  const user = await requireRole("GUDANG");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -35,6 +36,7 @@ async function DetailBarangMasukContent({ params, searchParams }: PageProps) {
     where: { id: parsedId.data },
     select: {
       id: true,
+      kapalId: true,
       nomorSurat: true,
       tanggal: true,
       pengirim: true,
@@ -53,7 +55,7 @@ async function DetailBarangMasukContent({ params, searchParams }: PageProps) {
       },
     },
   });
-  if (!receipt) {
+  if (!receipt || !canAccessKapal(user, receipt.kapalId)) {
     redirect("/barang-masuk");
   }
 

@@ -5,6 +5,7 @@ import type { StocktakeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { clientUuidSchema } from "@/lib/validators";
 import { getCurrentUser } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import Badge, { type BadgeVariant } from "@/components/ui/Badge";
 import Table, {
   TableBody,
@@ -97,6 +98,7 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
     where: { id: parsedId.data },
     select: {
       id: true,
+      kapalId: true,
       nomor: true,
       status: true,
       notes: true,
@@ -131,7 +133,7 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
       },
     },
   });
-  if (!session) {
+  if (!session || !canAccessKapal(user, session.kapalId)) {
     redirect("/stok-opname?error=tidak-ditemukan");
   }
 

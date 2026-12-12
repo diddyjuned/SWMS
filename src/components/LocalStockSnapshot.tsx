@@ -14,7 +14,14 @@ interface SnapshotRow {
   updatedAt: string;
 }
 
-export default function LocalStockSnapshot({ userId }: { userId: string }) {
+export default function LocalStockSnapshot({
+  userId,
+  kapalId,
+}: {
+  userId: string;
+  /** Kapal terikat pengguna; null/undefined untuk pengguna global. */
+  kapalId?: string | null;
+}) {
   const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -33,8 +40,13 @@ export default function LocalStockSnapshot({ userId }: { userId: string }) {
       const locationById = new Map(
         locations.map((location) => [location.id, location]),
       );
+      // Snapshot lama sebelum multi-kapal tidak punya kapalId dan akan
+      // tersaring keluar untuk pengguna terikat sampai pull berikutnya.
+      const visibleItems = kapalId
+        ? items.filter((item) => item.kapalId === kapalId)
+        : items;
       setRows(
-        items.map((item) => {
+        visibleItems.map((item) => {
           const stockRow = stockByItem.get(item.id);
           const location = item.locationId
             ? locationById.get(item.locationId)
@@ -67,7 +79,7 @@ export default function LocalStockSnapshot({ userId }: { userId: string }) {
       window.clearInterval(interval);
       window.removeEventListener("swms-sync-changed", onChanged);
     };
-  }, [userId]);
+  }, [userId, kapalId]);
 
   if (!loaded) {
     return null;

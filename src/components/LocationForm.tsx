@@ -6,12 +6,15 @@ import { inputClass, labelClass } from "./uiClasses";
 
 interface LocationFormProps {
   userId: string;
+  /** Daftar kapal aktif — hanya diisi untuk pengguna global saat membuat lokasi baru. */
+  kapals?: { id: string; kode: string; nama: string }[];
   locationId?: string;
   values?: { kode: string; nama: string };
 }
 
 export default function LocationForm({
   userId,
+  kapals,
   locationId,
   values,
 }: LocationFormProps) {
@@ -27,6 +30,7 @@ export default function LocationForm({
     setMessage(null);
     const formData = new FormData(event.currentTarget);
     const payload: Record<string, unknown> = {
+      kapalId: String(formData.get("kapalId") ?? ""),
       kode: String(formData.get("kode") ?? ""),
       nama: String(formData.get("nama") ?? ""),
     };
@@ -64,6 +68,23 @@ export default function LocationForm({
         <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           {message}
         </p>
+      ) : null}
+      {!isEdit && kapals && kapals.length > 0 ? (
+        <div>
+          <label htmlFor="kapalId" className={labelClass}>
+            Kapal
+          </label>
+          <select id="kapalId" name="kapalId" required defaultValue="" className={inputClass}>
+            <option value="" disabled>
+              Pilih kapal…
+            </option>
+            {kapals.map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>
+                {kapal.kode} — {kapal.nama}
+              </option>
+            ))}
+          </select>
+        </div>
       ) : null}
       <div>
         <label htmlFor="kode" className={labelClass}>

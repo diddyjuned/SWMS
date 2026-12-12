@@ -12,6 +12,8 @@ export interface ItemFormValues {
   spesifikasi: string | null;
   satuan: string;
   kategori: string | null;
+  kodeImpa: string | null;
+  partNumber: string | null;
   stokMinimum: number;
   locationId: string | null;
 }
@@ -19,6 +21,8 @@ export interface ItemFormValues {
 interface ItemFormProps {
   userId: string;
   locations: { id: string; kode: string; nama: string }[];
+  /** Daftar kapal aktif — hanya diisi untuk pengguna global saat membuat barang baru. */
+  kapals?: { id: string; kode: string; nama: string }[];
   /** Bila diisi, form beroperasi sebagai edit untuk barang tersebut. */
   itemId?: string;
   values?: ItemFormValues;
@@ -27,6 +31,7 @@ interface ItemFormProps {
 export default function ItemForm({
   userId,
   locations,
+  kapals,
   itemId,
   values,
 }: ItemFormProps) {
@@ -42,11 +47,14 @@ export default function ItemForm({
     setMessage(null);
     const formData = new FormData(event.currentTarget);
     const payload: Record<string, unknown> = {
+      kapalId: String(formData.get("kapalId") ?? ""),
       kode: String(formData.get("kode") ?? ""),
       nama: String(formData.get("nama") ?? ""),
       spesifikasi: String(formData.get("spesifikasi") ?? ""),
       satuan: String(formData.get("satuan") ?? ""),
       kategori: String(formData.get("kategori") ?? ""),
+      kodeImpa: String(formData.get("kodeImpa") ?? ""),
+      partNumber: String(formData.get("partNumber") ?? ""),
       stokMinimum: Number(formData.get("stokMinimum") ?? 0),
       locationId: String(formData.get("locationId") ?? ""),
     };
@@ -83,6 +91,21 @@ export default function ItemForm({
         >
           {message}
         </p>
+      ) : null}
+
+      {!isEdit && kapals && kapals.length > 0 ? (
+        <Field label="Kapal" htmlFor="kapalId" hint="Barang ini milik kapal yang dipilih.">
+          <Select id="kapalId" name="kapalId" required defaultValue="">
+            <option value="" disabled>
+              Pilih kapal…
+            </option>
+            {kapals.map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>
+                {kapal.kode} — {kapal.nama}
+              </option>
+            ))}
+          </Select>
+        </Field>
       ) : null}
 
       <Field label="Kode barang" htmlFor="kode" hint="Kosongkan untuk BRG-0001 otomatis">
@@ -146,6 +169,30 @@ export default function ItemForm({
           defaultValue={values?.kategori ?? ""}
         />
       </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Kode IMPA" htmlFor="kodeImpa" hint="6 digit untuk stores (opsional)">
+          <Input
+            id="kodeImpa"
+            name="kodeImpa"
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            defaultValue={values?.kodeImpa ?? ""}
+            placeholder="Contoh: 123456"
+          />
+        </Field>
+        <Field label="Maker Part Number" htmlFor="partNumber" hint="Untuk spare mesin (opsional)">
+          <Input
+            id="partNumber"
+            name="partNumber"
+            type="text"
+            maxLength={60}
+            defaultValue={values?.partNumber ?? ""}
+            placeholder="Nomor part maker"
+          />
+        </Field>
+      </div>
 
       <Field label="Lokasi rak" htmlFor="locationId">
         <Select

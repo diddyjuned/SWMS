@@ -12,7 +12,7 @@ export default function AdminPage(props: PageProps) {
       <RoleHomeContent
         role="ADMIN"
         title="Beranda Admin"
-        description="Kelola pengguna dan master data SWMS Kapal."
+        description="Kelola kapal, pengguna, dan master data SWMS Kapal."
         searchParams={props.searchParams}
       >
         <Link
@@ -32,6 +32,12 @@ export default function AdminPage(props: PageProps) {
           className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
         >
           Kelola Pengguna
+        </Link>
+        <Link
+          href="/admin/kapal"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        >
+          Kelola Kapal
         </Link>
       </RoleHomeContent>
     </Suspense>

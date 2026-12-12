@@ -36,16 +36,28 @@ async function LokasiContent({ searchParams }: PageProps) {
   const user = await requireRole("ADMIN", "GUDANG");
   const { error, sukses } = await searchParams;
 
-  const locations = await db.location.findMany({
-    orderBy: { kode: "asc" },
-    take: 500,
-    select: {
-      id: true,
-      kode: true,
-      nama: true,
-      _count: { select: { items: true } },
-    },
-  });
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const [locations, kapals] = await Promise.all([
+    db.location.findMany({
+      where: kapalScope,
+      orderBy: { kode: "asc" },
+      take: 500,
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        kapal: { select: { kode: true, nama: true } },
+        _count: { select: { items: true } },
+      },
+    }),
+    user.kapalId
+      ? Promise.resolve([])
+      : db.kapal.findMany({
+          where: { aktif: true },
+          orderBy: { kode: "asc" },
+          select: { id: true, kode: true, nama: true },
+        }),
+  ]);
 
   const errorMessage =
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
@@ -73,7 +85,7 @@ async function LokasiContent({ searchParams }: PageProps) {
         <h2 id="tambah-lokasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Tambah Lokasi
         </h2>
-        <LocationForm userId={user.id} />
+        <LocationForm userId={user.id} kapals={kapals} />
       </section>
 
       <section aria-labelledby="daftar-lokasi" className="flex flex-col gap-3">
@@ -97,6 +109,7 @@ async function LokasiContent({ searchParams }: PageProps) {
                   </p>
                   <p className="text-sm text-slate-500 dark:text-slate-400">
                     Dipakai {location._count.items} barang
+                    {!user.kapalId ? ` · ${location.kapal.kode}` : ""}
                   </p>
                 </div>
                 <Link

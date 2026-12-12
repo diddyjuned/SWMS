@@ -21,10 +21,11 @@ export default function PermintaanGudangPage(props: PageProps) {
 }
 
 async function PermintaanGudangContent({ searchParams }: PageProps) {
-  await requireRole("GUDANG");
+  const user = await requireRole("GUDANG");
   const { error } = await searchParams;
 
   const requests = await db.goodsRequest.findMany({
+    where: user.kapalId ? { kapalId: user.kapalId } : {},
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {

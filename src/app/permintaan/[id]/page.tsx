@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
+import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
@@ -38,7 +39,11 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
   }
 
   const detail = await getRequestDetail(parsedId.data);
-  if (!detail || detail.request.peminta.id !== user.id) {
+  if (
+    !detail ||
+    detail.request.peminta.id !== user.id ||
+    !canAccessKapal(user, detail.request.kapalId)
+  ) {
     redirect("/permintaan");
   }
   const { request, timeline } = detail;
@@ -67,6 +72,10 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Diajukan {request.createdAt.toISOString().slice(0, 16).replace("T", " ")} oleh{" "}
           {request.peminta.nama}
+          {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
+        </p>
+        <p className="mt-1 text-slate-700 dark:text-slate-200">
+          Keperluan: {request.keperluan}
         </p>
       </div>
 

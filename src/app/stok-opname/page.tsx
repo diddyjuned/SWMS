@@ -37,12 +37,16 @@ async function StokOpnameContent({ searchParams }: PageProps) {
   }
   const { error } = await searchParams;
 
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
   const where: Prisma.StocktakeSessionWhereInput =
     user.role === "GUDANG"
-      ? { createdBy: user.id }
+      ? { createdBy: user.id, ...kapalScope }
       : user.role === "APPROVER"
-        ? { status: { in: ["SUBMITTED", "APPROVED", "REJECTED", "POSTED"] } }
-        : {};
+        ? {
+            status: { in: ["SUBMITTED", "APPROVED", "REJECTED", "POSTED"] },
+            ...kapalScope,
+          }
+        : { ...kapalScope };
 
   const sessions = await db.stocktakeSession.findMany({
     where,

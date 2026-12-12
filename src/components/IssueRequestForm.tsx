@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { enqueueOperation, syncNow } from "@/offline/sync";
 import { inputClass } from "./uiClasses";
 
@@ -17,13 +18,17 @@ interface IssueRequestFormProps {
   userId: string;
   requestId: string;
   rows: IssueRow[];
+  /** Jalur langsung stok rutin: jumlah penuh, tanpa approval. */
+  direct?: boolean;
 }
 
 export default function IssueRequestForm({
   userId,
   requestId,
   rows,
+  direct = false,
 }: IssueRequestFormProps) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -47,9 +52,14 @@ export default function IssueRequestForm({
       },
     });
     const summary = await syncNow(userId);
+    if (summary.synced > 0) {
+      router.refresh();
+    }
     setMessage(
       summary.synced > 0
-        ? "Pengeluaran berhasil disinkronkan ke server."
+        ? direct
+          ? "Pengeluaran langsung berhasil disinkronkan ke server."
+          : "Pengeluaran berhasil disinkronkan ke server."
         : summary.conflict > 0 || summary.failed > 0
           ? "Tersimpan di perangkat, tetapi gagal/konflik di server (mis. stok kurang). Lihat halaman Sinkronisasi."
           : summary.authRequired
@@ -76,8 +86,9 @@ export default function IssueRequestForm({
                 {row.nama}
               </p>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                {row.kode} · disetujui {row.sisaDisetujui} {row.satuan} · stok
-                tersedia {row.stock} {row.satuan}
+                {row.kode} · {direct ? "diminta" : "disetujui"}{" "}
+                {row.sisaDisetujui} {row.satuan} · stok tersedia {row.stock}{" "}
+                {row.satuan}
               </p>
             </div>
             <div className="w-32">
@@ -92,6 +103,7 @@ export default function IssueRequestForm({
                 name="jumlah"
                 type="number"
                 required
+                readOnly={direct}
                 min={0}
                 max={maxJumlah}
                 step={1}
@@ -107,7 +119,11 @@ export default function IssueRequestForm({
         disabled={submitting}
         className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
       >
-        {submitting ? "Menyimpan…" : "Keluarkan Barang"}
+        {submitting
+          ? "Menyimpan…"
+          : direct
+            ? "Keluarkan Langsung Semua Barang"
+            : "Keluarkan Barang"}
       </button>
     </form>
   );

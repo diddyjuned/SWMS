@@ -32,7 +32,11 @@ export default async function RoleHomeContent({
         {title}
       </h1>
       <p className="text-slate-600 dark:text-slate-300">
-        Masuk sebagai <strong>{user.nama}</strong> ({user.role}).
+        Masuk sebagai <strong>{user.nama}</strong> ({user.role})
+        {user.kapal
+          ? ` · ${user.kapal.kode} — ${user.kapal.nama}`
+          : " · Semua Kapal (global)"}
+        .
       </p>
       <p className="text-slate-600 dark:text-slate-300">{description}</p>
       {children}

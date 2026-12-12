@@ -1,11 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Badge from "@/components/ui/Badge";
 
 type PageProps = {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{
+    error?: string | string[];
+    tampilan?: string | string[];
+  }>;
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -21,11 +26,54 @@ export default function PersetujuanPage(props: PageProps) {
 }
 
 async function PersetujuanContent({ searchParams }: PageProps) {
-  await requireRole("APPROVER");
-  const { error } = await searchParams;
+  const user = await requireRole("APPROVER");
+  const { error, tampilan } = await searchParams;
+  const isGlobal = !user.kapalId;
+  const showAll = isGlobal && tampilan === "semua";
+
+  // Permintaan baru masuk antrean approval setelah gudang selesai mengecek stok
+  // (mencegah bypass aturan Perlu Pengadaan).
+  let where: Prisma.GoodsRequestWhereInput = {
+    status: "DIAJUKAN",
+    gudangCheckedAt: { not: null },
+  };
+
+  if (user.kapalId) {
+    // Approver onboard hanya melihat permintaan kapalnya sendiri yang bukan Perlu Pengadaan.
+    where = {
+      ...where,
+      kapalId: user.kapalId,
+      perluPengadaan: false,
+    };
+  } else if (!showAll) {
+    // Default inbox approver darat (global): fokus pada Perlu Pengadaan ATAU
+    // permintaan dari kapal yang tidak memiliki approver onboard aktif (fallback).
+    const onboardApproverKapals = await db.user.findMany({
+      where: {
+        role: "APPROVER",
+        aktif: true,
+        kapalId: { not: null },
+      },
+      distinct: ["kapalId"],
+      select: { kapalId: true },
+    });
+    const kapalIdsWithOnboard = onboardApproverKapals
+      .map((row) => row.kapalId)
+      .filter((id): id is string => Boolean(id));
+
+    where = {
+      ...where,
+      OR: [
+        { perluPengadaan: true },
+        ...(kapalIdsWithOnboard.length > 0
+          ? [{ kapalId: { notIn: kapalIdsWithOnboard } }]
+          : [{}]),
+      ],
+    };
+  }
 
   const requests = await db.goodsRequest.findMany({
-    where: { status: "DIAJUKAN" },
+    where,
     orderBy: { createdAt: "asc" },
     take: 50,
     select: {
@@ -37,6 +85,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
       perluPengadaan: true,
       catatanGudang: true,
       createdAt: true,
+      kapal: { select: { kode: true, nama: true } },
       peminta: { select: { nama: true, username: true } },
       items: { select: { jumlahDiminta: true } },
     },
@@ -47,9 +96,42 @@ async function PersetujuanContent({ searchParams }: PageProps) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-        Menunggu Persetujuan
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          Menunggu Persetujuan
+        </h1>
+        {isGlobal ? (
+          <div className="flex items-center gap-2 text-sm">
+            <Link
+              href="/persetujuan"
+              className={`rounded-lg px-3 py-1.5 font-medium ${
+                !showAll
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+            >
+              Prioritas Darat
+            </Link>
+            <Link
+              href="/persetujuan?tampilan=semua"
+              className={`rounded-lg px-3 py-1.5 font-medium ${
+                showAll
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+            >
+              Semua Kapal
+            </Link>
+          </div>
+        ) : null}
+      </div>
+
+      {isGlobal && !showAll ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Menampilkan permintaan yang sudah dicek gudang dengan tanda Perlu
+          Pengadaan atau dari kapal tanpa approver onboard.
+        </p>
+      ) : null}
 
       {errorMessage ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
@@ -80,6 +162,9 @@ async function PersetujuanContent({ searchParams }: PageProps) {
                   >
                     {request.nomor}
                   </Link>
+                  {isGlobal ? (
+                    <Badge variant="outline">{request.kapal.kode}</Badge>
+                  ) : null}
                   <RequestStatusBadge
                     status={request.status}
                     isEmergency={request.isEmergency}

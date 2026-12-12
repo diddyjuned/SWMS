@@ -57,8 +57,10 @@ async function PelacakanContent({ searchParams }: PageProps) {
   const q =
     typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
 
+  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
   const requestWhere: Prisma.GoodsRequestWhereInput = {
     nomor: { contains: q, mode: "insensitive" },
+    ...kapalScope,
   };
   if (user.role === "PEMINTA") {
     requestWhere.pemintaId = user.id;
@@ -68,10 +70,13 @@ async function PelacakanContent({ searchParams }: PageProps) {
     ? await Promise.all([
         db.item.findMany({
           where: {
+            ...kapalScope,
             OR: [
               { kode: { contains: q, mode: "insensitive" } },
               { nama: { contains: q, mode: "insensitive" } },
               { spesifikasi: { contains: q, mode: "insensitive" } },
+              { kodeImpa: { contains: q, mode: "insensitive" } },
+              { partNumber: { contains: q, mode: "insensitive" } },
             ],
           },
           orderBy: [{ nama: "asc" }, { kode: "asc" }],
@@ -82,9 +87,12 @@ async function PelacakanContent({ searchParams }: PageProps) {
             nama: true,
             spesifikasi: true,
             satuan: true,
+            kodeImpa: true,
+            partNumber: true,
             stokMinimum: true,
             aktif: true,
             location: { select: { kode: true, nama: true } },
+            kapal: { select: { kode: true } },
           },
         }),
         db.goodsRequest.findMany({
@@ -95,10 +103,12 @@ async function PelacakanContent({ searchParams }: PageProps) {
             id: true,
             nomor: true,
             keperluan: true,
+            namaMesin: true,
             status: true,
             isEmergency: true,
             perluPengadaan: true,
             createdAt: true,
+            kapal: { select: { kode: true } },
             peminta: { select: { nama: true, username: true } },
             items: {
               select: {
@@ -109,7 +119,10 @@ async function PelacakanContent({ searchParams }: PageProps) {
           },
         }),
         db.goodsReceipt.findMany({
-          where: { nomorSurat: { contains: q, mode: "insensitive" } },
+          where: {
+            nomorSurat: { contains: q, mode: "insensitive" },
+            ...kapalScope,
+          },
           orderBy: { createdAt: "desc" },
           take: 10,
           select: {
@@ -119,6 +132,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
             pengirim: true,
             fotoUrl: true,
             createdAt: true,
+            kapal: { select: { kode: true } },
             creator: { select: { nama: true, username: true } },
             items: {
               select: {
@@ -370,9 +384,11 @@ async function PelacakanContent({ searchParams }: PageProps) {
                       </div>
                       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                         {request.keperluan}
+                        {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
                       </p>
                       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                        {formatWaktu(request.createdAt)} · Peminta:{" "}
+                        {formatWaktu(request.createdAt)}
+                        {!user.kapalId ? ` · ${request.kapal.kode}` : ""} · Peminta:{" "}
                         {request.peminta.nama} ({request.peminta.username}) ·{" "}
                         {request.items
                           .map(
@@ -412,7 +428,8 @@ async function PelacakanContent({ searchParams }: PageProps) {
                       </span>
                     )}
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                      {receipt.tanggal.toISOString().slice(0, 10)} · Pengirim:{" "}
+                      {receipt.tanggal.toISOString().slice(0, 10)}
+                      {!user.kapalId ? ` · ${receipt.kapal.kode}` : ""} · Pengirim:{" "}
                       {receipt.pengirim} · oleh {receipt.creator.nama}
                       {receipt.fotoUrl ? " · ada foto surat" : ""}
                     </p>
@@ -450,6 +467,9 @@ async function PelacakanContent({ searchParams }: PageProps) {
                         </span>
                         <span className="text-sm text-slate-500 dark:text-slate-400">
                           {item.kode}
+                          {!user.kapalId ? ` · ${item.kapal.kode}` : ""}
+                          {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
+                          {item.partNumber ? ` · PN ${item.partNumber}` : ""}
                         </span>
                         {!item.aktif ? (
                           <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">

@@ -108,6 +108,14 @@ export function buildRequestTimeline(
           waktuLabel: formatWaktu(log.createdAt),
         });
         break;
+      case "REQUEST_ISSUED_DIRECT":
+        events.push({
+          id: log.id,
+          label: "Barang dikeluarkan langsung (stok rutin)",
+          detail: oleh ? `Dikeluarkan langsung${oleh} tanpa approval` : null,
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
       case "REQUEST_RECEIPT_CONFIRMED":
         events.push({
           id: log.id,

@@ -45,6 +45,10 @@ async function ShellLoader({ children }: { children: ReactNode }) {
         nama: user.nama,
         username: user.username,
         role: user.role,
+        kapalId: user.kapalId,
+        kapalLabel: user.kapal
+          ? `${user.kapal.kode} — ${user.kapal.nama}`
+          : "Semua Kapal",
       }}
       unreadCount={unreadCount}
     >

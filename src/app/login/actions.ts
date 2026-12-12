@@ -23,12 +23,20 @@ export async function loginAction(formData: FormData): Promise<void> {
 
   const user = await db.user.findUnique({
     where: { username: parsed.data.username },
-    select: { id: true, passwordHash: true, role: true, aktif: true },
+    select: {
+      id: true,
+      passwordHash: true,
+      role: true,
+      aktif: true,
+      kapalId: true,
+      kapal: { select: { aktif: true } },
+    },
   });
 
   // Satu pesan generik untuk semua kegagalan agar tidak membocorkan
-  // username mana yang terdaftar/aktif.
-  if (!user || !user.aktif) {
+  // username mana yang terdaftar/aktif. Kapal nonaktif juga ditolak di sini
+  // (dan di DAL untuk sesi berjalan) dengan pesan yang sama.
+  if (!user || !user.aktif || (user.kapal && !user.kapal.aktif)) {
     await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
     redirect("/login?error=1");
   }
@@ -44,6 +52,7 @@ export async function loginAction(formData: FormData): Promise<void> {
   try {
     await db.auditLog.create({
       data: {
+        kapalId: user.kapalId,
         userId: user.id,
         action: "LOGIN_SUCCESS",
         entityType: "USER",

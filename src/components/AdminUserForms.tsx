@@ -21,7 +21,19 @@ function resultMessage(summary: {
   return "Tersimpan di perangkat dan akan dikirim otomatis saat koneksi tersedia.";
 }
 
-export function CreateUserForm({ userId }: { userId: string }) {
+export function CreateUserForm({
+  userId,
+  kapals,
+  fixedKapalId,
+  fixedKapalLabel,
+}: {
+  userId: string;
+  /** Daftar kapal aktif — diisi untuk ADMIN global. */
+  kapals?: { id: string; kode: string; nama: string }[];
+  /** Kapal admin terikat: pengguna baru selalu dibuat di kapal ini. */
+  fixedKapalId?: string | null;
+  fixedKapalLabel?: string;
+}) {
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -40,6 +52,7 @@ export function CreateUserForm({ userId }: { userId: string }) {
         username: String(formData.get("username") ?? ""),
         password: String(formData.get("password") ?? ""),
         role: String(formData.get("role") ?? "PEMINTA"),
+        kapalId: fixedKapalId ?? String(formData.get("kapalId") ?? ""),
       },
     });
     formRef.current?.reset();
@@ -85,6 +98,29 @@ export function CreateUserForm({ userId }: { userId: string }) {
           ))}
         </select>
       </div>
+      {fixedKapalLabel ? (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Kapal: <strong>{fixedKapalLabel}</strong> (pengguna baru terikat ke
+          kapal ini)
+        </p>
+      ) : kapals ? (
+        <div>
+          <label htmlFor="kapalId" className={labelClass}>
+            Kapal
+          </label>
+          <select id="kapalId" name="kapalId" defaultValue="" className={inputClass}>
+            <option value="">Semua kapal (global — hanya APPROVER/ADMIN)</option>
+            {kapals.map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>
+                {kapal.kode} — {kapal.nama}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            PEMINTA dan GUDANG wajib memilih satu kapal.
+          </p>
+        </div>
+      ) : null}
       <button
         type="submit"
         disabled={submitting}
