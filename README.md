@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 8 — Offline-first, PWA & sinkronisasi serverless** (Serwist + Dexie per akun, outbox untuk semua mutasi inti, `POST /api/sync` idempotent & roles diverifikasi server, foto surat ke Supabase Storage).
+Tahap saat ini: **Tahap 9 — QA, keamanan & performa** (seluruh unit/integration test hijau termasuk concurrency PostgreSQL nyata, uji keamanan API, pengukuran performa, dan 40 skenario black-box manual di `docs/skenario-blackbox.md`).
 
 ## Cara menjalankan
 
@@ -153,6 +153,27 @@ Arsitektur: client menyimpan data & antrean di IndexedDB (Dexie, **database terp
 - **Koneksi database**: runtime memakai `DATABASE_URL` (pooler, untuk Prisma Client/serverless), migrasi memakai `DIRECT_URL` (`directUrl` Prisma). Untuk production gunakan `prisma migrate deploy`.
 
 Pengujian offline manual: buka aplikasi di production build, login, biarkan sinkronisasi awal selesai, lalu aktifkan mode Offline di DevTools (atau hentikan `npm start`) → Dashboard tetap terbuka dari cache dan panel “Stok Terakhir Tersinkronisasi” menampilkan data Dexie. Buat permintaan saat offline → bar status menunjukkan 1 antrean; aktifkan kembali koneksi / tekan **Sinkron Sekarang** → antrean terkirim otomatis dan permintaan muncul di daftar server.
+
+## Pengujian (Tahap 9)
+
+```bash
+npm run lint
+npm run test:run        # unit test (integration suite dilewati bila TEST_DATABASE_URL kosong)
+npx tsc --noEmit
+npm run build
+```
+
+Integration test memakai PostgreSQL nyata pada schema terpisah `swms_test` (migrasi pengujian tidak menyentuh data `public`):
+
+```powershell
+'CREATE SCHEMA IF NOT EXISTS swms_test;' | npx prisma db execute --stdin --schema prisma/schema.prisma
+$env:DATABASE_URL = "<url-pooler>?schema=swms_test"; $env:DIRECT_URL = $env:DATABASE_URL
+npx prisma migrate deploy
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+npm run test:run -- src/lib/sync/sync.integration.test.ts
+```
+
+Hasil rinci, temuan keamanan, dan pengukuran performa ada di `docs/qa-report.md`; daftar periksa manual 40 skenario ada di `docs/skenario-blackbox.md`. Audit arsitektur: `docs/architecture-audit.md`. Opname: `docs/stock-opname.md`. Design system: `docs/design-system.md`.
 
 ## Catatan stack
 
