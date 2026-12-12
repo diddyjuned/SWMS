@@ -4,7 +4,10 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateStock, type StockMovementLike } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
-import { inputClass } from "@/components/uiClasses";
+import ItemSearch from "@/components/business/ItemSearch";
+import ItemLocation from "@/components/business/ItemLocation";
+import StockStatusBadge from "@/components/business/StockStatusBadge";
+import Badge from "@/components/ui/Badge";
 
 type PageProps = {
   searchParams: Promise<{
@@ -123,48 +126,13 @@ async function BarangContent({ searchParams }: PageProps) {
         </p>
       ) : null}
 
-      <form method="get" action="/barang" className="flex flex-col gap-3">
-        <div>
-          <label htmlFor="q" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-            Cari barang
-          </label>
-          <input
-            id="q"
-            name="q"
-            type="search"
-            defaultValue={q}
-            placeholder="Nama, kode, atau spesifikasi…"
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label htmlFor="lokasi" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-            Filter lokasi
-          </label>
-          <select id="lokasi" name="lokasi" defaultValue={lokasi} className={inputClass}>
-            <option value="">Semua lokasi</option>
-            {locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.kode} — {location.nama}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex gap-3">
-          <button
-            type="submit"
-            className="min-h-12 flex-1 rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-          >
-            Cari
-          </button>
-          <Link
-            href="/barang"
-            className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-          >
-            Atur ulang
-          </Link>
-        </div>
-      </form>
+      <ItemSearch
+        action="/barang"
+        query={q}
+        locationId={lokasi}
+        locations={locations}
+        resetHref="/barang"
+      />
 
       <p className="text-sm text-slate-500 dark:text-slate-400">
         Menampilkan {items.length} barang
@@ -197,15 +165,9 @@ async function BarangContent({ searchParams }: PageProps) {
                   >
                     {item.nama}
                   </Link>
-                  {!item.aktif ? (
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      Nonaktif
-                    </span>
-                  ) : null}
+                  {!item.aktif ? <Badge variant="secondary">Nonaktif</Badge> : null}
                   {belowMinimum ? (
-                    <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
-                      Di bawah stok minimum
-                    </span>
+                    <StockStatusBadge stock={stock} stokMinimum={item.stokMinimum} />
                   ) : null}
                 </div>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -214,12 +176,7 @@ async function BarangContent({ searchParams }: PageProps) {
                   {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
                 </p>
                 <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
-                  Lokasi:{" "}
-                  <strong>
-                    {item.location
-                      ? `${item.location.kode} (${item.location.nama})`
-                      : "Tanpa lokasi"}
-                  </strong>
+                  <ItemLocation location={item.location} />
                 </p>
                 <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
                   Stok:{" "}

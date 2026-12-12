@@ -7,6 +7,7 @@ import { getStock } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
 import ItemActions from "@/components/ItemActions";
+import StockMovementTable from "@/components/business/StockMovementTable";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -196,51 +197,20 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         <h2 id="riwayat-mutasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Riwayat Mutasi
         </h2>
-        {item.movements.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Belum ada mutasi stok untuk barang ini.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-            <table className="w-full min-w-150 text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th scope="col" className="px-4 py-2 font-medium">Waktu</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Tipe</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Jumlah</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Referensi</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Oleh</th>
-                </tr>
-              </thead>
-              <tbody>
-                {item.movements.map((movement) => (
-                  <tr
-                    key={movement.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-900"
-                  >
-                    <td className="px-4 py-2 whitespace-nowrap text-slate-700 dark:text-slate-200">
-                      {movement.waktu.toISOString().slice(0, 16).replace("T", " ")}
-                    </td>
-                    <td className="px-4 py-2 text-slate-700 dark:text-slate-200">
-                      {movement.tipe}
-                    </td>
-                    <td className="px-4 py-2 font-semibold whitespace-nowrap text-slate-900 dark:text-slate-50">
-                      {formatSignedAmount(movement.tipe, movement.jumlah)}{" "}
-                      {item.satuan}
-                    </td>
-                    <td className="px-4 py-2 text-slate-700 dark:text-slate-200">
-                      {movement.refType ?? "-"}
-                      {movement.refId ? ` · ${movement.refId.slice(0, 8)}` : ""}
-                    </td>
-                    <td className="px-4 py-2 text-slate-700 dark:text-slate-200">
-                      {movement.user.nama} ({movement.user.username})
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <StockMovementTable
+          emptyTitle="Belum ada mutasi stok untuk barang ini."
+          movements={item.movements.map((movement) => ({
+            id: movement.id,
+            waktuLabel: movement.waktu
+              .toISOString()
+              .slice(0, 16)
+              .replace("T", " "),
+            tipeLabel: movement.tipe,
+            jumlahLabel: `${formatSignedAmount(movement.tipe, movement.jumlah)} ${item.satuan}`,
+            refLabel: `${movement.refType ?? "-"}${movement.refId ? ` · ${movement.refId.slice(0, 8)}` : ""}`,
+            userLabel: `${movement.user.nama} (${movement.user.username})`,
+          }))}
+        />
       </section>
     </main>
   );

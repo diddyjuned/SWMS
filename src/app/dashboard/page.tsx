@@ -1,10 +1,11 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { MovementType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { getCurrentUser } from "@/lib/auth/dal";
 import LocalStockSnapshot from "@/components/LocalStockSnapshot";
+import DashboardStatCard from "@/components/business/DashboardStatCard";
+import { Boxes, ClipboardCheck, PackageCheck, TriangleAlert } from "lucide-react";
 
 function signedAmount(tipe: MovementType, jumlah: number): string {
   if (tipe === MovementType.KELUAR) return `-${jumlah}`;
@@ -93,33 +94,6 @@ async function DashboardContent() {
     ...refReceipts.map((row) => [row.id, row.nomorSurat] as const),
   ]);
 
-  const cards = [
-    {
-      label: "Total Jenis Barang",
-      value: totalItems,
-      href: "/barang",
-      accent: false,
-    },
-    {
-      label: "Di Bawah Stok Minimum",
-      value: belowMinimum.length,
-      href: "/barang",
-      accent: belowMinimum.length > 0,
-    },
-    {
-      label: "Menunggu Approval",
-      value: waitingApproval,
-      href: "/persetujuan",
-      accent: false,
-    },
-    {
-      label: "Menunggu Dikeluarkan",
-      value: waitingIssued,
-      href: "/permintaan-gudang",
-      accent: false,
-    },
-  ];
-
   const canExport = user.role === "ADMIN" || user.role === "GUDANG";
 
   return (
@@ -144,30 +118,31 @@ async function DashboardContent() {
       </div>
 
       <section aria-label="Ringkasan" className="grid grid-cols-2 gap-3">
-        {cards.map((card) => (
-          <Link
-            key={card.label}
-            href={card.href}
-            className={`rounded-xl border px-4 py-4 ${
-              card.accent
-                ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950"
-                : "border-slate-200 dark:border-slate-800"
-            }`}
-          >
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              {card.label}
-            </p>
-            <p
-              className={`mt-1 text-3xl font-bold ${
-                card.accent
-                  ? "text-red-700 dark:text-red-300"
-                  : "text-slate-900 dark:text-slate-50"
-              }`}
-            >
-              {card.value}
-            </p>
-          </Link>
-        ))}
+        <DashboardStatCard
+          label="Total Jenis Barang"
+          value={totalItems}
+          href="/barang"
+          icon={Boxes}
+        />
+        <DashboardStatCard
+          label="Di Bawah Stok Minimum"
+          value={belowMinimum.length}
+          href="/barang"
+          icon={TriangleAlert}
+          accent={belowMinimum.length > 0 ? "danger" : undefined}
+        />
+        <DashboardStatCard
+          label="Menunggu Approval"
+          value={waitingApproval}
+          href="/persetujuan"
+          icon={ClipboardCheck}
+        />
+        <DashboardStatCard
+          label="Menunggu Dikeluarkan"
+          value={waitingIssued}
+          href="/permintaan-gudang"
+          icon={PackageCheck}
+        />
       </section>
 
       <section aria-labelledby="di-bawah-minimum" className="flex flex-col gap-3">

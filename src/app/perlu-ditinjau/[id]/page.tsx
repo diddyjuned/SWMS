@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
-import RequestTimeline from "@/components/RequestTimeline";
+import AuditTimeline from "@/components/business/AuditTimeline";
 import ReviewButton from "@/components/ReviewButton";
 
 type PageProps = {
@@ -128,7 +128,7 @@ async function DetailPerluDitinjauContent({
         <h2 id="timeline-darurat" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Timeline
         </h2>
-        <RequestTimeline events={timeline} />
+        <AuditTimeline events={timeline} />
       </section>
     </main>
   );

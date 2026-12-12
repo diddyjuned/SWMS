@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth/dal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
-import RequestTimeline from "@/components/RequestTimeline";
+import AuditTimeline from "@/components/business/AuditTimeline";
 import ConfirmReceiptButton from "@/components/ConfirmReceiptButton";
 
 type PageProps = {
@@ -142,7 +142,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
         <h2 id="timeline-status" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Timeline Status
         </h2>
-        <RequestTimeline events={timeline} />
+        <AuditTimeline events={timeline} />
       </section>
     </main>
   );

@@ -2,7 +2,9 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { enqueueOperation, syncNow } from "@/offline/sync";
-import { inputClass, labelClass } from "./uiClasses";
+import Button from "@/components/ui/Button";
+import Input, { Field } from "@/components/ui/Input";
+import Select from "@/components/ui/Select";
 
 export interface ItemFormValues {
   kode: string;
@@ -73,78 +75,58 @@ export default function ItemForm({
   }
 
   return (
-    <form
-      ref={formRef}
-      onSubmit={handleSubmit}
-      className="flex flex-col gap-4"
-    >
+    <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
       {message ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        <p
+          role="status"
+          className="rounded-lg bg-green-50 px-4 py-3 text-sm font-medium text-green-900 dark:bg-green-950 dark:text-green-100"
+        >
           {message}
         </p>
       ) : null}
 
-      <div>
-        <label htmlFor="kode" className={labelClass}>
-          Kode barang
-        </label>
-        <input
+      <Field label="Kode barang" htmlFor="kode" hint="Kosongkan untuk BRG-0001 otomatis">
+        <Input
           id="kode"
           name="kode"
           type="text"
           defaultValue={values?.kode ?? ""}
           placeholder="Kosongkan untuk BRG-0001 otomatis"
-          className={inputClass}
         />
-      </div>
+      </Field>
 
-      <div>
-        <label htmlFor="nama" className={labelClass}>
-          Nama barang
-        </label>
-        <input
+      <Field label="Nama barang" htmlFor="nama">
+        <Input
           id="nama"
           name="nama"
           type="text"
           required
           minLength={2}
           defaultValue={values?.nama ?? ""}
-          className={inputClass}
         />
-      </div>
+      </Field>
 
-      <div>
-        <label htmlFor="spesifikasi" className={labelClass}>
-          Spesifikasi
-        </label>
-        <input
+      <Field label="Spesifikasi" htmlFor="spesifikasi">
+        <Input
           id="spesifikasi"
           name="spesifikasi"
           type="text"
           defaultValue={values?.spesifikasi ?? ""}
-          className={inputClass}
         />
-      </div>
+      </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="satuan" className={labelClass}>
-            Satuan
-          </label>
-          <input
+        <Field label="Satuan" htmlFor="satuan">
+          <Input
             id="satuan"
             name="satuan"
             type="text"
             required
             defaultValue={values?.satuan ?? "pcs"}
-            className={inputClass}
           />
-        </div>
-        <div>
-          <label htmlFor="stokMinimum" className={labelClass}>
-            Stok minimum
-          </label>
-          <input
+        </Field>
+        <Field label="Stok minimum" htmlFor="stokMinimum">
+          <Input
             id="stokMinimum"
             name="stokMinimum"
             type="number"
@@ -152,33 +134,24 @@ export default function ItemForm({
             min={0}
             step={1}
             defaultValue={values?.stokMinimum ?? 0}
-            className={inputClass}
           />
-        </div>
+        </Field>
       </div>
 
-      <div>
-        <label htmlFor="kategori" className={labelClass}>
-          Kategori
-        </label>
-        <input
+      <Field label="Kategori" htmlFor="kategori">
+        <Input
           id="kategori"
           name="kategori"
           type="text"
           defaultValue={values?.kategori ?? ""}
-          className={inputClass}
         />
-      </div>
+      </Field>
 
-      <div>
-        <label htmlFor="locationId" className={labelClass}>
-          Lokasi rak
-        </label>
-        <select
+      <Field label="Lokasi rak" htmlFor="locationId">
+        <Select
           id="locationId"
           name="locationId"
           defaultValue={values?.locationId ?? ""}
-          className={inputClass}
         >
           <option value="">Tanpa lokasi</option>
           {locations.map((location) => (
@@ -186,20 +159,12 @@ export default function ItemForm({
               {location.kode} — {location.nama}
             </option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </Field>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
-      >
-        {submitting
-          ? "Menyimpan…"
-          : isEdit
-            ? "Simpan Perubahan"
-            : "Tambah Barang"}
-      </button>
+      <Button type="submit" size="lg" loading={submitting} className="w-full">
+        {isEdit ? "Simpan Perubahan" : "Tambah Barang"}
+      </Button>
     </form>
   );
 }

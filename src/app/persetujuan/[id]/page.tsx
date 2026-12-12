@@ -8,6 +8,7 @@ import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import ApprovalDecisionForm from "@/components/ApprovalDecisionForm";
+import ApprovalStatusBadge from "@/components/business/ApprovalStatusBadge";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -155,8 +156,9 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
           aria-labelledby="hasil-keputusan"
           className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
         >
-          <h2 id="hasil-keputusan" className="font-semibold text-slate-900 dark:text-slate-50">
-            Keputusan: {latestApproval.keputusan}
+          <h2 id="hasil-keputusan" className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-slate-50">
+            Keputusan:{" "}
+            <ApprovalStatusBadge status={latestApproval.keputusan} />
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             oleh {latestApproval.approver.nama} (

@@ -8,9 +8,9 @@ import type { Role } from "@/lib/auth";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
-import RequestTimeline, {
-  type TimelineEvent,
-} from "@/components/RequestTimeline";
+import AuditTimeline, {
+  type AuditTimelineEvent,
+} from "@/components/business/AuditTimeline";
 import { inputClass } from "@/components/uiClasses";
 
 type PageProps = {
@@ -196,7 +196,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
       (row) => row.nomorSurat.toLowerCase() === q.toLowerCase(),
     ) ??
     (receiptResults.length === 1 ? receiptResults[0] : null);
-  let receiptTimeline: TimelineEvent[] = [];
+  let receiptTimeline: AuditTimelineEvent[] = [];
   if (exactReceipt) {
     const [logs, receiptMovements] = await Promise.all([
       db.auditLog.findMany({
@@ -326,7 +326,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                   jumlahDikeluarkan: row.jumlahDikeluarkan,
                 }))}
               />
-              <RequestTimeline events={exactRequestDetail.timeline} />
+              <AuditTimeline events={exactRequestDetail.timeline} />
             </section>
           ) : null}
 
@@ -335,7 +335,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
               <h2 id="timeline-surat" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
                 Timeline Surat {exactReceipt.nomorSurat}
               </h2>
-              <RequestTimeline events={receiptTimeline} />
+              <AuditTimeline events={receiptTimeline} />
             </section>
           ) : null}
 

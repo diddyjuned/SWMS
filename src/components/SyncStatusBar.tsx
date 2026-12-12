@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { RefreshCw, Wifi, WifiOff } from "lucide-react";
+import ConnectionStatus from "@/components/business/ConnectionStatus";
+import SyncQueueIndicator from "@/components/business/SyncQueueIndicator";
 import { getLocalDb } from "@/offline/dexie";
 import { pullSnapshot, syncNow } from "@/offline/sync";
 
@@ -148,21 +148,15 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
     <div
       className={`flex w-full basis-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm ${barClass}`}
     >
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        {state.online ? (
-          <Wifi className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <WifiOff className="h-4 w-4" aria-hidden="true" />
-        )}
-        {state.online ? "Online" : "Offline"}
-      </span>
-      <span>
-        {state.pending > 0
-          ? `${state.pending} antrean menunggu sinkronisasi`
-          : "Tidak ada antrean"}
-        {state.failed > 0 ? ` · ${state.failed} gagal` : ""}
-        {state.conflict > 0 ? ` · ${state.conflict} konflik` : ""}
-      </span>
+      <ConnectionStatus online={state.online} syncing={state.syncing} />
+      <SyncQueueIndicator
+        pending={state.pending}
+        failed={state.failed}
+        conflict={state.conflict}
+        syncing={state.syncing}
+        canSync={state.online && !authExpired}
+        onSyncNow={() => void runSync()}
+      />
       <span className="text-xs opacity-80">
         Terakhir sinkron: {formatTime(state.lastSyncedAt)}
       </span>
@@ -172,23 +166,6 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
           kembali.
         </span>
       ) : null}
-      {hasProblems ? (
-        <Link href="/sinkronisasi" className="font-semibold underline">
-          Lihat gagal/konflik
-        </Link>
-      ) : null}
-      <button
-        type="button"
-        disabled={!state.online || state.syncing || authExpired}
-        onClick={() => void runSync()}
-        className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
-      >
-        <RefreshCw
-          className={`h-4 w-4 ${state.syncing ? "animate-spin" : ""}`}
-          aria-hidden="true"
-        />
-        {state.syncing ? "Menyinkronkan…" : "Sinkron Sekarang"}
-      </button>
     </div>
   );
 }
