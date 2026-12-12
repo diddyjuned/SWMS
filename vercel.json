@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["syd1"],
+  "functions": {
+    "src/app/api/sync/route.ts": {
+      "maxDuration": 60,
+      "memory": 256
+    },
+    "src/app/api/ekspor-mutasi/route.ts": {
+      "maxDuration": 60,
+      "memory": 256
+    }
+  }
+}

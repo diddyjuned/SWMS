@@ -146,12 +146,30 @@ export async function getPendingSyncCount(userId: string): Promise<number> {
     .count();
 }
 
+const PULL_THROTTLE_MS = 5 * 60 * 1000;
+
 /** Tarik snapshot resmi server (master, stok, permintaan) ke Dexie. */
-export async function pullSnapshot(userId: string): Promise<boolean> {
+export async function pullSnapshot(
+  userId: string,
+  options?: { force?: boolean },
+): Promise<boolean> {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return false;
   }
   const db = getLocalDb(userId);
+  if (!options?.force) {
+    const syncRow = await db.syncState.get("current");
+    const lastSyncedMs = syncRow?.lastSyncedAt
+      ? new Date(syncRow.lastSyncedAt).getTime()
+      : 0;
+    if (
+      lastSyncedMs > 0 &&
+      Date.now() - lastSyncedMs < PULL_THROTTLE_MS &&
+      (await db.items.count()) > 0
+    ) {
+      return true;
+    }
+  }
   let response: Response;
   try {
     response = await fetch("/api/offline-data", { credentials: "same-origin" });
@@ -456,7 +474,7 @@ export function syncNow(userId: string): Promise<SyncSummary> {
     }
 
     if (hadSuccess) {
-      await pullSnapshot(userId);
+      await pullSnapshot(userId, { force: true });
       await db.outbox.where("status").equals("SYNCED").delete();
       emitChanged();
     }

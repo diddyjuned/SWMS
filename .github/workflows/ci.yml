@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public&connection_limit=1
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=public&connection_limit=1
+      SESSION_SECRET: ci-only-secret-not-for-production-0123456789
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-dummy-publishable-key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm run test:run
+
+      - name: Migrate public schema (service database)
+        run: npx prisma migrate deploy
+
+      - name: Create test schema and migrate
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d postgres -c "CREATE SCHEMA IF NOT EXISTS swms_test;"
+          DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres?schema=swms_test&connection_limit=1 DIRECT_URL=postgresql://postgres:postgres@localhost:5432/postgres?schema=swms_test&connection_limit=1 npx prisma migrate deploy
+
+      - name: Integration tests (PostgreSQL nyata)
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?schema=swms_test&connection_limit=1
+        run: npm run test:run -- src/lib/sync/sync.integration.test.ts
+
+      - name: Production build
+        run: npm run build

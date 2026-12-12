@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  LifeBuoy,
   ListChecks,
   LogOut,
   MapPin,
@@ -226,6 +227,10 @@ export default function AppShell({
             <ClipboardList className="h-5 w-5 shrink-0" aria-hidden="true" />
             Sinkronisasi
           </Link>
+          <Link href="/bantuan" className={navLinkClass("/bantuan")}>
+            <LifeBuoy className="h-5 w-5 shrink-0" aria-hidden="true" />
+            Bantuan
+          </Link>
         </nav>
         <div className="border-t border-white/10 p-4">
           <p className="mb-1 truncate font-semibold text-white">{user.nama}</p>
@@ -338,6 +343,14 @@ export default function AppShell({
                 >
                   <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
                   Pelacakan
+                </Link>
+                <Link
+                  href="/bantuan"
+                  onClick={() => setDrawerOpen(false)}
+                  className={navLinkClass("/bantuan")}
+                >
+                  <LifeBuoy className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  Bantuan
                 </Link>
               </nav>
               <div className="border-t border-white/10 p-4">

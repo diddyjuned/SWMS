@@ -2,7 +2,7 @@
 
 Smart Warehouse Management System untuk kapal eksplorasi — aplikasi gudang kapal yang tetap bisa dipakai offline dan tersinkron otomatis saat internet tersambung kembali.
 
-Tahap saat ini: **Tahap 9 — QA, keamanan & performa** (seluruh unit/integration test hijau termasuk concurrency PostgreSQL nyata, uji keamanan API, pengukuran performa, dan 40 skenario black-box manual di `docs/skenario-blackbox.md`).
+Tahap saat ini: **Tahap 10 — Finalisasi production** (design system konsisten di seluruh halaman, hardening serverless & keamanan, CI otomatis, dan dokumentasi deployment/backup — deployment publik menunggu tindakan pemilik akun Vercel/Supabase, lihat `docs/deployment.md`).
 
 ## Cara menjalankan
 
@@ -13,10 +13,16 @@ npm install
 copy .env.example .env   # Windows; di macOS/Linux: cp .env.example .env
 ```
 
-Lalu isi `.env`:
+Lalu isi `.env` sesuai tabel environment berikut (jangan menyamakan secret antar-environment):
 
-- `DATABASE_URL` — Direct Connection String Supabase (PostgreSQL).
-- `SESSION_SECRET` — string acak minimal 32 karakter (jangan dipakai untuk production).
+| Variabel | Development (lokal) | Preview/Staging | Production |
+|---|---|---|---|
+| `DATABASE_URL` | Pooler Supabase dev | Pooler staging | Pooler production (Session `:5432`, atau Transaction `:6543` + `?pgbouncer=true&connection_limit=1`) |
+| `DIRECT_URL` | Direct/session dev | Direct/session staging | Direct/session production — khusus migrasi, jangan dipakai runtime |
+| `SESSION_SECRET` | Acak lokal ≥32 karakter | Acak staging | Acak kuat production (mengganti = semua sesi invalid) |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL project dev | URL staging | URL production |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key dev | Publishable key staging | Publishable key production |
+| `SUPABASE_SERVICE_ROLE_KEY` | Opsional, lokal saja | Opsional, server-only | Opsional, server-only — jangan pernah berprefix `NEXT_PUBLIC_` |
 
 Terapkan migrasi dan isi data demo (cukup sekali; seed aman dijalankan ulang), lalu generate Prisma Client dan jalankan dev server:
 
@@ -174,6 +180,17 @@ npm run test:run -- src/lib/sync/sync.integration.test.ts
 ```
 
 Hasil rinci, temuan keamanan, dan pengukuran performa ada di `docs/qa-report.md`; daftar periksa manual 40 skenario ada di `docs/skenario-blackbox.md`. Audit arsitektur: `docs/architecture-audit.md`. Opname: `docs/stock-opname.md`. Design system: `docs/design-system.md`.
+
+## Deployment, backup & troubleshooting
+
+Ringkasan; prosedur lengkap ada di `docs/deployment.md`, skrip presentasi 5 menit di `docs/skrip-demo.md`, hasil QA di `docs/qa-report.md`, audit di `docs/architecture-audit.md`, design system di `docs/design-system.md`, dan opname di `docs/stock-opname.md`.
+
+- **Target production**: Next.js di Vercel (`vercel.json`: region `syd1`, fungsi sync/ekspor maks. 60 detik) + Supabase PostgreSQL (pooler) + Supabase Storage. Backend stateless; file tidak disimpan di filesystem server.
+- **Urutan deploy aman**: (1) CI hijau (`.github/workflows/ci.yml`: lint → typecheck → unit → integration PostgreSQL service → build), (2) `npx prisma migrate deploy` dengan `DIRECT_URL` production, (3) deploy aplikasi, (4) smoke test (`GET /api/health`, login tiap role, PWA/offline, foto, CSV). Jangan memakai `prisma migrate dev` di production.
+- **Akun asli**: seed demo hanya untuk bootstrap pengembangan. Di production, buat akun asli per orang lewat Admin → Pengguna, verifikasi login, lalu nonaktifkan semua akun demo (tidak ada fitur ganti kata sandi mandiri saat ini).
+- **Backup**: Supabase Free tidak menyediakan backup otomatis — jadwalkan `pg_dump` berkala ke luar repo dan salin objek bucket `goods-receipts`; prosedur restore + rollback aplikasi (Vercel instant rollback) dan database (restore/migrasi maju) didokumentasikan di `docs/deployment.md`. Prosedur restore logis aplikasi telah diverifikasi ke schema uji (hitungan per tabel cocok); dump fisik production oleh pemilik tetap wajib sebelum dinyatakan siap operasional.
+- **Biaya**: Free Tier cukup longgar untuk 5 pengguna (Vercel Hobby & Supabase Free, diverifikasi 2026-12-12 di `docs/deployment.md`), tetapi **tidak dijamin selalu Rp0** — Supabase Free dapat ter-pause setelah ±1 minggu inaktif dan tanpa backup; pantau kuota dan pertimbangkan upgrade bila mendekati batas.
+- **Troubleshooting cepat**: operasi CONFLICT → halaman **Sinkronisasi** memuat penyebabnya (konflik tidak di-retry otomatis); sesi berakhir → antrean tetap aman, login kembali dengan akun yang sama; PWA terasa lama → tutup semua tab aplikasi; foto gagal → periksa bucket `goods-receipts` & env storage server.
 
 ## Catatan stack
 
