@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   MapPin,
   Menu,
@@ -51,6 +52,7 @@ const MENUS: Record<Role, MenuItem[]> = {
     { href: "/barang-masuk", label: "Barang Masuk", icon: PackagePlus },
     { href: "/permintaan-gudang", label: "Permintaan", icon: ClipboardCheck },
     { href: "/barang-keluar-darurat", label: "Darurat", icon: TriangleAlert },
+    { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
     { href: "/lokasi", label: "Lokasi", icon: MapPin },
   ],
   APPROVER: [
@@ -58,6 +60,7 @@ const MENUS: Record<Role, MenuItem[]> = {
     { href: "/persetujuan", label: "Persetujuan", icon: ClipboardCheck },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
     { href: "/perlu-ditinjau", label: "Peninjauan Darurat", icon: TriangleAlert },
+    { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
   ],
   ADMIN: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -65,6 +68,7 @@ const MENUS: Record<Role, MenuItem[]> = {
     { href: "/barang", label: "Master Barang", icon: Package },
     { href: "/lokasi", label: "Lokasi", icon: MapPin },
     { href: "/perlu-ditinjau", label: "Perlu Ditinjau", icon: TriangleAlert },
+    { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
   ],
 };
 

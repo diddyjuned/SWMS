@@ -5,6 +5,7 @@ import { calculateStock, createLowStockNotificationsIfCrossed } from "@/lib/stoc
 import { movementClientUuid, nextGoodsReceiptNumber } from "@/lib/goodsReceipts";
 import { nextRequestNumber } from "@/lib/requests";
 import { nextItemCode } from "@/lib/items";
+import { nextStocktakeNumber, stocktakeDifference } from "@/lib/stocktake";
 import type { CurrentUser } from "@/lib/auth/dal";
 import type { Role } from "@/lib/auth";
 import {
@@ -28,6 +29,12 @@ import {
   notificationMarkReadPayloadSchema,
   requestCreatePayloadSchema,
   requestRefOnlyPayloadSchema,
+  stocktakeApprovePayloadSchema,
+  stocktakeCancelPayloadSchema,
+  stocktakeCreatePayloadSchema,
+  stocktakePostPayloadSchema,
+  stocktakeSaveCountsPayloadSchema,
+  stocktakeSubmitPayloadSchema,
   userCreatePayloadSchema,
   userTogglePayloadSchema,
   type OperationType,
@@ -77,9 +84,27 @@ export const OPERATION_ROLES: Record<OperationType, Role[]> = {
   LOCATION_DELETE: ["ADMIN", "GUDANG"],
   USER_CREATE: ["ADMIN"],
   USER_TOGGLE_ACTIVE: ["ADMIN"],
+  STOCKTAKE_CREATE: ["GUDANG"],
+  STOCKTAKE_SAVE_COUNTS: ["GUDANG"],
+  STOCKTAKE_SUBMIT: ["GUDANG"],
+  STOCKTAKE_APPROVE: ["APPROVER"],
+  STOCKTAKE_POST: ["GUDANG"],
+  STOCKTAKE_CANCEL: ["GUDANG", "ADMIN"],
 };
 
-export class BusinessConflict extends Error {}
+export class BusinessConflict extends Error {
+  constructor(
+    message: string,
+    public recount?: {
+      sessionId: string;
+      itemIds: string[];
+      revertToCounting: boolean;
+      auditAction: string;
+    },
+  ) {
+    super(message);
+  }
+}
 
 interface HandlerResult {
   entityType: string;
@@ -125,23 +150,22 @@ async function assertActiveItems(
   }
 }
 
-async function resolveRequestId(
+async function resolveEntityId(
   tx: Prisma.TransactionClient,
-  payload: { request_id?: string; request_client_uuid?: string },
+  ref: { id?: string; clientUuid?: string },
   ctx: ProcessContext,
+  label: string,
 ): Promise<string> {
-  if (payload.request_id) {
-    return payload.request_id;
+  if (ref.id) {
+    return ref.id;
   }
-  if (payload.request_client_uuid) {
-    const fromBatch = ctx.resultsByClientUuid.get(
-      payload.request_client_uuid,
-    );
+  if (ref.clientUuid) {
+    const fromBatch = ctx.resultsByClientUuid.get(ref.clientUuid);
     if (fromBatch?.status === "SUCCESS" && fromBatch.entityId) {
       return fromBatch.entityId;
     }
     const registry = await tx.syncOperation.findUnique({
-      where: { clientUuid: payload.request_client_uuid },
+      where: { clientUuid: ref.clientUuid },
       select: { status: true, resultId: true },
     });
     if (registry?.status === "BERHASIL" && registry.resultId) {
@@ -151,7 +175,33 @@ async function resolveRequestId(
       "Operasi prasyarat belum berhasil disinkronkan di server.",
     );
   }
-  throw new BusinessConflict("Referensi permintaan tidak ada pada payload.");
+  throw new BusinessConflict(`Referensi ${label} tidak ada pada payload.`);
+}
+
+async function resolveRequestId(
+  tx: Prisma.TransactionClient,
+  payload: { request_id?: string; request_client_uuid?: string },
+  ctx: ProcessContext,
+): Promise<string> {
+  return resolveEntityId(
+    tx,
+    { id: payload.request_id, clientUuid: payload.request_client_uuid },
+    ctx,
+    "permintaan",
+  );
+}
+
+async function resolveStocktakeSessionId(
+  tx: Prisma.TransactionClient,
+  payload: { session_id?: string; session_client_uuid?: string },
+  ctx: ProcessContext,
+): Promise<string> {
+  return resolveEntityId(
+    tx,
+    { id: payload.session_id, clientUuid: payload.session_client_uuid },
+    ctx,
+    "sesi stok opname",
+  );
 }
 
 async function dispatchOperation(
@@ -1166,6 +1216,622 @@ async function dispatchOperation(
         message: `Pengguna ${target.username} ${updated.aktif ? "diaktifkan" : "dinonaktifkan"}.`,
       };
     }
+
+    case "STOCKTAKE_CREATE": {
+      const parsed = parsePayload(stocktakeCreatePayloadSchema, op.payload);
+      const locationId = parsed.location_id ?? null;
+      if (locationId) {
+        const location = await tx.location.findUnique({
+          where: { id: locationId },
+          select: { id: true },
+        });
+        if (!location) {
+          throw new BusinessConflict("Lokasi rak tidak ditemukan.");
+        }
+      }
+      const items = await tx.item.findMany({
+        where: {
+          aktif: true,
+          ...(locationId ? { locationId } : {}),
+        },
+        orderBy: { kode: "asc" },
+        take: 1000,
+        select: { id: true },
+      });
+      if (items.length === 0) {
+        throw new BusinessConflict(
+          "Tidak ada barang aktif pada lokasi yang dipilih.",
+        );
+      }
+      const itemIds = items.map((item) => item.id);
+      const [stockGroups, countGroups] = await Promise.all([
+        tx.stockMovement.groupBy({
+          by: ["itemId", "tipe"],
+          where: { itemId: { in: itemIds } },
+          _sum: { jumlah: true },
+        }),
+        tx.stockMovement.groupBy({
+          by: ["itemId"],
+          where: { itemId: { in: itemIds } },
+          _count: { _all: true },
+        }),
+      ]);
+      const movementsByItem = new Map<
+        string,
+        { tipe: (typeof stockGroups)[number]["tipe"]; jumlah: number }[]
+      >();
+      for (const row of stockGroups) {
+        const list = movementsByItem.get(row.itemId) ?? [];
+        list.push({ tipe: row.tipe, jumlah: row._sum.jumlah ?? 0 });
+        movementsByItem.set(row.itemId, list);
+      }
+      const ledgerCountByItem = new Map(
+        countGroups.map((row) => [row.itemId, row._count._all]),
+      );
+
+      const now = new Date();
+      const prefix = `OT-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}-`;
+      const existingNumbers = await tx.stocktakeSession.findMany({
+        where: { nomor: { startsWith: prefix } },
+        select: { nomor: true },
+      });
+      const nomor = nextStocktakeNumber(
+        existingNumbers.map((row) => row.nomor),
+        now,
+      );
+
+      const session = await tx.stocktakeSession.create({
+        data: {
+          nomor,
+          status: "DRAFT",
+          locationId,
+          createdBy: user.id,
+          clientUuid: op.client_uuid,
+          notes: parsed.notes ?? null,
+        },
+        select: { id: true },
+      });
+      await tx.stocktakeItem.createMany({
+        data: itemIds.map((itemId) => ({
+          sessionId: session.id,
+          itemId,
+          systemQtySnapshot: calculateStock(
+            movementsByItem.get(itemId) ?? [],
+          ),
+          snapshotLedgerCount: ledgerCountByItem.get(itemId) ?? 0,
+          snapshotAt: now,
+        })),
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "STOCKTAKE_CREATED",
+          entityType: "STOCKTAKE",
+          entityId: session.id,
+          metadata: { nomor, itemCount: itemIds.length, locationId },
+        },
+      });
+      return {
+        entityType: "STOCKTAKE",
+        entityId: session.id,
+        nomor,
+        message: `Sesi stok opname ${nomor} berhasil dibuat.`,
+      };
+    }
+
+    case "STOCKTAKE_SAVE_COUNTS": {
+      const parsed = parsePayload(stocktakeSaveCountsPayloadSchema, op.payload);
+      const sessionId = await resolveStocktakeSessionId(tx, parsed, ctx);
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM stocktake_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,
+      );
+      const session = await tx.stocktakeSession.findUnique({
+        where: { id: sessionId },
+        select: { id: true, nomor: true, status: true, createdBy: true },
+      });
+      if (!session) {
+        throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
+      }
+      if (session.createdBy !== user.id) {
+        throw new BusinessConflict("Sesi ini bukan milik Anda.");
+      }
+      if (session.status !== "DRAFT" && session.status !== "COUNTING") {
+        throw new BusinessConflict(
+          `Sesi berstatus ${session.status}, hasil hitung tidak dapat diubah.`,
+        );
+      }
+
+      const entries = new Map(
+        parsed.entries.map((entry) => [entry.item_id, entry]),
+      );
+      const entryItemIds = [...entries.keys()];
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM items WHERE id::text IN (${Prisma.join(entryItemIds)}) ORDER BY id FOR UPDATE`,
+      );
+      const sessionItems = await tx.stocktakeItem.findMany({
+        where: { sessionId, itemId: { in: entryItemIds } },
+        select: {
+          id: true,
+          itemId: true,
+          systemQtySnapshot: true,
+          snapshotLedgerCount: true,
+          needsRecount: true,
+        },
+      });
+      if (sessionItems.length !== entryItemIds.length) {
+        throw new BusinessConflict(
+          "Sebagian barang tidak termasuk dalam sesi ini.",
+        );
+      }
+
+      const recountItems = sessionItems.filter((row) => row.needsRecount);
+      const freshStocks = new Map<string, number>();
+      const freshCounts = new Map<string, number>();
+      if (recountItems.length > 0) {
+        const recountIds = recountItems.map((row) => row.itemId);
+        const [stockGroups, countGroups] = await Promise.all([
+          tx.stockMovement.groupBy({
+            by: ["itemId", "tipe"],
+            where: { itemId: { in: recountIds } },
+            _sum: { jumlah: true },
+          }),
+          tx.stockMovement.groupBy({
+            by: ["itemId"],
+            where: { itemId: { in: recountIds } },
+            _count: { _all: true },
+          }),
+        ]);
+        const byItem = new Map<
+          string,
+          { tipe: (typeof stockGroups)[number]["tipe"]; jumlah: number }[]
+        >();
+        for (const row of stockGroups) {
+          const list = byItem.get(row.itemId) ?? [];
+          list.push({ tipe: row.tipe, jumlah: row._sum.jumlah ?? 0 });
+          byItem.set(row.itemId, list);
+        }
+        for (const itemId of recountIds) {
+          freshStocks.set(itemId, calculateStock(byItem.get(itemId) ?? []));
+        }
+        for (const row of countGroups) {
+          freshCounts.set(row.itemId, row._count._all);
+        }
+      }
+
+      const now = new Date();
+      for (const row of sessionItems) {
+        const entry = entries.get(row.itemId);
+        if (!entry) continue;
+        const refresh = row.needsRecount;
+        const systemQty = refresh
+          ? (freshStocks.get(row.itemId) ?? 0)
+          : row.systemQtySnapshot;
+        await tx.stocktakeItem.update({
+          where: { id: row.id },
+          data: {
+            systemQtySnapshot: systemQty,
+            snapshotLedgerCount: refresh
+              ? (freshCounts.get(row.itemId) ?? 0)
+              : row.snapshotLedgerCount,
+            snapshotAt: refresh ? now : undefined,
+            countedQty: entry.counted_qty,
+            difference: stocktakeDifference(entry.counted_qty, systemQty),
+            countNotes: entry.count_notes ?? null,
+            countedById: user.id,
+            countedAt: now,
+            needsRecount: false,
+          },
+        });
+      }
+
+      if (session.status === "DRAFT") {
+        await tx.stocktakeSession.update({
+          where: { id: sessionId },
+          data: { status: "COUNTING" },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "STOCKTAKE_COUNT_SAVED",
+          entityType: "STOCKTAKE",
+          entityId: sessionId,
+          metadata: { nomor: session.nomor, entryCount: entries.size },
+        },
+      });
+      return {
+        entityType: "STOCKTAKE",
+        entityId: sessionId,
+        nomor: session.nomor,
+        message: `Hasil hitung sesi ${session.nomor} tersimpan sebagai draft.`,
+      };
+    }
+
+    case "STOCKTAKE_SUBMIT": {
+      const parsed = parsePayload(stocktakeSubmitPayloadSchema, op.payload);
+      const sessionId = await resolveStocktakeSessionId(tx, parsed, ctx);
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM stocktake_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,
+      );
+      const session = await tx.stocktakeSession.findUnique({
+        where: { id: sessionId },
+        select: {
+          id: true,
+          nomor: true,
+          status: true,
+          createdBy: true,
+          items: {
+            select: {
+              itemId: true,
+              countedQty: true,
+              snapshotLedgerCount: true,
+              item: { select: { kode: true } },
+            },
+          },
+        },
+      });
+      if (!session) {
+        throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
+      }
+      if (session.createdBy !== user.id) {
+        throw new BusinessConflict("Sesi ini bukan milik Anda.");
+      }
+      if (session.status !== "COUNTING") {
+        throw new BusinessConflict(
+          `Sesi berstatus ${session.status}, belum dapat diajukan. Simpan hasil hitung terlebih dahulu.`,
+        );
+      }
+      const uncounted = session.items.filter((row) => row.countedQty === null);
+      if (uncounted.length > 0) {
+        throw new BusinessConflict(
+          `${uncounted.length} barang belum dihitung. Lengkapi semua hitungan sebelum mengajukan.`,
+        );
+      }
+
+      const itemIds = session.items.map((row) => row.itemId);
+      const countGroups = await tx.stockMovement.groupBy({
+        by: ["itemId"],
+        where: { itemId: { in: itemIds } },
+        _count: { _all: true },
+      });
+      const currentCounts = new Map(
+        countGroups.map((row) => [row.itemId, row._count._all]),
+      );
+      const changed = session.items.filter(
+        (row) => (currentCounts.get(row.itemId) ?? 0) !== row.snapshotLedgerCount,
+      );
+      if (changed.length > 0) {
+        throw new BusinessConflict(
+          `Stok berubah sejak snapshot untuk ${changed.map((row) => row.item.kode).join(", ")}. Hitung ulang item tersebut.`,
+          {
+            sessionId,
+            itemIds: changed.map((row) => row.itemId),
+            revertToCounting: false,
+            auditAction: "STOCKTAKE_RECOUNT_NEEDED",
+          },
+        );
+      }
+
+      await tx.stocktakeSession.update({
+        where: { id: sessionId },
+        data: { status: "SUBMITTED", submittedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "STOCKTAKE_SUBMITTED",
+          entityType: "STOCKTAKE",
+          entityId: sessionId,
+          metadata: { nomor: session.nomor },
+        },
+      });
+      const approvers = await tx.user.findMany({
+        where: { role: { in: ["APPROVER", "ADMIN"] }, aktif: true },
+        select: { id: true },
+      });
+      if (approvers.length > 0) {
+        await tx.notification.createMany({
+          data: approvers.map((approver) => ({
+            userId: approver.id,
+            pesan: `Sesi stok opname ${session.nomor} dari ${user.nama} menunggu persetujuan.`,
+          })),
+        });
+      }
+      return {
+        entityType: "STOCKTAKE",
+        entityId: sessionId,
+        nomor: session.nomor,
+        message: `Sesi stok opname ${session.nomor} berhasil diajukan.`,
+      };
+    }
+
+    case "STOCKTAKE_APPROVE": {
+      const parsed = parsePayload(stocktakeApprovePayloadSchema, op.payload);
+      const sessionId = await resolveStocktakeSessionId(tx, parsed, ctx);
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM stocktake_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,
+      );
+      const session = await tx.stocktakeSession.findUnique({
+        where: { id: sessionId },
+        select: {
+          id: true,
+          nomor: true,
+          status: true,
+          createdBy: true,
+        },
+      });
+      if (!session) {
+        throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
+      }
+      if (session.status !== "SUBMITTED") {
+        throw new BusinessConflict(
+          `Sesi berstatus ${session.status}, tidak dapat diputuskan sekarang.`,
+        );
+      }
+      await tx.stocktakeSession.update({
+        where: { id: sessionId },
+        data: {
+          status: parsed.keputusan === "DISETUJUI" ? "APPROVED" : "REJECTED",
+          approvedById: user.id,
+          approvedAt: new Date(),
+          reviewNotes: parsed.catatan,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action:
+            parsed.keputusan === "DISETUJUI"
+              ? "STOCKTAKE_APPROVED"
+              : "STOCKTAKE_REJECTED",
+          entityType: "STOCKTAKE",
+          entityId: sessionId,
+          metadata: { nomor: session.nomor, catatan: parsed.catatan },
+        },
+      });
+      await tx.notification.create({
+        data: {
+          userId: session.createdBy,
+          pesan:
+            parsed.keputusan === "DISETUJUI"
+              ? `Sesi stok opname ${session.nomor} DISETUJUI approver. Catatan: ${parsed.catatan}`
+              : `Sesi stok opname ${session.nomor} DITOLAK approver. Catatan: ${parsed.catatan}`,
+        },
+      });
+      return {
+        entityType: "STOCKTAKE",
+        entityId: sessionId,
+        nomor: session.nomor,
+        message: `Sesi stok opname ${session.nomor} ${parsed.keputusan === "DISETUJUI" ? "disetujui" : "ditolak"}.`,
+      };
+    }
+
+    case "STOCKTAKE_POST": {
+      const parsed = parsePayload(stocktakePostPayloadSchema, op.payload);
+      const sessionId = await resolveStocktakeSessionId(tx, parsed, ctx);
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM stocktake_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,
+      );
+      const session = await tx.stocktakeSession.findUnique({
+        where: { id: sessionId },
+        select: {
+          id: true,
+          nomor: true,
+          status: true,
+          createdBy: true,
+          approvedById: true,
+          items: {
+            select: {
+              id: true,
+              itemId: true,
+              systemQtySnapshot: true,
+              snapshotLedgerCount: true,
+              countedQty: true,
+              item: { select: { kode: true, satuan: true } },
+            },
+          },
+        },
+      });
+      if (!session) {
+        throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
+      }
+      if (session.status !== "APPROVED") {
+        throw new BusinessConflict(
+          session.status === "POSTED"
+            ? `Sesi ${session.nomor} sudah diposting.`
+            : `Sesi berstatus ${session.status}, belum dapat diposting.`,
+        );
+      }
+
+      const itemIds = session.items.map((row) => row.itemId);
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM items WHERE id::text IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE`,
+      );
+      const [countGroups, stockGroups] = await Promise.all([
+        tx.stockMovement.groupBy({
+          by: ["itemId"],
+          where: { itemId: { in: itemIds } },
+          _count: { _all: true },
+        }),
+        tx.stockMovement.groupBy({
+          by: ["itemId", "tipe"],
+          where: { itemId: { in: itemIds } },
+          _sum: { jumlah: true },
+        }),
+      ]);
+      const currentCounts = new Map(
+        countGroups.map((row) => [row.itemId, row._count._all]),
+      );
+      const movementsByItem = new Map<
+        string,
+        { tipe: (typeof stockGroups)[number]["tipe"]; jumlah: number }[]
+      >();
+      for (const row of stockGroups) {
+        const list = movementsByItem.get(row.itemId) ?? [];
+        list.push({ tipe: row.tipe, jumlah: row._sum.jumlah ?? 0 });
+        movementsByItem.set(row.itemId, list);
+      }
+
+      const changed = session.items.filter(
+        (row) => (currentCounts.get(row.itemId) ?? 0) !== row.snapshotLedgerCount,
+      );
+      if (changed.length > 0) {
+        throw new BusinessConflict(
+          `Stok berubah sejak snapshot untuk ${changed.map((row) => row.item.kode).join(", ")}. Hitung ulang item tersebut sebelum posting.`,
+          {
+            sessionId,
+            itemIds: changed.map((row) => row.itemId),
+            revertToCounting: true,
+            auditAction: "STOCKTAKE_CONFLICT_RECOUNT",
+          },
+        );
+      }
+
+      const adjustments: {
+        itemId: string;
+        kode: string;
+        difference: number;
+        stockBefore: number;
+      }[] = [];
+      for (const row of session.items) {
+        const countedQty = row.countedQty ?? row.systemQtySnapshot;
+        const difference = stocktakeDifference(
+          countedQty,
+          row.systemQtySnapshot,
+        );
+        const stockBefore = calculateStock(movementsByItem.get(row.itemId) ?? []);
+        if (stockBefore + difference < 0) {
+          throw new BusinessConflict(
+            `Penyesuaian ${row.item.kode} akan membuat stok negatif.`,
+          );
+        }
+        if (difference !== 0) {
+          adjustments.push({
+            itemId: row.itemId,
+            kode: row.item.kode,
+            difference,
+            stockBefore,
+          });
+        }
+      }
+
+      if (adjustments.length > 0) {
+        await tx.stockMovement.createMany({
+          data: adjustments.map((row) => ({
+            itemId: row.itemId,
+            tipe: "PENYESUAIAN" as const,
+            jumlah: row.difference,
+            refType: "STOCKTAKE",
+            refId: sessionId,
+            userId: user.id,
+            clientUuid: movementClientUuid(
+              op.client_uuid,
+              `STOCKTAKE:${row.itemId}`,
+            ),
+          })),
+        });
+        for (const row of adjustments) {
+          await createLowStockNotificationsIfCrossed(tx, {
+            itemId: row.itemId,
+            stockBefore: row.stockBefore,
+            stockAfter: row.stockBefore + row.difference,
+            refNomor: session.nomor,
+          });
+        }
+      }
+
+      await tx.stocktakeSession.update({
+        where: { id: sessionId },
+        data: { status: "POSTED" },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "STOCKTAKE_POSTED",
+          entityType: "STOCKTAKE",
+          entityId: sessionId,
+          metadata: {
+            nomor: session.nomor,
+            approvedById: session.approvedById,
+            adjustments: adjustments.map((row) => ({
+              itemId: row.itemId,
+              kode: row.kode,
+              difference: row.difference,
+            })),
+          },
+        },
+      });
+
+      const notifyIds = [
+        ...new Set(
+          [session.createdBy, session.approvedById].filter(
+            (id): id is string => Boolean(id) && id !== user.id,
+          ),
+        ),
+      ];
+      if (notifyIds.length > 0) {
+        await tx.notification.createMany({
+          data: notifyIds.map((userId) => ({
+            userId,
+            pesan: `Sesi stok opname ${session.nomor} sudah diposting ke ledger stok.`,
+          })),
+        });
+      }
+
+      return {
+        entityType: "STOCKTAKE",
+        entityId: sessionId,
+        nomor: session.nomor,
+        message: `Sesi stok opname ${session.nomor} berhasil diposting ke ledger.`,
+      };
+    }
+
+    case "STOCKTAKE_CANCEL": {
+      const parsed = parsePayload(stocktakeCancelPayloadSchema, op.payload);
+      const sessionId = await resolveStocktakeSessionId(tx, parsed, ctx);
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM stocktake_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,
+      );
+      const session = await tx.stocktakeSession.findUnique({
+        where: { id: sessionId },
+        select: { id: true, nomor: true, status: true, createdBy: true },
+      });
+      if (!session) {
+        throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
+      }
+      if (session.createdBy !== user.id && user.role !== "ADMIN") {
+        throw new BusinessConflict("Sesi ini bukan milik Anda.");
+      }
+      if (session.status !== "DRAFT" && session.status !== "COUNTING") {
+        throw new BusinessConflict(
+          `Sesi berstatus ${session.status}, tidak dapat dibatalkan.`,
+        );
+      }
+      await tx.stocktakeSession.update({
+        where: { id: sessionId },
+        data: { status: "CANCELLED" },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "STOCKTAKE_CANCELLED",
+          entityType: "STOCKTAKE",
+          entityId: sessionId,
+          metadata: { nomor: session.nomor },
+        },
+      });
+      return {
+        entityType: "STOCKTAKE",
+        entityId: sessionId,
+        nomor: session.nomor,
+        message: `Sesi stok opname ${session.nomor} dibatalkan.`,
+      };
+    }
   }
 }
 
@@ -1399,6 +2065,47 @@ export async function processSyncOperation(
     }
 
     if (error instanceof BusinessConflict) {
+      // Konflik snapshot opname: flag item perlu dihitung ulang dalam
+      // transaksi terpisah (transaksi bisnisnya sendiri sudah rollback).
+      const recount = error.recount;
+      if (recount && recount.itemIds.length > 0) {
+        try {
+          await db.$transaction(async (tx) => {
+            await tx.stocktakeItem.updateMany({
+              where: {
+                sessionId: recount.sessionId,
+                itemId: { in: recount.itemIds },
+              },
+              data: { needsRecount: true },
+            });
+            if (recount.revertToCounting) {
+              await tx.stocktakeSession.update({
+                where: { id: recount.sessionId },
+                data: {
+                  status: "COUNTING",
+                  approvedById: null,
+                  approvedAt: null,
+                  submittedAt: null,
+                },
+              });
+            }
+            await tx.auditLog.create({
+              data: {
+                userId: user.id,
+                action: recount.auditAction,
+                entityType: "STOCKTAKE",
+                entityId: recount.sessionId,
+                metadata: {
+                  itemIds: recount.itemIds,
+                  message: error.message,
+                },
+              },
+            });
+          });
+        } catch (recountError) {
+          console.error("Gagal menandai item perlu hitung ulang", recountError);
+        }
+      }
       await recordRegistryOutcome(user, op, hash, "KONFLIK", error.message);
       await recordSyncLog(user, op, "KONFLIK", error.message, null, null);
       ctx.resultsByClientUuid.set(op.client_uuid, {

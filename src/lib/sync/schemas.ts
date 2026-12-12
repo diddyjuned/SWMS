@@ -25,6 +25,12 @@ export const OPERATION_TYPES = [
   "LOCATION_DELETE",
   "USER_CREATE",
   "USER_TOGGLE_ACTIVE",
+  "STOCKTAKE_CREATE",
+  "STOCKTAKE_SAVE_COUNTS",
+  "STOCKTAKE_SUBMIT",
+  "STOCKTAKE_APPROVE",
+  "STOCKTAKE_POST",
+  "STOCKTAKE_CANCEL",
 ] as const;
 
 export type OperationType = (typeof OPERATION_TYPES)[number];
@@ -128,3 +134,34 @@ export const locationUpdatePayloadSchema = locationFormSchema.extend({
 export const locationRefPayloadSchema = z.object({ id: z.uuid() });
 export const userCreatePayloadSchema = createUserSchema;
 export const userTogglePayloadSchema = z.object({ id: z.uuid() });
+
+export const stocktakeCreatePayloadSchema = z.object({
+  location_id: z.uuid().nullable().optional(),
+  notes: z.string().trim().nullable().optional(),
+});
+
+const stocktakeRefSchema = z.object({
+  session_id: z.uuid().optional(),
+  session_client_uuid: z.uuid().optional(),
+});
+
+export const stocktakeSaveCountsPayloadSchema = stocktakeRefSchema.extend({
+  entries: z
+    .array(
+      z.object({
+        item_id: z.uuid(),
+        counted_qty: z.coerce.number().int().min(0),
+        count_notes: z.string().trim().nullable().optional(),
+      }),
+    )
+    .min(1, "Minimal satu hasil hitung."),
+});
+
+export const stocktakeSubmitPayloadSchema = stocktakeRefSchema;
+export const stocktakePostPayloadSchema = stocktakeRefSchema;
+export const stocktakeCancelPayloadSchema = stocktakeRefSchema;
+
+export const stocktakeApprovePayloadSchema = stocktakeRefSchema.extend({
+  keputusan: z.enum(["DISETUJUI", "DITOLAK"]),
+  catatan: z.string().trim().min(1, "Catatan wajib diisi."),
+});

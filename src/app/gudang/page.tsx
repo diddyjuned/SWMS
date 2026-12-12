@@ -33,6 +33,12 @@ export default function GudangPage(props: PageProps) {
         >
           Barang Keluar Darurat
         </Link>
+        <Link
+          href="/stok-opname"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        >
+          Stok Opname
+        </Link>
       </RoleHomeContent>
     </Suspense>
   );

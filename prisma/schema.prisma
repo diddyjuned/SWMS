@@ -48,6 +48,16 @@ enum SyncOperationStatus {
   GAGAL
 }
 
+enum StocktakeStatus {
+  DRAFT
+  COUNTING
+  SUBMITTED
+  APPROVED
+  REJECTED
+  POSTED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   nama         String
@@ -58,15 +68,18 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  goodsReceipts       GoodsReceipt[]  @relation("ReceiptCreator")
-  requests            GoodsRequest[]  @relation("Requester")
+  goodsReceipts       GoodsReceipt[]     @relation("ReceiptCreator")
+  requests            GoodsRequest[]     @relation("Requester")
   approvals           Approval[]
   stockMovements      StockMovement[]
   notifications       Notification[]
   auditLogs           AuditLog[]
   syncLogs            SyncLog[]
-  reviewedEmergencies GoodsRequest[]  @relation("EmergencyReviewer")
+  reviewedEmergencies GoodsRequest[]     @relation("EmergencyReviewer")
   syncOperations      SyncOperation[]
+  stocktakeSessions   StocktakeSession[] @relation("StocktakeCreator")
+  stocktakeApproved   StocktakeSession[] @relation("StocktakeApprover")
+  stocktakeCounts     StocktakeItem[]    @relation("StocktakeCounter")
 
   @@map("users")
 }
@@ -78,7 +91,8 @@ model Location {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  items Item[]
+  items             Item[]
+  stocktakeSessions StocktakeSession[]
 
   @@map("locations")
 }
@@ -96,10 +110,11 @@ model Item {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  location     Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  receiptItems GoodsReceiptItem[]
-  requestItems RequestItem[]
-  movements    StockMovement[]
+  location       Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  receiptItems   GoodsReceiptItem[]
+  requestItems   RequestItem[]
+  movements      StockMovement[]
+  stocktakeItems StocktakeItem[]
 
   @@index([locationId])
   @@index([aktif])
@@ -285,4 +300,53 @@ model SyncOperation {
   @@index([userId, createdAt])
   @@index([operationType, createdAt])
   @@map("sync_operations")
+}
+
+model StocktakeSession {
+  id           String          @id @default(uuid()) @db.Uuid
+  nomor        String          @unique
+  status       StocktakeStatus @default(DRAFT)
+  locationId   String?         @map("location_id") @db.Uuid
+  createdBy    String          @map("created_by") @db.Uuid
+  clientUuid   String          @unique @map("client_uuid") @db.Uuid
+  submittedAt  DateTime?       @map("submitted_at")
+  approvedById String?         @map("approved_by") @db.Uuid
+  approvedAt   DateTime?       @map("approved_at")
+  notes        String?
+  reviewNotes  String?         @map("review_notes")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  location   Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  creator    User            @relation("StocktakeCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  approvedBy User?           @relation("StocktakeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items      StocktakeItem[]
+
+  @@index([status, createdAt])
+  @@index([createdBy, createdAt])
+  @@index([locationId])
+  @@map("stocktake_sessions")
+}
+
+model StocktakeItem {
+  id                  String    @id @default(uuid()) @db.Uuid
+  sessionId           String    @map("stocktake_session_id") @db.Uuid
+  itemId              String    @map("item_id") @db.Uuid
+  systemQtySnapshot   Int       @map("system_qty_snapshot")
+  snapshotLedgerCount Int       @map("snapshot_ledger_count")
+  countedQty          Int?      @map("counted_qty")
+  difference          Int?
+  snapshotAt          DateTime  @map("snapshot_at")
+  needsRecount        Boolean   @default(false) @map("needs_recount")
+  countNotes          String?   @map("count_notes")
+  countedById         String?   @map("counted_by") @db.Uuid
+  countedAt           DateTime? @map("counted_at")
+
+  session   StocktakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  item      Item             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  countedBy User?            @relation("StocktakeCounter", fields: [countedById], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, itemId])
+  @@index([itemId])
+  @@map("stocktake_items")
 }
