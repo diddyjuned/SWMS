@@ -10,6 +10,26 @@ const MIME_EXTENSIONS: Record<string, string> = {
 
 export class PhotoValidationError extends Error {}
 
+function hasExpectedImageSignature(
+  bytes: Buffer,
+  mimeType: string,
+): boolean {
+  if (mimeType === "image/png") {
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    return signature.every((byte, index) => bytes[index] === byte);
+  }
+  if (mimeType === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === "image/webp") {
+    return (
+      bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+      bytes.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
+
 function storageConfig(): { url: string; key: string } | null {
   const url =
     process.env.SUPABASE_STORAGE_URL ??
@@ -43,12 +63,24 @@ export async function uploadGoodsReceiptPhoto(
   }
   const mimeType = match[1];
   const extension = MIME_EXTENSIONS[mimeType];
-  const bytes = Buffer.from(match[2], "base64");
+  const base64 = match[2].replace(/\s/g, "");
+  // Tolak sebelum decode besar: estimasi ukuran dari panjang base64.
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const estimatedBytes = Math.floor((base64.length * 3) / 4) - padding;
+  if (estimatedBytes > MAX_PHOTO_BYTES) {
+    throw new PhotoValidationError("Ukuran foto melebihi 5 MB.");
+  }
+  const bytes = Buffer.from(base64, "base64");
   if (bytes.length === 0) {
     throw new PhotoValidationError("Foto kosong.");
   }
   if (bytes.length > MAX_PHOTO_BYTES) {
     throw new PhotoValidationError("Ukuran foto melebihi 5 MB.");
+  }
+  if (!hasExpectedImageSignature(bytes, mimeType)) {
+    throw new PhotoValidationError(
+      "Isi foto tidak sesuai dengan format JPG/PNG/WebP yang dinyatakan.",
+    );
   }
 
   const config = storageConfig();

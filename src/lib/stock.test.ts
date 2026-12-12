@@ -24,12 +24,12 @@ describe("getStock", () => {
   test("mengambil movement milik item lalu menghitungnya dari ledger", async () => {
     const client = {
       stockMovement: {
-        findMany: async ({ where }: { where: { itemId: string } }) => {
+        groupBy: async ({ where }: { where: { itemId: string } }) => {
           expect(where.itemId).toBe("item-1");
           return [
-            { tipe: MovementType.MASUK, jumlah: 8 },
-            { tipe: MovementType.KELUAR, jumlah: 2 },
-            { tipe: MovementType.PENYESUAIAN, jumlah: -1 },
+            { tipe: MovementType.MASUK, _sum: { jumlah: 8 } },
+            { tipe: MovementType.KELUAR, _sum: { jumlah: 2 } },
+            { tipe: MovementType.PENYESUAIAN, _sum: { jumlah: -1 } },
           ];
         },
       },

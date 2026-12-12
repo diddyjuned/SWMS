@@ -54,7 +54,8 @@ async function PelacakanContent({ searchParams }: PageProps) {
   }
 
   const params = await searchParams;
-  const q = typeof params.q === "string" ? params.q.trim() : "";
+  const q =
+    typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
 
   const requestWhere: Prisma.GoodsRequestWhereInput = {
     nomor: { contains: q, mode: "insensitive" },

@@ -38,6 +38,7 @@ async function LokasiContent({ searchParams }: PageProps) {
 
   const locations = await db.location.findMany({
     orderBy: { kode: "asc" },
+    take: 500,
     select: {
       id: true,
       kode: true,

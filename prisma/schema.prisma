@@ -162,6 +162,7 @@ model GoodsRequest {
   approvals    Approval[]
 
   @@index([pemintaId, status])
+  @@index([status, createdAt])
   @@map("requests")
 }
 
@@ -209,6 +210,7 @@ model StockMovement {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([itemId, waktu])
+  @@index([waktu])
   @@index([refType, refId])
   @@map("stock_movements")
 }

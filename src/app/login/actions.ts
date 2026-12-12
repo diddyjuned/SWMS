@@ -7,6 +7,11 @@ import { loginSchema } from "@/lib/validators";
 import { roleHomePath } from "@/lib/auth";
 import { setSessionCookie } from "@/lib/auth/dal";
 
+// Hash dummy agar kegagalan login selalu membayar biaya bcrypt.compare yang
+// sama, baik username tidak terdaftar, nonaktif, maupun kata sandi salah.
+const DUMMY_PASSWORD_HASH =
+  "$2b$10$7GjpTh3DIweagRmbuV.v6.H6HuOMmqyYDrqP3h5W7DHKZaUB1V9nm";
+
 export async function loginAction(formData: FormData): Promise<void> {
   const parsed = loginSchema.safeParse({
     username: formData.get("username"),
@@ -24,6 +29,7 @@ export async function loginAction(formData: FormData): Promise<void> {
   // Satu pesan generik untuk semua kegagalan agar tidak membocorkan
   // username mana yang terdaftar/aktif.
   if (!user || !user.aktif) {
+    await bcrypt.compare(parsed.data.password, DUMMY_PASSWORD_HASH);
     redirect("/login?error=1");
   }
 

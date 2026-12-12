@@ -36,11 +36,18 @@ export async function getStock(
   itemId: string,
   client: StockMovementClient = db,
 ): Promise<number> {
-  const movements = await client.stockMovement.findMany({
+  // Agregasi di database per tipe — tidak memuat seluruh riwayat ledger.
+  const grouped = await client.stockMovement.groupBy({
+    by: ["tipe"],
     where: { itemId },
-    select: { tipe: true, jumlah: true },
+    _sum: { jumlah: true },
   });
-  return calculateStock(movements);
+  return calculateStock(
+    grouped.map((row) => ({
+      tipe: row.tipe,
+      jumlah: row._sum.jumlah ?? 0,
+    })),
+  );
 }
 
 /** Stok banyak item sekaligus dalam satu query groupBy. */

@@ -49,7 +49,7 @@ interface PullResponse {
   }[];
 }
 
-const BATCH_SIZE = 10;
+const BATCH_SIZE = 5;
 const activeSyncByUser = new Map<string, Promise<SyncSummary>>();
 
 function emitChanged(): void {

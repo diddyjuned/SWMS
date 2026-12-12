@@ -1249,6 +1249,7 @@ export async function processSyncOperation(
   const existing = await db.syncOperation.findUnique({
     where: { clientUuid: op.client_uuid },
     select: {
+      userId: true,
       payloadHash: true,
       status: true,
       resultId: true,
@@ -1257,6 +1258,19 @@ export async function processSyncOperation(
     },
   });
   if (existing) {
+    // Idempotency ter-scope per akun: UUID milik akun lain tidak pernah
+    // mengembalikan hasil/perbedaan hash milik akun tersebut.
+    if (existing.userId !== user.id) {
+      return {
+        client_uuid: op.client_uuid,
+        operation_type: op.operation_type,
+        status: "CONFLICT",
+        message: "client_uuid sudah digunakan oleh akun lain.",
+        entity_type: null,
+        entity_id: null,
+        nomor: null,
+      };
+    }
     if (existing.payloadHash !== hash) {
       return {
         client_uuid: op.client_uuid,
@@ -1407,6 +1421,7 @@ export async function processSyncOperation(
       const raced = await db.syncOperation.findUnique({
         where: { clientUuid: op.client_uuid },
         select: {
+          userId: true,
           payloadHash: true,
           status: true,
           resultId: true,
@@ -1414,6 +1429,17 @@ export async function processSyncOperation(
           errorMessage: true,
         },
       });
+      if (raced && raced.userId !== user.id) {
+        return {
+          client_uuid: op.client_uuid,
+          operation_type: op.operation_type,
+          status: "CONFLICT",
+          message: "client_uuid sudah digunakan oleh akun lain.",
+          entity_type: null,
+          entity_id: null,
+          nomor: null,
+        };
+      }
       if (raced && raced.payloadHash !== hash) {
         const message =
           "client_uuid yang sama sudah digunakan dengan payload berbeda.";

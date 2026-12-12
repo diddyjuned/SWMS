@@ -33,6 +33,7 @@ async function DashboardContent() {
       db.goodsRequest.count({ where: { status: "DISETUJUI" } }),
       db.item.findMany({
         where: { aktif: true },
+        take: 1000,
         orderBy: [{ nama: "asc" }, { kode: "asc" }],
         select: {
           id: true,

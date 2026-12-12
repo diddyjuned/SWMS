@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { clientUuidSchema } from "@/lib/validators";
 import { getCurrentUser } from "@/lib/auth/dal";
 
+export const maxDuration = 60;
+
 function csvEscape(value: string | number): string {
   const text = String(value);
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;

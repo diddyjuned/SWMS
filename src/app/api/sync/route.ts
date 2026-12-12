@@ -67,19 +67,26 @@ export async function POST(request: NextRequest) {
     if (!allowedRoles.includes(user.role)) {
       const message = `Role ${user.role} tidak berhak menjalankan ${op.operation_type}.`;
       try {
-        await db.syncLog.upsert({
+        const existingLog = await db.syncLog.findUnique({
           where: { clientUuid: op.client_uuid },
-          create: {
-            clientUuid: op.client_uuid,
-            userId: user.id,
-            entityType: op.operation_type,
-            action: op.operation_type,
-            status: "KONFLIK",
-            message,
-            syncedAt: new Date(),
-          },
-          update: { status: "KONFLIK", message, syncedAt: new Date() },
+          select: { userId: true },
         });
+        // Jangan timpa log aktivitas milik akun lain pada UUID yang sama.
+        if (!existingLog || existingLog.userId === user.id) {
+          await db.syncLog.upsert({
+            where: { clientUuid: op.client_uuid },
+            create: {
+              clientUuid: op.client_uuid,
+              userId: user.id,
+              entityType: op.operation_type,
+              action: op.operation_type,
+              status: "KONFLIK",
+              message,
+              syncedAt: new Date(),
+            },
+            update: { status: "KONFLIK", message, syncedAt: new Date() },
+          });
+        }
       } catch {
         // Log bersifat tambahan; kegagalan log tidak menggagalkan hasil.
       }
