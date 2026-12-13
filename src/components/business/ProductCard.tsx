@@ -15,6 +15,7 @@ export interface CatalogProduct {
   kodeImpa: string | null;
   partNumber: string | null;
   fotoUrl: string | null;
+  tanggalKedaluwarsa?: string | null;
   stokPusat: number;
   stokKapalSaya?: number;
 }

@@ -54,7 +54,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
 
   const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
   const where: Prisma.StocktakeSessionWhereInput =
-    user.role === "GUDANG"
+    user.role === "GUDANG" || user.role === "PEMINTA"
       ? { createdBy: user.id, ...kapalScope }
       : user.role === "APPROVER"
         ? {
@@ -92,7 +92,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
             Hitung fisik barang di rak dan rekonsiliasi dengan saldo ledger sistem.
           </p>
         </div>
-        {user.role === "GUDANG" ? (
+        {user.role === "GUDANG" || user.role === "PEMINTA" ? (
           <Link
             href="/stok-opname/tambah"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
@@ -116,8 +116,8 @@ async function StokOpnameContent({ searchParams }: PageProps) {
               icon={ListChecks}
               title="Belum ada sesi stok opname"
               description={
-                user.role === "GUDANG"
-                  ? "Buat sesi baru untuk mulai menghitung barang fisik di rak."
+                user.role === "GUDANG" || user.role === "PEMINTA"
+                  ? "Buat sesi baru untuk mulai menghitung barang fisik (rak pusat / seluruh stok kapal)."
                   : "Belum ada sesi yang menunggu atau sudah diputuskan."
               }
             />

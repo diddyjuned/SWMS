@@ -36,6 +36,7 @@ async function AdminUsersContent() {
         username: true,
         role: true,
         kapalId: true,
+        departemen: true,
         aktif: true,
         createdAt: true,
         kapal: { select: { kode: true, nama: true } },
@@ -109,7 +110,8 @@ async function AdminUsersContent() {
                       <span className="font-mono">@{user.username}</span> ·{" "}
                       {user.kapal
                         ? `${user.kapal.kode} — ${user.kapal.nama}`
-                        : "Semua Kapal (Global)"}{" "}
+                        : "Semua Kapal (Global)"}
+                      {user.departemen ? ` · Departemen ${user.departemen}` : ""}{" "}
                       · dibuat {user.createdAt.toISOString().slice(0, 10)}
                     </p>
                   </div>

@@ -35,10 +35,10 @@ Konsekuensi penting dari keputusan ini:
 
 ### Asumsi MVP & batasan sadar (dinyatakan eksplisit, bukan luput)
 
-1. **Satu pengiriman per order**: field pengiriman tunggal di `requests`; belum ada pengiriman parsial bertahap lintas batch/time.
-2. **Terima = jumlah yang dikirim penuh**: konfirmasi terima membuat MASUK sebesar `jumlahDikeluarkan`. Pencatatan selisih terima per item (short delivery) ditunda ke fase lanjutan.
+1. **Pengiriman parsial bertahap** *(Fase 3, menggantikan asumsi awal "satu pengiriman per order")*: `REQUEST_ISSUE` boleh berulang selama sisa disetujui masih ada; field pengiriman di `requests` tetap tunggal (nomor/catatan/tanggal pengiriman pertama yang berlaku; audit mencatat tiap tahap via `pengirimanSebagian`). Belum ada entitas "batch pengiriman" terpisah.
+2. **Terima parsial + selisih** *(Fase 3)*: konfirmasi terima membawa `jumlah_diterima` per item (kumulatif di `requestItems.jumlahDiterima`, tidak boleh melebihi `jumlahDikeluarkan`); order hanya `SELESAI` bila semua terkirim & diterima penuh, atau ditutup eksplisit dengan `selesaikan_dengan_selisih` (selisih tercatat di audit + notifikasi GUDANG pusat).
 3. **Saldo kapal tanpa dimensi rak**: stok di kapal adalah saldo per item per kapal dari ledger; rak fisik di kapal belum dimodelkan (lokasi hanya milik Gudang Pusat).
-4. **Tidak ada opname kapal di MVP**: stok opname hanya untuk Gudang Pusat (oleh GUDANG pusat, disetujui kantor). Saldo kapal dipercaya dari rantai terima−pakai di ledger.
+4. **Opname kapal** *(Fase 3)*: PEMINTA kapal operasional menghitung seluruh saldo kapalnya sendiri (snapshot dari movement saldo kapal itu), approver global menyetujui, pembuat sesi memposting penyesuaian pada saldo kapal. Opname pusat tetap oleh GUDANG pusat per rak.
 5. **Satu Gudang Pusat**: dijamin partial unique index DB + penolakan di handler (§3.A/C). Pembuatan pusat hanya lewat seed/SQL admin DB, tidak lewat UI.
 6. `stokMinimum` item berlaku **per lokasi saldo** (pusat dan tiap kapal masing-masing dibandingkan ke angka yang sama) — lihat §3.B untuk semantik notifikasinya.
 7. Username tetap unik global (login tanpa pilihan kapal) — akun kapal diberi nama jelas per kapal (`kapal-a`, `peminta1`, dst).
@@ -419,11 +419,15 @@ Prinsip: **jangan bangun jalur unggah baru.** Pola foto surat yang sudah teruji 
 2. Notifikasi reorder dengan konteks lokasi (§3.B) dan kolom `catatan` pada CSV.
 *(Kecil dan mandiri — boleh digabung ke Fase 1 bila kapasitas cukup, karena tanpa ini saldo kapal hanya bertambah; urutan commit tetap terpisah.)*
 
-### Fase 3 — Ditunda sadar (masuk roadmap hanya bila pilot membuktikan perlu)
-- Selisih qty terima per item & pengiriman parsial bertahap.
-- Opname stok di kapal (peminta menghitung, approver menyetujui penyesuaian).
-- Expiry/batch/FEFO, peminjaman tools, pemisahan departemen Engine/Deck.
-- Transfer antar-kapal / retur ke pusat.
+### Fase 3 — Penyempurnaan operasional ✅ (dikerjakan 2026-12-13)
+1. **Pengiriman parsial bertahap + terima parsial/selisih**: `REQUEST_ISSUE` menerima status `DISETUJUI` (sebagian terkirim) dan `DIKELUARKAN` (lanjutan) sampai sisa disetujui habis; `REQUEST_CONFIRM_RECEIPT` menerima `items[].jumlah_diterima` (kumulatif, anti-lebih-terima) dan opsi tutup-dengan-selisih. UI gudang tetap menampilkan form kirim selama ada sisa; UI kapal menampilkan form terima bila ada sisa belum diterima. *(Implementasi: `RequestItem.jumlahDiterima`; status hanya `SELESAI` bila tuntas atau ditutup dengan selisih yang tercatat di audit `REQUEST_RECEIPT_CONFIRMED`.)*
+2. **Opname kapal**: `STOCKTAKE_CREATE/SAVE/SUBMIT/POST` juga untuk PEMINTA kapal operasional (seluruh saldo kapalnya, snapshot dari movement kapal itu); approver tetap global; posting hanya oleh pembuat sesi. UI `/stok-opname` terbuka untuk PEMINTA (daftar = sesi miliknya).
+3. **Expiry/batch/FEFO (level item, bukan alokasi batch penuh)**: `GoodsReceiptItem.nomorBatch/tanggalKedaluwarsa` per baris penerimaan supplier + `Item.tanggalKedaluwarsa` mengikuti penerimaan bertanggal terakhir. Dashboard & Stok Kapal menampilkan peringatan ≤30 hari; katalog order bisa diurutkan "paling cepat kedaluwarsa (FEFO)". *Batasan sadar: tidak ada ledger batch terpisah — FEFO di sini adalah urutan katalog/prioritas periksa, bukan alokasi stok mana yang keluar.*
+4. **Peminjaman tools**: model `ToolLoan` + op `TOOL_LOAN_CREATE/RETURN` oleh PEMINTA kapal operasional; ketersediaan = saldo ledger kapal − pinjaman aktif. *Peminjaman tidak menyentuh ledger stok* (hanya pencatatan siapa memegang); transfer stok menolak memindahkan tool yang sedang dipinjam. Halaman `/peminjaman-tools`.
+5. **Departemen Engine/Deck**: `User.departemen` (PEMINTA saja; kosong = semua) dan `Item.departemen` (`UMUM`/`ENGINE`/`DECK`). Peminta terikat departemen hanya melihat (katalog online + snapshot offline) dan hanya dapat order/pakai/pinjam/transfer barang departemennya + `UMUM` — ditegakkan di server (`assertItemsFromPusat`, `VESSEL_CONSUME`, `TOOL_LOAN_CREATE`, `STOCK_TRANSFER`). Halaman Stok Kapal tetap menampilkan seluruh saldo kapal (level kapal); pembatasan berlaku pada transaksi. ADMIN memilih departemen saat membuat pengguna; GUDANG/ADMIN memilih departemen item di form master.
+6. **Transfer antar-kapal / retur ke pusat**: op `STOCK_TRANSFER` oleh PEMINTA kapal asal — pasangan movement `KELUAR` (saldo asal) + `MASUK` (saldo tujuan, termasuk `GDG-PUSAT` untuk retur) dalam satu transaksi, anti-stok-negatif + row lock item, audit `STOCK_TRANSFERRED`. UI per item di `/stok-kapal`.
+
+*(Semua op baru melewati jalur tunggal `POST /api/sync` ber-`client_uuid`, offline-first seperti sebelumnya.)*
 
 ---
 
@@ -436,3 +440,4 @@ Prinsip: **jangan bangun jalur unggah baru.** Pola foto surat yang sudah teruji 
 - Data demo lama **tidak dikonversi** — Model B dimulai dari database fresh.
 - UI order meniru **pola katalog e-commerce** (foto produk, kartu, keranjang) **tanpa** harga/pembayaran/promo; foto produk opsional ≤2 MB di bucket publik `item-photos`, selebihnya placeholder — foto tidak pernah menjadi syarat alur order/pemakaian.
 - Foto seed hanya dari sumber **berlisensi bebas** (CC0/CC BY/Pexels/Unsplash) untuk subset hero dan disalin ke bucket sendiri saat seed; foto pabrikan/marketplace dilarang, atribusi CC BY tampil di halaman Bantuan, dan foto seed berstatus ilustrasi generik yang digantikan foto asli gudang pada pilot nyata.
+- **Fase 3 (2026-12-13)**: pengiriman boleh bertahap dan penerimaan boleh parsial (ditutup dengan selisih tercatat); opname kapal oleh PEMINTA dengan approval global; kedaluwarsa/batch dicatat per baris penerimaan dan ditampilkan sebagai peringatan ≤30 hari + urutan FEFO katalog (level item, bukan alokasi batch); peminjaman tools di luar ledger; departemen Engine/Deck memisahkan kewenangan order/pakai peminta; transfer/retur antar-kapal (termasuk ke pusat) via pasangan movement `TRANSFER` dalam satu transaksi.

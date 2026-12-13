@@ -216,6 +216,9 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         ],
       },
     });
+    await db.toolLoan.deleteMany({
+      where: { kapalId: { in: [pusatId, kapalAId, kapalBId] } },
+    });
     await db.goodsReceipt.deleteMany({ where: { id: { in: receiptIds } } });
     await db.goodsRequest.deleteMany({ where: { id: { in: requestIds } } });
     await db.stocktakeSession.deleteMany({
@@ -244,7 +247,17 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       "ADMIN",
       "GUDANG",
     ]);
-    expect(handlers.OPERATION_ROLES.STOCKTAKE_POST).toEqual(["GUDANG"]);
+    expect(handlers.OPERATION_ROLES.STOCKTAKE_POST).toEqual([
+      "GUDANG",
+      "PEMINTA",
+    ]);
+    expect(handlers.OPERATION_ROLES.TOOL_LOAN_CREATE).toEqual(["PEMINTA"]);
+    expect(handlers.OPERATION_ROLES.TOOL_LOAN_RETURN).toEqual(["PEMINTA"]);
+    expect(handlers.OPERATION_ROLES.STOCK_TRANSFER).toEqual(["PEMINTA"]);
+    expect(handlers.OPERATION_ROLES.STOCKTAKE_CREATE).toEqual([
+      "GUDANG",
+      "PEMINTA",
+    ]);
   });
 
   test("barang masuk supplier menambah stok Gudang Pusat saja", async () => {
@@ -957,5 +970,562 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         where: { refId: sessionId, refType: "STOCKTAKE" },
       }),
     ).toBe(1);
+  });
+
+  // Helper item katalog pusat baru dengan stok awal pusat tertentu.
+  async function mkPusatItem(
+    tag: string,
+    opts: { departemen?: string; stokPusat?: number; stokKapalA?: number } = {},
+  ): Promise<string> {
+    const item = await db.item.create({
+      data: {
+        kapalId: pusatId,
+        kode: `QA9-${tag}-${suffix.toUpperCase()}`,
+        nama: `Barang QA9 ${tag} ${suffix}`,
+        satuan: "pcs",
+        kategori: "QA Fase 3",
+        departemen: opts.departemen ?? "UMUM",
+        stokMinimum: 1,
+        locationId,
+        aktif: true,
+      },
+      select: { id: true },
+    });
+    extraItemIds.push(item.id);
+    const stokPusat = opts.stokPusat ?? 0;
+    if (stokPusat > 0) {
+      await db.stockMovement.create({
+        data: {
+          kapalId: pusatId,
+          itemId: item.id,
+          tipe: "MASUK",
+          jumlah: stokPusat,
+          refType: "TEST-SEED",
+          userId: gudangPusat.id,
+          clientUuid: randomUUID(),
+        },
+      });
+    }
+    const stokKapalA = opts.stokKapalA ?? 0;
+    if (stokKapalA > 0) {
+      await db.stockMovement.create({
+        data: {
+          kapalId: kapalAId,
+          itemId: item.id,
+          tipe: "MASUK",
+          jumlah: stokKapalA,
+          refType: "TEST-SEED",
+          userId: pemintaA1.id,
+          clientUuid: randomUUID(),
+        },
+      });
+    }
+    return item.id;
+  }
+
+  test("Fase 3: pengiriman parsial bertahap + penerimaan parsial + tutup dengan selisih", async () => {
+    const partialItemId = await mkPusatItem("PTL", { stokPusat: 20 });
+
+    const create = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Pengiriman bertahap QA9",
+        items: [{ item_id: partialItemId, jumlah: 10 }],
+      }),
+      pemintaA1,
+    );
+    expect(create.status).toBe("SUCCESS");
+    trackRequest(create);
+    const requestId = create.entity_id ?? "";
+
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_GUDANG_CHECK", {
+            request_id: requestId,
+            perlu_pengadaan: false,
+            catatan_gudang: "Stok cukup QA9",
+          }),
+          gudangPusat,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_APPROVE", {
+            request_id: requestId,
+            keputusan: "DISETUJUI",
+            catatan: "Disetujui QA9",
+          }),
+          approver,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+
+    // Kirim sebagian 4 dari 10: status tetap DISETUJUI (sisa menunggu).
+    const ship1 = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: requestId,
+        nomor_pengiriman: `SPG-PTL1-${suffix}`,
+        items: [{ item_id: partialItemId, jumlah: 4 }],
+      }),
+      gudangPusat,
+    );
+    expect(ship1.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(partialItemId, pusatId)).toBe(16);
+    let stored = await db.goodsRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        status: true,
+        items: { select: { jumlahDikeluarkan: true, jumlahDiterima: true } },
+      },
+    });
+    expect(stored?.status).toBe("DISETUJUI");
+    expect(stored?.items[0].jumlahDikeluarkan).toBe(4);
+
+    // Kirim lanjutan 6: kini tuntas terkirim -> DIKELUARKAN.
+    const ship2 = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: requestId,
+        nomor_pengiriman: `SPG-PTL2-${suffix}`,
+        items: [{ item_id: partialItemId, jumlah: 6 }],
+      }),
+      gudangPusat,
+    );
+    expect(ship2.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(partialItemId, pusatId)).toBe(10);
+    stored = await db.goodsRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        status: true,
+        items: { select: { jumlahDikeluarkan: true, jumlahDiterima: true } },
+      },
+    });
+    expect(stored?.status).toBe("DIKELUARKAN");
+    expect(stored?.items[0].jumlahDikeluarkan).toBe(10);
+
+    // Tidak bisa kirim lagi (sisa 0).
+    const ship3 = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: requestId,
+        items: [{ item_id: partialItemId, jumlah: 1 }],
+      }),
+      gudangPusat,
+    );
+    expect(ship3.status).toBe("CONFLICT");
+
+    // Terima parsial 3: belum SELESAI, stok kapal += 3.
+    const recv1 = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", {
+        request_id: requestId,
+        items: [{ item_id: partialItemId, jumlah_diterima: 3 }],
+      }),
+      pemintaA2,
+    );
+    expect(recv1.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(3);
+    stored = await db.goodsRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        status: true,
+        items: {
+          select: { jumlahDikeluarkan: true, jumlahDiterima: true },
+        },
+      },
+    });
+    expect(stored?.status).toBe("DIKELUARKAN");
+    expect(stored?.items[0].jumlahDiterima).toBe(3);
+
+    // Terima melebihi sisa terkirim-belumsampai (7) ditolak.
+    const overRecv = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", {
+        request_id: requestId,
+        items: [{ item_id: partialItemId, jumlah_diterima: 8 }],
+      }),
+      pemintaA1,
+    );
+    expect(overRecv.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(3);
+
+    // Terima 5 lalu tutup dengan selisih 2: SELESAI, selisih di audit.
+    const recv2 = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", {
+        request_id: requestId,
+        items: [{ item_id: partialItemId, jumlah_diterima: 5 }],
+        selesaikan_dengan_selisih: true,
+      }),
+      pemintaA1,
+    );
+    expect(recv2.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(8);
+    const storedFinal = await db.goodsRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        status: true,
+        diterimaPada: true,
+        items: { select: { jumlahDiterima: true } },
+      },
+    });
+    expect(storedFinal?.status).toBe("SELESAI");
+    expect(storedFinal?.diterimaPada).not.toBeNull();
+    expect(storedFinal?.items[0].jumlahDiterima).toBe(8);
+
+    const audits = await db.auditLog.findMany({
+      where: {
+        entityType: "REQUEST",
+        entityId: requestId,
+        action: "REQUEST_RECEIPT_CONFIRMED",
+      },
+      orderBy: { createdAt: "asc" },
+      select: { metadata: true },
+    });
+    const lastMeta = audits[audits.length - 1].metadata as {
+      selisih: { kode: string; selisih: number }[];
+      selesaikanDenganSelisih: boolean;
+    };
+    expect(lastMeta.selesaikanDenganSelisih).toBe(true);
+    expect(lastMeta.selisih).toHaveLength(1);
+    expect(lastMeta.selisih[0].selisih).toBe(2);
+  });
+
+  test("Fase 3: departemen — peminta ENGINE hanya boleh order/pakai ENGINE+UMUM", async () => {
+    const engineItemId = await mkPusatItem("ENG", {
+      departemen: "ENGINE",
+      stokPusat: 5,
+      stokKapalA: 3,
+    });
+    const deckItemId = await mkPusatItem("DCK", {
+      departemen: "DECK",
+      stokPusat: 5,
+      stokKapalA: 3,
+    });
+    const pemintaEngine = { ...pemintaA1, departemen: "ENGINE" };
+
+    const deckOrder = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Coba order deck QA9",
+        items: [{ item_id: deckItemId, jumlah: 1 }],
+      }),
+      pemintaEngine,
+    );
+    expect(deckOrder.status).toBe("CONFLICT");
+
+    const engineOrder = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Order engine QA9",
+        items: [{ item_id: engineItemId, jumlah: 1 }],
+      }),
+      pemintaEngine,
+    );
+    expect(engineOrder.status).toBe("SUCCESS");
+    trackRequest(engineOrder);
+
+    const deckConsume = await runOp(
+      makeOp("VESSEL_CONSUME", {
+        item_id: deckItemId,
+        jumlah: 1,
+        keperluan: "Coba pakai deck QA9",
+        dipakai_oleh: "Kru Engine QA9",
+      }),
+      pemintaEngine,
+    );
+    expect(deckConsume.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(deckItemId, kapalAId)).toBe(3);
+
+    const engineConsume = await runOp(
+      makeOp("VESSEL_CONSUME", {
+        item_id: engineItemId,
+        jumlah: 1,
+        keperluan: "Pakai engine QA9",
+        dipakai_oleh: "Masinis QA9",
+      }),
+      pemintaEngine,
+    );
+    expect(engineConsume.status).toBe("SUCCESS");
+
+    // Peminta tanpa departemen (semua) tetap boleh memakai barang deck.
+    const deckConsumeAny = await runOp(
+      makeOp("VESSEL_CONSUME", {
+        item_id: deckItemId,
+        jumlah: 1,
+        keperluan: "Pakai deck QA9",
+        dipakai_oleh: "ABK Deck QA9",
+      }),
+      pemintaA2,
+    );
+    expect(deckConsumeAny.status).toBe("SUCCESS");
+  });
+
+  test("Fase 3: kedaluwarsa & nomor batch pada barang masuk memperbarui item", async () => {
+    const expiryItemId = await mkPusatItem("EXP", { stokPusat: 2 });
+    const before = await stockLib.getStock(expiryItemId, pusatId);
+    const receipt = await runOp(
+      makeOp("GOODS_RECEIPT_CREATE", {
+        nomor_surat: `QA9-EXP-${suffix}`,
+        tanggal: "2026-12-13",
+        pengirim: "PT QA9 Exp",
+        items: [
+          {
+            item_id: expiryItemId,
+            jumlah: 4,
+            nomor_batch: "LOT-QA9-1",
+            tanggal_kedaluwarsa: "2027-06-30",
+          },
+        ],
+      }),
+      gudangPusat,
+    );
+    expect(receipt.status).toBe("SUCCESS");
+    if (receipt.entity_id) receiptIds.push(receipt.entity_id);
+    if (receipt.nomor) nomors.push(receipt.nomor);
+    expect(await stockLib.getStock(expiryItemId, pusatId)).toBe(before + 4);
+
+    const lines = await db.goodsReceiptItem.findMany({
+      where: { receiptId: receipt.entity_id ?? "", itemId: expiryItemId },
+      select: { nomorBatch: true, tanggalKedaluwarsa: true },
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0].nomorBatch).toBe("LOT-QA9-1");
+    expect(lines[0].tanggalKedaluwarsa?.toISOString().slice(0, 10)).toBe(
+      "2027-06-30",
+    );
+    const itemNow = await db.item.findUnique({
+      where: { id: expiryItemId },
+      select: { tanggalKedaluwarsa: true },
+    });
+    expect(itemNow?.tanggalKedaluwarsa?.toISOString().slice(0, 10)).toBe(
+      "2027-06-30",
+    );
+  });
+
+  test("Fase 3: peminjaman tools tercatat tanpa mengubah ledger; kembali menutup pinjaman", async () => {
+    const toolItemId = await mkPusatItem("TOL", { stokKapalA: 2 });
+
+    const loan1 = await runOp(
+      makeOp("TOOL_LOAN_CREATE", {
+        item_id: toolItemId,
+        dipinjam_oleh: "Masinis Jaga QA9",
+        keperluan: "Perbaikan pompa QA9",
+      }),
+      pemintaA1,
+    );
+    expect(loan1.status).toBe("SUCCESS");
+    const loan1Id = loan1.entity_id ?? "";
+
+    const loan2 = await runOp(
+      makeOp("TOOL_LOAN_CREATE", {
+        item_id: toolItemId,
+        dipinjam_oleh: "ABK Deck QA9",
+      }),
+      pemintaA2,
+    );
+    expect(loan2.status).toBe("SUCCESS");
+
+    // Kedua tool sedang dipinjam: tidak ada yang tersedia lagi.
+    const loan3 = await runOp(
+      makeOp("TOOL_LOAN_CREATE", {
+        item_id: toolItemId,
+        dipinjam_oleh: "Kru Ketiga QA9",
+      }),
+      pemintaA1,
+    );
+    expect(loan3.status).toBe("CONFLICT");
+
+    // Ledger stok kapal TIDAK berubah oleh peminjaman.
+    expect(await stockLib.getStock(toolItemId, kapalAId)).toBe(2);
+
+    // Gudang pusat tidak dapat meminjamkan (kapal operasional saja).
+    const wrongRole = await runOp(
+      makeOp("TOOL_LOAN_CREATE", {
+        item_id: toolItemId,
+        dipinjam_oleh: "Petugas Pusat QA9",
+      }),
+      gudangPusat,
+    );
+    expect(wrongRole.status).toBe("CONFLICT");
+
+    // Kapal lain tidak dapat mengembalikan pinjaman Kapal A.
+    const wrongShipReturn = await runOp(
+      makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
+      pemintaB,
+    );
+    expect(wrongShipReturn.status).toBe("CONFLICT");
+
+    const returned = await runOp(
+      makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
+      pemintaA2,
+    );
+    expect(returned.status).toBe("SUCCESS");
+    const loanRow = await db.toolLoan.findUnique({
+      where: { id: loan1Id },
+      select: { tanggalKembali: true },
+    });
+    expect(loanRow?.tanggalKembali).not.toBeNull();
+
+    // Kembali lagi -> CONFLICT (sudah kembali).
+    const returnedAgain = await runOp(
+      makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
+      pemintaA1,
+    );
+    expect(returnedAgain.status).toBe("CONFLICT");
+
+    // Setelah satu kembali, tool yang sama dapat dipinjam lagi.
+    const loanAgain = await runOp(
+      makeOp("TOOL_LOAN_CREATE", {
+        item_id: toolItemId,
+        dipinjam_oleh: "Masinis Jaga QA9",
+      }),
+      pemintaA1,
+    );
+    expect(loanAgain.status).toBe("SUCCESS");
+  });
+
+  test("Fase 3: transfer stok antar-kapal & retur ke pusat berpasangan dalam satu transaksi", async () => {
+    const transferItemId = await mkPusatItem("TRF", {
+      stokPusat: 1,
+      stokKapalA: 6,
+    });
+
+    const toB = await runOp(
+      makeOp("STOCK_TRANSFER", {
+        item_id: transferItemId,
+        jumlah: 2,
+        tujuan_kapal_id: kapalBId,
+        keperluan: "Pinjam antar kapal QA9",
+      }),
+      pemintaA1,
+    );
+    expect(toB.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(4);
+    expect(await stockLib.getStock(transferItemId, kapalBId)).toBe(2);
+    expect(await stockLib.getStock(transferItemId, pusatId)).toBe(1);
+
+    const pair = await db.stockMovement.findMany({
+      where: { itemId: transferItemId, refType: "TRANSFER" },
+      select: { kapalId: true, tipe: true },
+    });
+    expect(pair).toHaveLength(2);
+
+    // Retur ke Gudang Pusat menambah saldo pusat pada transaksi yang sama.
+    const toPusat = await runOp(
+      makeOp("STOCK_TRANSFER", {
+        item_id: transferItemId,
+        jumlah: 1,
+        tujuan_kapal_id: pusatId,
+        keperluan: "Retur kelebihan QA9",
+      }),
+      pemintaA1,
+    );
+    expect(toPusat.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(3);
+    expect(await stockLib.getStock(transferItemId, pusatId)).toBe(2);
+
+    // Melebihi stok kapal ditolak; tujuan = kapal sendiri ditolak.
+    const over = await runOp(
+      makeOp("STOCK_TRANSFER", {
+        item_id: transferItemId,
+        jumlah: 99,
+        tujuan_kapal_id: kapalBId,
+      }),
+      pemintaA1,
+    );
+    expect(over.status).toBe("CONFLICT");
+    const selfDest = await runOp(
+      makeOp("STOCK_TRANSFER", {
+        item_id: transferItemId,
+        jumlah: 1,
+        tujuan_kapal_id: kapalAId,
+      }),
+      pemintaA1,
+    );
+    expect(selfDest.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(3);
+  });
+
+  test("Fase 3: opname kapal oleh peminta — hitung stok kapalnya, posting oleh pembuat sesi", async () => {
+    const shipItemId = await mkPusatItem("SOP", {
+      stokPusat: 5,
+      stokKapalA: 7,
+    });
+
+    const created = await runOp(
+      makeOp("STOCKTAKE_CREATE", { notes: "Opname kapal QA9" }),
+      pemintaA1,
+    );
+    expect(created.status).toBe("SUCCESS");
+    const sessionId = created.entity_id ?? "";
+    if (sessionId) sessionIds.push(sessionId);
+    if (created.nomor) nomors.push(created.nomor);
+
+    const session = await db.stocktakeSession.findUniqueOrThrow({
+      where: { id: sessionId },
+      select: {
+        kapalId: true,
+        items: { select: { itemId: true, systemQtySnapshot: true } },
+      },
+    });
+    expect(session.kapalId).toBe(kapalAId);
+    const target = session.items.find((row) => row.itemId === shipItemId);
+    expect(target?.systemQtySnapshot).toBe(7);
+
+    // Fisik kurang 2 dari sistem.
+    expect(
+      (
+        await runOp(
+          makeOp("STOCKTAKE_SAVE_COUNTS", {
+            session_id: sessionId,
+            entries: session.items.map((row) => ({
+              item_id: row.itemId,
+              counted_qty:
+                row.itemId === shipItemId ? 5 : row.systemQtySnapshot,
+            })),
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("STOCKTAKE_SUBMIT", { session_id: sessionId }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("STOCKTAKE_APPROVE", {
+            session_id: sessionId,
+            keputusan: "DISETUJUI",
+            catatan: "Disetujui kantor QA9",
+          }),
+          approver,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+
+    // Kru kapal lain (bukan pembuat) tidak boleh memposting sesi ini.
+    const wrongPoster = await runOp(
+      makeOp("STOCKTAKE_POST", { session_id: sessionId }),
+      pemintaA2,
+    );
+    expect(wrongPoster.status).toBe("CONFLICT");
+
+    const posted = await runOp(
+      makeOp("STOCKTAKE_POST", { session_id: sessionId }),
+      pemintaA1,
+    );
+    expect(posted.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(shipItemId, kapalAId)).toBe(5);
+    expect(await stockLib.getStock(shipItemId, pusatId)).toBe(5);
+
+    const adjustments = await db.stockMovement.findMany({
+      where: { refId: sessionId, refType: "STOCKTAKE" },
+      select: { kapalId: true, tipe: true, itemId: true },
+    });
+    const mine = adjustments.filter((row) => row.itemId === shipItemId);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].kapalId).toBe(kapalAId);
   });
 });

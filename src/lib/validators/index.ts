@@ -32,6 +32,11 @@ export const createUserSchema = z.object({
     .transform((value) => value.toLowerCase()),
   password: z.string().min(6, "Kata sandi minimal 6 karakter."),
   role: z.enum(ROLES),
+  // Departemen pengguna PEMINTA (Fase 3): ENGINE/DECK, kosong = semua.
+  departemen: z
+    .union([z.literal(""), z.enum(["ENGINE", "DECK"]), z.null()])
+    .transform((value) => (value === "" ? null : value))
+    .optional(),
   // Kapal tempat pengguna terikat. Kosong/null = global (hanya sah untuk
   // APPROVER/ADMIN; aturan role ini ditegakkan di handler bisnis).
   kapalId: z
@@ -81,6 +86,17 @@ export const itemFormSchema = z.object({
   // Maker part number untuk spare teknis (opsional, teks bebas).
   partNumber: z
     .union([z.literal(""), z.string().trim().min(1).max(60, "Part number maksimal 60 karakter.")])
+    .transform((value) => (value === "" ? null : value))
+    .optional(),
+  departemen: z.enum(["UMUM", "ENGINE", "DECK"]).optional(),
+  tanggalKedaluwarsa: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal kedaluwarsa harus berformat YYYY-MM-DD.")
+        .transform((value) => new Date(`${value}T00:00:00.000Z`)),
+    ])
     .transform((value) => (value === "" ? null : value))
     .optional(),
   stokMinimum: z.coerce

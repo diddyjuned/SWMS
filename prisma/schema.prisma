@@ -81,6 +81,7 @@ model Kapal {
   notifications     Notification[]
   auditLogs         AuditLog[]
   syncOperations    SyncOperation[]
+  toolLoans         ToolLoan[]
 
   @@map("kapals")
 }
@@ -93,6 +94,8 @@ model User {
   role         Role
   /// Null = global (lintas kapal), hanya untuk APPROVER/ADMIN.
   kapalId      String?  @map("kapal_id") @db.Uuid
+  /// Departemen pengguna PEMINTA: "ENGINE" | "DECK" | null (= semua).
+  departemen   String?  @map("departemen")
   aktif        Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -109,6 +112,7 @@ model User {
   receivedRequests    GoodsRequest[]     @relation("RequestReceiver")
   syncOperations      SyncOperation[]
   stocktakeSessions   StocktakeSession[] @relation("StocktakeCreator")
+  toolLoansCreated    ToolLoan[]         @relation("ToolLoanCreator")
   stocktakeApproved   StocktakeSession[] @relation("StocktakeApprover")
   stocktakeCounts     StocktakeItem[]    @relation("StocktakeCounter")
 
@@ -146,6 +150,10 @@ model Item {
   partNumber  String?  @map("part_number")
   /// URL publik foto produk di Supabase Storage bucket item-photos (opsional).
   fotoUrl     String?  @map("foto_url")
+  /// Departemen pemilik barang: "ENGINE" | "DECK" | "UMUM" (Fase 3).
+  departemen  String   @default("UMUM") @map("departemen")
+  /// Tanggal kedaluwarsa stok terkini menurut penerimaan terakhir (opsional).
+  tanggalKedaluwarsa DateTime? @db.Date @map("tanggal_kedaluwarsa")
   stokMinimum Int      @default(0) @map("stok_minimum")
   locationId  String?  @map("location_id") @db.Uuid
   aktif       Boolean  @default(true)
@@ -158,9 +166,11 @@ model Item {
   requestItems   RequestItem[]
   movements      StockMovement[]
   stocktakeItems StocktakeItem[]
+  toolLoans      ToolLoan[]
 
   @@unique([kapalId, kode])
   @@index([kapalId])
+  @@index([kapalId, departemen])
   @@index([kapalId, kodeImpa])
   @@index([kapalId, aktif])
   @@index([locationId])
@@ -195,6 +205,10 @@ model GoodsReceiptItem {
   receiptId String @map("receipt_id") @db.Uuid
   itemId    String @map("item_id") @db.Uuid
   jumlah    Int
+  /// Batch/lot dari penerimaan ini (opsional, teks bebas).
+  nomorBatch String? @map("nomor_batch")
+  /// Kedaluwarsa batch penerimaan ini (opsional).
+  tanggalKedaluwarsa DateTime? @db.Date @map("tanggal_kedaluwarsa")
 
   receipt GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   item    Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -254,6 +268,8 @@ model RequestItem {
   itemId            String @map("item_id") @db.Uuid
   jumlahDiminta     Int    @map("jumlah_diminta")
   jumlahDikeluarkan Int    @default(0) @map("jumlah_dikeluarkan")
+  /// Kumulatif diterima di kapal (Fase 3: penerimaan parsial/selisih).
+  jumlahDiterima    Int    @default(0) @map("jumlah_diterima")
 
   request GoodsRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   item    Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -434,4 +450,29 @@ model StocktakeItem {
   @@unique([sessionId, itemId])
   @@index([itemId])
   @@map("stocktake_items")
+}
+
+/// Peminjaman tools (Fase 3): pencatatan pinjam-kembali di luar ledger stok —
+/// tools tetap milik lokasi (kapal/pusat), tidak memotong saldo ledger.
+model ToolLoan {
+  id               String    @id @default(uuid()) @db.Uuid
+  kapalId          String    @map("kapal_id") @db.Uuid
+  itemId           String    @map("item_id") @db.Uuid
+  dipinjamOleh     String    @map("dipinjam_oleh")
+  keperluan        String?
+  tanggalPinjam    DateTime  @default(now()) @map("tanggal_pinjam")
+  tanggalKembali   DateTime? @map("tanggal_kembali")
+  keteranganKembali String?  @map("keterangan_kembali")
+  createdById      String    @map("created_by") @db.Uuid
+  clientUuid       String    @unique @map("client_uuid") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  kapal     Kapal @relation(fields: [kapalId], references: [id], onDelete: Restrict)
+  item      Item  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  createdBy User  @relation("ToolLoanCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([kapalId, tanggalKembali])
+  @@index([itemId, tanggalKembali])
+  @@map("tool_loans")
 }

@@ -138,7 +138,8 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
   }
 
   const isOwnerGudang =
-    user.role === "GUDANG" && session.creator.id === user.id;
+    (user.role === "GUDANG" || user.role === "PEMINTA") &&
+    session.creator.id === user.id;
   const isAdmin = user.role === "ADMIN";
   const isApprover = user.role === "APPROVER";
   const approverVisibleStatuses: StocktakeStatus[] = [

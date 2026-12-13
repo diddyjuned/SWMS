@@ -47,6 +47,8 @@ export default function GoodsReceiptForm({
     const formData = new FormData(event.currentTarget);
     const itemIds = formData.getAll("itemId").map(String);
     const quantities = formData.getAll("jumlah").map(String);
+    const batches = formData.getAll("nomorBatch").map(String);
+    const expiries = formData.getAll("tanggalKedaluwarsa").map(String);
     const foto = formData.get("foto");
     const file =
       foto instanceof File && foto.size > 0 ? foto : null;
@@ -61,6 +63,8 @@ export default function GoodsReceiptForm({
         items: itemIds.map((itemId, index) => ({
           item_id: itemId,
           jumlah: Number(quantities[index] ?? 0),
+          nomor_batch: batches[index]?.trim() || null,
+          tanggal_kedaluwarsa: expiries[index]?.trim() || null,
         })),
       },
       file,
@@ -203,6 +207,30 @@ export default function GoodsReceiptForm({
                 min={1}
                 step={1}
                 defaultValue={1}
+                className={inputClass}
+              />
+            </div>
+            <div className="w-36">
+              <label htmlFor={`nomorBatch-${index}`} className={labelClass}>
+                No. batch (ops.)
+              </label>
+              <input
+                id={`nomorBatch-${index}`}
+                name="nomorBatch"
+                type="text"
+                maxLength={40}
+                placeholder="Lot/batch"
+                className={inputClass}
+              />
+            </div>
+            <div className="w-40">
+              <label htmlFor={`tanggalKedaluwarsa-${index}`} className={labelClass}>
+                Kedaluwarsa (ops.)
+              </label>
+              <input
+                id={`tanggalKedaluwarsa-${index}`}
+                name="tanggalKedaluwarsa"
+                type="date"
                 className={inputClass}
               />
             </div>

@@ -14,6 +14,9 @@ export const OPERATION_TYPES = [
   "REQUEST_ISSUE",
   "REQUEST_CONFIRM_RECEIPT",
   "VESSEL_CONSUME",
+  "TOOL_LOAN_CREATE",
+  "TOOL_LOAN_RETURN",
+  "STOCK_TRANSFER",
   "EMERGENCY_OUTBOUND",
   "EMERGENCY_REVIEW",
   "NOTIFICATION_MARK_READ",
@@ -79,7 +82,18 @@ export const goodsReceiptPayloadSchema = z.object({
   catatan: z.string().trim().nullable().optional(),
   foto_data_url: z.string().optional(),
   items: z
-    .array(syncItemSchema.extend({ jumlah: z.coerce.number().int().positive() }))
+    .array(
+      syncItemSchema.extend({
+        jumlah: z.coerce.number().int().positive(),
+        nomor_batch: z.string().trim().max(40, "Nomor batch maksimal 40 karakter.").nullable().optional(),
+        tanggal_kedaluwarsa: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal kedaluwarsa harus YYYY-MM-DD.")
+          .transform((value) => new Date(`${value}T00:00:00.000Z`))
+          .nullable()
+          .optional(),
+      }),
+    )
     .min(1, "Minimal satu item."),
 });
 
@@ -131,6 +145,36 @@ export const vesselConsumePayloadSchema = z.object({
   keperluan: z.string().trim().min(3, "Keperluan minimal 3 karakter."),
   nama_mesin: z.string().trim().max(100, "Nama mesin maksimal 100 karakter.").nullable().optional(),
   dipakai_oleh: z.string().trim().min(2, "Nama pemakai wajib diisi."),
+});
+
+export const confirmReceiptPayloadSchema = requestRefSchema.extend({
+  items: z
+    .array(
+      z.object({
+        item_id: z.uuid(),
+        jumlah_diterima: z.coerce.number().int().min(0),
+      }),
+    )
+    .optional(),
+  selesaikan_dengan_selisih: z.boolean().optional(),
+});
+
+export const toolLoanCreatePayloadSchema = z.object({
+  item_id: z.uuid(),
+  dipinjam_oleh: z.string().trim().min(2, "Nama peminjam wajib diisi."),
+  keperluan: z.string().trim().max(300, "Keperluan maksimal 300 karakter.").nullable().optional(),
+});
+
+export const toolLoanReturnPayloadSchema = z.object({
+  loan_id: z.uuid(),
+  keterangan_kembali: z.string().trim().max(300, "Keterangan maksimal 300 karakter.").nullable().optional(),
+});
+
+export const stockTransferPayloadSchema = z.object({
+  item_id: z.uuid(),
+  jumlah: z.coerce.number().int().positive(),
+  tujuan_kapal_id: z.uuid(),
+  keperluan: z.string().trim().max(300, "Keperluan maksimal 300 karakter.").nullable().optional(),
 });
 
 export const notificationMarkReadPayloadSchema = z.object({

@@ -142,18 +142,32 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
         />
       </section>
 
-      {request.status === "DIKELUARKAN" ? (
+      {request.items.some(
+        (row) => row.jumlahDikeluarkan - row.jumlahDiterima > 0,
+      ) ? (
         <Card className="border-emerald-200 dark:border-emerald-900">
           <CardHeader className="border-b border-border p-5">
             <CardTitle className="text-base">Konfirmasi Penerimaan</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 p-5">
             <p className="text-sm text-secondary dark:text-slate-400">
-              Barang sudah dikirim Gudang Pusat. Periksa barang yang diterima
-              di kapal, lalu konfirmasi di bawah ini — stok kapal akan
-              bertambah otomatis.
+              Sebagian atau seluruh barang sudah dikirim Gudang Pusat.
+              Periksa yang benar-benar tiba di kapal, lalu konfirmasi —
+              stok kapal akan bertambah sesuai jumlah diterima.
             </p>
-            <ConfirmReceiptButton userId={user.id} requestId={request.id} />
+            <ConfirmReceiptButton
+              userId={user.id}
+              requestId={request.id}
+              rows={request.items.map((row) => ({
+                itemId: row.item.id,
+                nama: row.item.nama,
+                kode: row.item.kode,
+                satuan: row.item.satuan,
+                sisaBelumDiterima:
+                  row.jumlahDikeluarkan - row.jumlahDiterima,
+                jumlahDikirim: row.jumlahDikeluarkan,
+              }))}
+            />
           </CardContent>
         </Card>
       ) : request.status === "DISETUJUI" ? (

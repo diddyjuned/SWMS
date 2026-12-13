@@ -16,6 +16,8 @@ export interface ItemFormValues {
   kodeImpa: string | null;
   partNumber: string | null;
   fotoUrl: string | null;
+  departemen: string;
+  tanggalKedaluwarsa: string | null;
   stokMinimum: number;
   locationId: string | null;
 }
@@ -78,6 +80,8 @@ export default function ItemForm({
       kategori: String(formData.get("kategori") ?? ""),
       kodeImpa: String(formData.get("kodeImpa") ?? ""),
       partNumber: String(formData.get("partNumber") ?? ""),
+      departemen: String(formData.get("departemen") ?? "UMUM"),
+      tanggalKedaluwarsa: String(formData.get("tanggalKedaluwarsa") ?? ""),
       stokMinimum: Number(formData.get("stokMinimum") ?? 0),
       locationId: String(formData.get("locationId") ?? ""),
     };
@@ -246,6 +250,28 @@ export default function ItemForm({
           ) : null}
         </div>
       </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Departemen" htmlFor="departemen" hint="Peminta terikat departemen hanya melihat departemennya + UMUM.">
+          <Select
+            id="departemen"
+            name="departemen"
+            defaultValue={values?.departemen ?? "UMUM"}
+          >
+            <option value="UMUM">Umum (semua)</option>
+            <option value="ENGINE">Engine</option>
+            <option value="DECK">Deck</option>
+          </Select>
+        </Field>
+        <Field label="Tanggal kedaluwarsa" htmlFor="tanggalKedaluwarsa" hint="Stok saat ini (opsional)">
+          <Input
+            id="tanggalKedaluwarsa"
+            name="tanggalKedaluwarsa"
+            type="date"
+            defaultValue={values?.tanggalKedaluwarsa ?? ""}
+          />
+        </Field>
+      </div>
 
       <Field label="Lokasi rak" htmlFor="locationId">
         <Select

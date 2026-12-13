@@ -52,6 +52,7 @@ export function CreateUserForm({
         username: String(formData.get("username") ?? ""),
         password: String(formData.get("password") ?? ""),
         role: String(formData.get("role") ?? "PEMINTA"),
+        departemen: String(formData.get("departemen") ?? ""),
         kapalId: fixedKapalId ?? String(formData.get("kapalId") ?? ""),
       },
     });
@@ -97,6 +98,19 @@ export function CreateUserForm({
             </option>
           ))}
         </select>
+      </div>
+      <div>
+        <label htmlFor="departemen" className={labelClass}>
+          Departemen (PEMINTA)
+        </label>
+        <select id="departemen" name="departemen" defaultValue="" className={inputClass}>
+          <option value="">Semua departemen</option>
+          <option value="ENGINE">Engine</option>
+          <option value="DECK">Deck</option>
+        </select>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Kosong = bisa mengorder/memakai barang semua departemen + Umum.
+        </p>
       </div>
       {fixedKapalLabel ? (
         <p className="text-sm text-slate-600 dark:text-slate-300">

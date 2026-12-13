@@ -91,6 +91,8 @@ async function BarangContent({ searchParams }: PageProps) {
       kodeImpa: true,
       partNumber: true,
       fotoUrl: true,
+      departemen: true,
+      tanggalKedaluwarsa: true,
       stokMinimum: true,
       aktif: true,
       location: { select: { kode: true, nama: true } },
@@ -219,6 +221,12 @@ async function BarangContent({ searchParams }: PageProps) {
                       {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
                       {item.partNumber ? ` · PN ${item.partNumber}` : ""}
                       {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
+                    </p>
+                    <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
+                      Departemen: {item.departemen}
+                      {item.tanggalKedaluwarsa
+                        ? ` · Kedaluwarsa ${item.tanggalKedaluwarsa.toISOString().slice(0, 10)}`
+                        : ""}
                     </p>
                     <div className="mt-1 md:hidden">
                       <ItemLocation location={item.location} />

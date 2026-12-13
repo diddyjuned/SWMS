@@ -32,6 +32,11 @@ export function calculateStock(movements: StockMovementLike[]): number {
   }, 0);
 }
 
+/** Batas "mendekati kedaluwarsa" (default 30 hari dari sekarang, request-time). */
+export function expiryHorizon(days = 30): Date {
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+}
+
 /** Label manusiawi untuk `refType` movement pada tampilan (CSV tetap kode mentah). */
 export function movementRefLabel(refType: string | null | undefined): string {
   switch (refType) {
@@ -49,6 +54,8 @@ export function movementRefLabel(refType: string | null | undefined): string {
       return "Stok opname";
     case "STOK_AWAL":
       return "Stok awal";
+    case "TRANSFER":
+      return "Transfer antar-lokasi";
     default:
       return refType ?? "";
   }
@@ -118,6 +125,8 @@ export interface KapalStockRow {
   kodeImpa: string | null;
   partNumber: string | null;
   fotoUrl: string | null;
+  departemen: string;
+  tanggalKedaluwarsa: Date | null;
   stokMinimum: number;
   aktif: boolean;
   stock: number;
@@ -158,6 +167,8 @@ export async function getKapalStockList(
         kodeImpa: true,
         partNumber: true,
         fotoUrl: true,
+        departemen: true,
+        tanggalKedaluwarsa: true,
         stokMinimum: true,
         aktif: true,
       },
@@ -179,6 +190,8 @@ export async function getKapalStockList(
       kodeImpa: item.kodeImpa,
       partNumber: item.partNumber,
       fotoUrl: item.fotoUrl,
+      departemen: item.departemen,
+      tanggalKedaluwarsa: item.tanggalKedaluwarsa,
       stokMinimum: item.stokMinimum,
       aktif: item.aktif,
       stock: stocks.get(itemId) ?? 0,

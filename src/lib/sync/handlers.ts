@@ -52,6 +52,10 @@ import {
   userCreatePayloadSchema,
   userTogglePayloadSchema,
   vesselConsumePayloadSchema,
+  confirmReceiptPayloadSchema,
+  toolLoanCreatePayloadSchema,
+  toolLoanReturnPayloadSchema,
+  stockTransferPayloadSchema,
   type OperationType,
   type SyncOperationInput,
 } from "./schemas";
@@ -87,6 +91,9 @@ export const OPERATION_ROLES: Record<OperationType, Role[]> = {
   REQUEST_ISSUE: ["GUDANG"],
   REQUEST_CONFIRM_RECEIPT: ["PEMINTA"],
   VESSEL_CONSUME: ["PEMINTA"],
+  TOOL_LOAN_CREATE: ["PEMINTA"],
+  TOOL_LOAN_RETURN: ["PEMINTA"],
+  STOCK_TRANSFER: ["PEMINTA"],
   EMERGENCY_OUTBOUND: ["GUDANG"],
   EMERGENCY_REVIEW: ["APPROVER", "ADMIN"],
   NOTIFICATION_MARK_READ: ["PEMINTA", "GUDANG", "APPROVER", "ADMIN"],
@@ -102,12 +109,12 @@ export const OPERATION_ROLES: Record<OperationType, Role[]> = {
   USER_TOGGLE_ACTIVE: ["ADMIN"],
   KAPAL_CREATE: ["ADMIN"],
   KAPAL_TOGGLE_ACTIVE: ["ADMIN"],
-  STOCKTAKE_CREATE: ["GUDANG"],
-  STOCKTAKE_SAVE_COUNTS: ["GUDANG"],
-  STOCKTAKE_SUBMIT: ["GUDANG"],
+  STOCKTAKE_CREATE: ["GUDANG", "PEMINTA"],
+  STOCKTAKE_SAVE_COUNTS: ["GUDANG", "PEMINTA"],
+  STOCKTAKE_SUBMIT: ["GUDANG", "PEMINTA"],
   STOCKTAKE_APPROVE: ["APPROVER"],
-  STOCKTAKE_POST: ["GUDANG"],
-  STOCKTAKE_CANCEL: ["GUDANG", "ADMIN"],
+  STOCKTAKE_POST: ["GUDANG", "PEMINTA"],
+  STOCKTAKE_CANCEL: ["GUDANG", "PEMINTA", "ADMIN"],
 };
 
 export class BusinessConflict extends Error {
@@ -284,10 +291,11 @@ async function assertItemsFromPusat(
   tx: Prisma.TransactionClient,
   itemIds: string[],
   pusatId: string,
+  userDepartemen?: string | null,
 ): Promise<void> {
   const items = await tx.item.findMany({
     where: { id: { in: itemIds }, aktif: true },
-    select: { id: true, kapalId: true },
+    select: { id: true, kode: true, kapalId: true, departemen: true },
   });
   if (
     items.length !== itemIds.length ||
@@ -296,6 +304,17 @@ async function assertItemsFromPusat(
     throw new BusinessConflict(
       "Sebagian barang bukan dari katalog Gudang Pusat atau sedang nonaktif.",
     );
+  }
+  if (userDepartemen) {
+    const blocked = items.find(
+      (item) =>
+        item.departemen !== "UMUM" && item.departemen !== userDepartemen,
+    );
+    if (blocked) {
+      throw new BusinessConflict(
+        `Barang ${blocked.kode} bukan departemen ${userDepartemen} Anda.`,
+      );
+    }
   }
 }
 
@@ -464,13 +483,37 @@ async function dispatchOperation(
         },
         select: { id: true },
       });
+      const batchByItem = new Map<
+        string,
+        { nomorBatch: string | null; tanggalKedaluwarsa: Date | null }
+      >();
+      for (const row of parsed.items) {
+        if (!batchByItem.has(row.item_id)) {
+          batchByItem.set(row.item_id, {
+            nomorBatch: row.nomor_batch || null,
+            tanggalKedaluwarsa: row.tanggal_kedaluwarsa ?? null,
+          });
+        }
+      }
       await tx.goodsReceiptItem.createMany({
         data: itemIds.map((itemId) => ({
           receiptId: receipt.id,
           itemId,
           jumlah: merged.get(itemId) ?? 0,
+          nomorBatch: batchByItem.get(itemId)?.nomorBatch ?? null,
+          tanggalKedaluwarsa:
+            batchByItem.get(itemId)?.tanggalKedaluwarsa ?? null,
         })),
       });
+      for (const itemId of itemIds) {
+        const expiry = batchByItem.get(itemId)?.tanggalKedaluwarsa;
+        if (expiry) {
+          await tx.item.update({
+            where: { id: itemId },
+            data: { tanggalKedaluwarsa: expiry },
+          });
+        }
+      }
       await tx.stockMovement.createMany({
         data: itemIds.map((itemId) => ({
           kapalId,
@@ -517,7 +560,7 @@ async function dispatchOperation(
           "Order hanya dapat dibuat akun PEMINTA kapal operasional.",
         );
       }
-      await assertItemsFromPusat(tx, itemIds, pusat.id);
+      await assertItemsFromPusat(tx, itemIds, pusat.id, user.departemen);
       await assertActiveKapal(tx, user.kapalId);
       const kapalId = user.kapalId;
       const shipKapal = await tx.kapal.findUnique({
@@ -817,6 +860,9 @@ async function dispatchOperation(
           pemintaId: true,
           perluPengadaan: true,
           gudangCheckedAt: true,
+          nomorPengiriman: true,
+          catatanPengiriman: true,
+          dikirimPada: true,
           items: {
             select: {
               itemId: true,
@@ -832,9 +878,14 @@ async function dispatchOperation(
       }
       const pusat = await getPusatOrConflict(tx);
       assertOrderAccess(user, request.kapalId, pusat.id);
-      // Model B: REQUEST_ISSUE adalah pengiriman Gudang Pusat → kapal dan
-      // selalu wajib sudah DISETUJUI kantor (tidak ada jalur langsung).
-      if (request.status !== "DISETUJUI") {
+      // Model B + Fase 3: REQUEST_ISSUE adalah pengiriman Gudang Pusat →
+      // kapal, wajib sudah disetujui kantor. Pengiriman boleh bertahap:
+      // status DISETUJUI (sebagian terkirim) atau DIKELUARKAN (lanjutan)
+      // sama-sama menerima pengiriman berikutnya sampai sisa habis.
+      if (
+        request.status !== "DISETUJUI" &&
+        request.status !== "DIKELUARKAN"
+      ) {
         throw new BusinessConflict(
           `Permintaan berstatus ${request.status}, belum dapat dikirim.`,
         );
@@ -920,13 +971,20 @@ async function dispatchOperation(
           data: { jumlahDikeluarkan: { increment: row.jumlah } },
         });
       }
+      const fullyShipped = request.items.every(
+        (item) =>
+          item.jumlahDikeluarkan + (merged.get(item.itemId) ?? 0) >=
+          item.jumlahDiminta,
+      );
       await tx.goodsRequest.update({
         where: { id: requestId },
         data: {
-          status: "DIKELUARKAN",
-          nomorPengiriman: parsed.nomor_pengiriman || null,
-          catatanPengiriman: parsed.catatan_pengiriman || null,
-          dikirimPada: new Date(),
+          status: fullyShipped ? "DIKELUARKAN" : "DISETUJUI",
+          nomorPengiriman:
+            parsed.nomor_pengiriman || request.nomorPengiriman || null,
+          catatanPengiriman:
+            parsed.catatan_pengiriman || request.catatanPengiriman || null,
+          dikirimPada: request.dikirimPada ?? new Date(),
         },
       });
       await tx.auditLog.create({
@@ -939,6 +997,7 @@ async function dispatchOperation(
           metadata: {
             nomor: request.nomor,
             nomorPengiriman: parsed.nomor_pengiriman || null,
+            pengirimanSebagian: !fullyShipped,
             items: issuedMeta,
             issueClientUuid: op.client_uuid,
           },
@@ -950,7 +1009,9 @@ async function dispatchOperation(
           data: shipPeminta.map((peminta) => ({
             kapalId: request.kapalId,
             userId: peminta.id,
-            pesan: `Pengiriman order ${request.nomor} sudah dikirim dari Gudang Pusat. Konfirmasi terima saat barang tiba di kapal.`,
+            pesan: fullyShipped
+              ? `Pengiriman order ${request.nomor} sudah dikirim dari Gudang Pusat. Konfirmasi terima saat barang tiba di kapal.`
+              : `Sebagian order ${request.nomor} sudah dikirim dari Gudang Pusat (pengiriman bertahap). Konfirmasi terima saat barang tiba di kapal.`,
           })),
         });
       }
@@ -958,12 +1019,14 @@ async function dispatchOperation(
         entityType: "REQUEST",
         entityId: requestId,
         nomor: request.nomor,
-        message: `Order ${request.nomor} berhasil dikirim ke kapal.`,
+        message: fullyShipped
+          ? `Order ${request.nomor} berhasil dikirim ke kapal.`
+          : `Sebagian order ${request.nomor} berhasil dikirim; sisa masih menunggu pengiriman berikutnya.`,
       };
     }
 
     case "REQUEST_CONFIRM_RECEIPT": {
-      const parsed = parsePayload(requestRefOnlyPayloadSchema, op.payload);
+      const parsed = parsePayload(confirmReceiptPayloadSchema, op.payload);
       const requestId = await resolveRequestId(tx, parsed, ctx);
       // Kunci baris dulu: konfirmasi ganda dua kru kapal yang sama
       // terserialisasi dan tidak dapat membuat MASUK ganda.
@@ -977,10 +1040,13 @@ async function dispatchOperation(
           kapalId: true,
           nomor: true,
           status: true,
+          diterimaPada: true,
           items: {
             select: {
               itemId: true,
+              jumlahDiminta: true,
               jumlahDikeluarkan: true,
+              jumlahDiterima: true,
               item: { select: { kode: true } },
             },
           },
@@ -991,18 +1057,55 @@ async function dispatchOperation(
       if (!request || !user.kapalId || user.kapalId !== request.kapalId) {
         throw new BusinessConflict("Permintaan bukan milik kapal Anda.");
       }
-      if (request.status !== "DIKELUARKAN") {
+      if (request.status !== "DISETUJUI" && request.status !== "DIKELUARKAN") {
         throw new BusinessConflict(
           `Permintaan berstatus ${request.status}, belum dapat dikonfirmasi.`,
         );
       }
+      // Fase 3: jumlah diterima per item boleh parsial. Payload lama tanpa
+      // items berarti terima penuh sisa yang sudah dikirim.
+      const receivedByItem = new Map<string, number>();
+      if (parsed.items) {
+        for (const row of parsed.items) {
+          receivedByItem.set(
+            row.item_id,
+            (receivedByItem.get(row.item_id) ?? 0) + row.jumlah_diterima,
+          );
+        }
+        for (const itemId of receivedByItem.keys()) {
+          if (!request.items.some((row) => row.itemId === itemId)) {
+            throw new BusinessConflict(
+              "Sebagian barang tidak termasuk dalam permintaan ini.",
+            );
+          }
+        }
+      }
       const receivedItems = request.items
-        .filter((row) => row.jumlahDikeluarkan > 0)
-        .map((row) => ({
-          itemId: row.itemId,
-          kode: row.item.kode,
-          jumlah: row.jumlahDikeluarkan,
-        }));
+        .map((row) => {
+          const sisaTerima = row.jumlahDikeluarkan - row.jumlahDiterima;
+          const qty = parsed.items
+            ? (receivedByItem.get(row.itemId) ?? 0)
+            : sisaTerima;
+          if (qty > sisaTerima) {
+            throw new BusinessConflict(
+              `Jumlah diterima ${row.item.kode} melebihi sisa yang sudah dikirim dan belum diterima (${sisaTerima}).`,
+            );
+          }
+          return { itemId: row.itemId, kode: row.item.kode, jumlah: qty };
+        })
+        .filter((row) => row.jumlah > 0);
+      const totalReceivedNow = receivedItems.reduce(
+        (sum, row) => sum + row.jumlah,
+        0,
+      );
+      const closeWithDiscrepancy =
+        parsed.selesaikan_dengan_selisih === true;
+      if (totalReceivedNow === 0 && !closeWithDiscrepancy) {
+        throw new BusinessConflict(
+          "Jumlah diterima masih kosong. Isi jumlah yang benar-benar tiba, atau tandai selesai dengan selisih.",
+        );
+      }
+
       if (receivedItems.length > 0) {
         await tx.stockMovement.createMany({
           data: receivedItems.map((row) => ({
@@ -1019,13 +1122,51 @@ async function dispatchOperation(
             ),
           })),
         });
+        for (const row of receivedItems) {
+          await tx.requestItem.update({
+            where: {
+              requestId_itemId: { requestId, itemId: row.itemId },
+            },
+            data: { jumlahDiterima: { increment: row.jumlah } },
+          });
+        }
       }
+
+      const cumReceived = (itemId: string) =>
+        (request.items.find((row) => row.itemId === itemId)?.jumlahDiterima ??
+          0) +
+        (receivedItems.find((row) => row.itemId === itemId)?.jumlah ?? 0);
+      const fullyReceived = request.items.every(
+        (row) => cumReceived(row.itemId) >= row.jumlahDikeluarkan,
+      );
+      const fullyShipped = request.items.every(
+        (row) => row.jumlahDikeluarkan >= row.jumlahDiminta,
+      );
+      const selisihItems = request.items
+        .map((row) => ({
+          itemId: row.itemId,
+          kode: row.item.kode,
+          selisih: row.jumlahDikeluarkan - cumReceived(row.itemId),
+        }))
+        .filter((row) => row.selisih > 0);
+      const statusNext = closeWithDiscrepancy
+        ? "SELESAI"
+        : fullyReceived && fullyShipped
+          ? "SELESAI"
+          : fullyReceived
+            ? "DISETUJUI"
+            : "DIKELUARKAN";
+
       await tx.goodsRequest.update({
         where: { id: requestId },
         data: {
-          status: "SELESAI",
-          diterimaPada: new Date(),
-          diterimaOlehId: user.id,
+          status: statusNext,
+          ...(statusNext === "SELESAI"
+            ? {
+                diterimaPada: request.diterimaPada ?? new Date(),
+                diterimaOlehId: user.id,
+              }
+            : {}),
         },
       });
       await tx.auditLog.create({
@@ -1035,25 +1176,41 @@ async function dispatchOperation(
           action: "REQUEST_RECEIPT_CONFIRMED",
           entityType: "REQUEST",
           entityId: requestId,
-          metadata: { nomor: request.nomor, items: receivedItems },
+          metadata: {
+            nomor: request.nomor,
+            items: receivedItems,
+            selisih: selisihItems,
+            selesaikanDenganSelisih: closeWithDiscrepancy,
+            statusSetelah: statusNext,
+          },
         },
       });
-      const pusat = await getPusatOrConflict(tx);
-      const gudangPusatUsers = await findPusatGudang(tx, pusat.id);
-      if (gudangPusatUsers.length > 0) {
-        await tx.notification.createMany({
-          data: gudangPusatUsers.map((gudang) => ({
-            userId: gudang.id,
-            kapalId: request.kapalId,
-            pesan: `Order ${request.nomor} telah diterima di kapal (SELESAI).`,
-          })),
-        });
+      if (statusNext === "SELESAI") {
+        const pusat = await getPusatOrConflict(tx);
+        const gudangPusatUsers = await findPusatGudang(tx, pusat.id);
+        if (gudangPusatUsers.length > 0) {
+          await tx.notification.createMany({
+            data: gudangPusatUsers.map((gudang) => ({
+              userId: gudang.id,
+              kapalId: request.kapalId,
+              pesan:
+                closeWithDiscrepancy && selisihItems.length > 0
+                  ? `Order ${request.nomor} selesai diterima di kapal dengan selisih (${selisihItems.map((s) => `${s.kode} kurang ${s.selisih}`).join(", ")}).`
+                  : `Order ${request.nomor} telah diterima di kapal (SELESAI).`,
+            })),
+          });
+        }
       }
       return {
         entityType: "REQUEST",
         entityId: requestId,
         nomor: request.nomor,
-        message: `Penerimaan order ${request.nomor} berhasil dikonfirmasi dan masuk ke stok kapal.`,
+        message:
+          statusNext === "SELESAI"
+            ? `Penerimaan order ${request.nomor} selesai dikonfirmasi dan masuk ke stok kapal.`
+            : fullyReceived
+              ? `Sebagian penerimaan order ${request.nomor} tercatat; menunggu pengiriman berikutnya.`
+              : `Sebagian penerimaan order ${request.nomor} tercatat di stok kapal.`,
       };
     }
 
@@ -1084,11 +1241,26 @@ async function dispatchOperation(
       );
       const item = await tx.item.findUnique({
         where: { id: parsed.item_id },
-        select: { id: true, kapalId: true, kode: true, aktif: true },
+        select: {
+          id: true,
+          kapalId: true,
+          kode: true,
+          aktif: true,
+          departemen: true,
+        },
       });
       if (!item || !item.aktif || item.kapalId !== pusat.id) {
         throw new BusinessConflict(
           "Barang tidak ditemukan di katalog Gudang Pusat atau sedang nonaktif.",
+        );
+      }
+      if (
+        user.departemen &&
+        item.departemen !== "UMUM" &&
+        item.departemen !== user.departemen
+      ) {
+        throw new BusinessConflict(
+          `Barang ${item.kode} bukan departemen ${user.departemen} Anda.`,
         );
       }
       const grouped = await tx.stockMovement.groupBy({
@@ -1161,6 +1333,297 @@ async function dispatchOperation(
         entityId: movement.id,
         nomor: item.kode,
         message: `Pemakaian ${item.kode} x${parsed.jumlah} tercatat di stok kapal.`,
+      };
+    }
+
+    case "TOOL_LOAN_CREATE": {
+      const parsed = parsePayload(toolLoanCreatePayloadSchema, op.payload);
+      const pusat = await getPusatOrConflict(tx);
+      if (
+        user.role !== "PEMINTA" ||
+        !user.kapalId ||
+        user.kapalId === pusat.id
+      ) {
+        throw new BusinessConflict(
+          "Peminjaman tools hanya oleh akun PEMINTA kapal operasional.",
+        );
+      }
+      const kapalId = user.kapalId;
+      await assertActiveKapal(tx, kapalId);
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM items WHERE id = ${parsed.item_id}::uuid FOR UPDATE`,
+      );
+      const item = await tx.item.findUnique({
+        where: { id: parsed.item_id },
+        select: {
+          id: true,
+          kapalId: true,
+          kode: true,
+          aktif: true,
+          departemen: true,
+        },
+      });
+      if (!item || !item.aktif || item.kapalId !== pusat.id) {
+        throw new BusinessConflict(
+          "Barang tidak ditemukan di katalog Gudang Pusat atau sedang nonaktif.",
+        );
+      }
+      if (
+        user.departemen &&
+        item.departemen !== "UMUM" &&
+        item.departemen !== user.departemen
+      ) {
+        throw new BusinessConflict(
+          `Barang ${item.kode} bukan departemen ${user.departemen} Anda.`,
+        );
+      }
+      const grouped = await tx.stockMovement.groupBy({
+        by: ["tipe"],
+        where: { itemId: item.id, kapalId },
+        _sum: { jumlah: true },
+      });
+      const stock = calculateStock(
+        grouped.map((row) => ({
+          tipe: row.tipe,
+          jumlah: row._sum.jumlah ?? 0,
+        })),
+      );
+      const activeLoans = await tx.toolLoan.count({
+        where: { itemId: item.id, kapalId, tanggalKembali: null },
+      });
+      if (stock - activeLoans < 1) {
+        throw new BusinessConflict(
+          `Tidak ada ${item.kode} yang tersedia dipinjam di kapal (stok ${stock}, sedang dipinjam ${activeLoans}).`,
+        );
+      }
+      const loan = await tx.toolLoan.create({
+        data: {
+          kapalId,
+          itemId: item.id,
+          dipinjamOleh: parsed.dipinjam_oleh,
+          keperluan: parsed.keperluan || null,
+          createdById: user.id,
+          clientUuid: op.client_uuid,
+        },
+        select: { id: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          kapalId,
+          userId: user.id,
+          action: "TOOL_LOAN_CREATED",
+          entityType: "TOOL_LOAN",
+          entityId: loan.id,
+          metadata: {
+            itemId: item.id,
+            kode: item.kode,
+            dipinjamOleh: parsed.dipinjam_oleh,
+            keperluan: parsed.keperluan || null,
+          },
+        },
+      });
+      return {
+        entityType: "TOOL_LOAN",
+        entityId: loan.id,
+        nomor: item.kode,
+        message: `Peminjaman ${item.kode} kepada ${parsed.dipinjam_oleh} tercatat.`,
+      };
+    }
+
+    case "TOOL_LOAN_RETURN": {
+      const parsed = parsePayload(toolLoanReturnPayloadSchema, op.payload);
+      const loan = await tx.toolLoan.findUnique({
+        where: { id: parsed.loan_id },
+        select: {
+          id: true,
+          kapalId: true,
+          tanggalKembali: true,
+          item: { select: { kode: true } },
+        },
+      });
+      if (!loan || !user.kapalId || loan.kapalId !== user.kapalId) {
+        throw new BusinessConflict(
+          "Peminjaman tidak ditemukan di kapal Anda.",
+        );
+      }
+      if (loan.tanggalKembali) {
+        throw new BusinessConflict("Tool ini sudah dikembalikan.");
+      }
+      await tx.toolLoan.update({
+        where: { id: loan.id },
+        data: {
+          tanggalKembali: new Date(),
+          keteranganKembali: parsed.keterangan_kembali || null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          kapalId: loan.kapalId,
+          userId: user.id,
+          action: "TOOL_LOAN_RETURNED",
+          entityType: "TOOL_LOAN",
+          entityId: loan.id,
+          metadata: {
+            kode: loan.item.kode,
+            keteranganKembali: parsed.keterangan_kembali || null,
+          },
+        },
+      });
+      return {
+        entityType: "TOOL_LOAN",
+        entityId: loan.id,
+        nomor: loan.item.kode,
+        message: `Pengembalian ${loan.item.kode} tercatat.`,
+      };
+    }
+
+    case "STOCK_TRANSFER": {
+      const parsed = parsePayload(stockTransferPayloadSchema, op.payload);
+      const pusat = await getPusatOrConflict(tx);
+      if (
+        user.role !== "PEMINTA" ||
+        !user.kapalId ||
+        user.kapalId === pusat.id
+      ) {
+        throw new BusinessConflict(
+          "Transfer hanya dapat dicatat akun PEMINTA kapal operasional.",
+        );
+      }
+      const sourceKapalId = user.kapalId;
+      await assertActiveKapal(tx, sourceKapalId);
+      const sourceKapal = await tx.kapal.findUnique({
+        where: { id: sourceKapalId },
+        select: { kode: true },
+      });
+      const destKapal = await tx.kapal.findUnique({
+        where: { id: parsed.tujuan_kapal_id },
+        select: { id: true, kode: true, nama: true, aktif: true, isPusat: true },
+      });
+      if (!destKapal?.aktif) {
+        throw new BusinessConflict(
+          "Kapal tujuan tidak ditemukan atau sedang nonaktif.",
+        );
+      }
+      if (destKapal.id === sourceKapalId) {
+        throw new BusinessConflict(
+          "Kapal tujuan sama dengan kapal asal.",
+        );
+      }
+
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM items WHERE id = ${parsed.item_id}::uuid FOR UPDATE`,
+      );
+      const item = await tx.item.findUnique({
+        where: { id: parsed.item_id },
+        select: {
+          id: true,
+          kapalId: true,
+          kode: true,
+          aktif: true,
+          departemen: true,
+        },
+      });
+      if (!item || !item.aktif || item.kapalId !== pusat.id) {
+        throw new BusinessConflict(
+          "Barang tidak ditemukan di katalog Gudang Pusat atau sedang nonaktif.",
+        );
+      }
+      if (
+        user.departemen &&
+        item.departemen !== "UMUM" &&
+        item.departemen !== user.departemen
+      ) {
+        throw new BusinessConflict(
+          `Barang ${item.kode} bukan departemen ${user.departemen} Anda.`,
+        );
+      }
+      const grouped = await tx.stockMovement.groupBy({
+        by: ["tipe"],
+        where: { itemId: item.id, kapalId: sourceKapalId },
+        _sum: { jumlah: true },
+      });
+      const stock = calculateStock(
+        grouped.map((row) => ({
+          tipe: row.tipe,
+          jumlah: row._sum.jumlah ?? 0,
+        })),
+      );
+      // Tool yang sedang dipinjam tidak ada di rak kapal untuk ditransfer.
+      const activeLoans = await tx.toolLoan.count({
+        where: { itemId: item.id, kapalId: sourceKapalId, tanggalKembali: null },
+      });
+      const transferable = stock - activeLoans;
+      if (parsed.jumlah > transferable) {
+        throw new BusinessConflict(
+          `Jumlah transfer ${item.kode} melebihi stok yang dapat ditransfer (${transferable}; stok ${stock}, sedang dipinjam ${activeLoans}). Stok tidak boleh negatif.`,
+        );
+      }
+
+      const keperluanText = parsed.keperluan ? ` · ${parsed.keperluan}` : "";
+      const keluar = await tx.stockMovement.create({
+        data: {
+          kapalId: sourceKapalId,
+          itemId: item.id,
+          tipe: "KELUAR",
+          jumlah: parsed.jumlah,
+          refType: "TRANSFER",
+          refId: null,
+          catatan: `Transfer ke ${destKapal.kode}${keperluanText}`,
+          userId: user.id,
+          clientUuid: movementClientUuid(
+            op.client_uuid,
+            `TRANSFER_OUT:${item.id}`,
+          ),
+        },
+        select: { id: true },
+      });
+      await tx.stockMovement.create({
+        data: {
+          kapalId: destKapal.id,
+          itemId: item.id,
+          tipe: "MASUK",
+          jumlah: parsed.jumlah,
+          refType: "TRANSFER",
+          refId: keluar.id,
+          catatan: `Transfer dari ${sourceKapal?.kode ?? sourceKapalId}${keperluanText}`,
+          userId: user.id,
+          clientUuid: movementClientUuid(
+            op.client_uuid,
+            `TRANSFER_IN:${item.id}`,
+          ),
+        },
+      });
+      await createLowStockNotificationsIfCrossed(tx, {
+        itemId: item.id,
+        movementKapalId: sourceKapalId,
+        movementKapalKode: sourceKapal?.kode,
+        stockBefore: stock,
+        stockAfter: stock - parsed.jumlah,
+        refNomor: "transfer stok",
+      });
+      await tx.auditLog.create({
+        data: {
+          kapalId: sourceKapalId,
+          userId: user.id,
+          action: "STOCK_TRANSFERRED",
+          entityType: "STOCK_MOVEMENT",
+          entityId: keluar.id,
+          metadata: {
+            itemId: item.id,
+            kode: item.kode,
+            jumlah: parsed.jumlah,
+            dariKapalId: sourceKapalId,
+            keKapalId: destKapal.id,
+            keKapalKode: destKapal.kode,
+            keperluan: parsed.keperluan || null,
+          },
+        },
+      });
+      return {
+        entityType: "STOCK_MOVEMENT",
+        entityId: keluar.id,
+        nomor: item.kode,
+        message: `Transfer ${item.kode} x${parsed.jumlah} ke ${destKapal.kode} tercatat.`,
       };
     }
 
@@ -1418,6 +1881,11 @@ async function dispatchOperation(
           kodeImpa: parsed.kodeImpa ?? null,
           partNumber: parsed.partNumber ?? null,
           fotoUrl,
+          departemen: parsed.departemen ?? "UMUM",
+          tanggalKedaluwarsa:
+            parsed.tanggalKedaluwarsa instanceof Date
+              ? parsed.tanggalKedaluwarsa
+              : null,
           stokMinimum: parsed.stokMinimum,
           locationId: parsed.locationId ?? null,
           aktif: true,
@@ -1485,6 +1953,11 @@ async function dispatchOperation(
           kategori: parsed.kategori ?? null,
           kodeImpa: parsed.kodeImpa ?? null,
           partNumber: parsed.partNumber ?? null,
+          departemen: parsed.departemen ?? "UMUM",
+          tanggalKedaluwarsa:
+            parsed.tanggalKedaluwarsa instanceof Date
+              ? parsed.tanggalKedaluwarsa
+              : null,
           ...(fotoUrl ? { fotoUrl } : {}),
           stokMinimum: parsed.stokMinimum,
           locationId: parsed.locationId ?? null,
@@ -1755,6 +2228,8 @@ async function dispatchOperation(
           passwordHash,
           role: parsed.role,
           kapalId,
+          departemen:
+            parsed.role === "PEMINTA" ? (parsed.departemen ?? null) : null,
           aktif: true,
         },
         select: { id: true },
@@ -1901,41 +2376,72 @@ async function dispatchOperation(
     case "STOCKTAKE_CREATE": {
       const parsed = parsePayload(stocktakeCreatePayloadSchema, op.payload);
       const locationId = parsed.location_id ?? null;
+      const pusat = await getPusatOrConflict(tx);
       let kapalId: string;
-      if (locationId) {
-        const location = await tx.location.findUnique({
-          where: { id: locationId },
-          select: { id: true, kapalId: true },
-        });
-        if (!location) {
-          throw new BusinessConflict("Lokasi rak tidak ditemukan.");
+      let itemIds: string[];
+      if (user.role === "PEMINTA") {
+        // Opname kapal (Fase 3): peminta menghitung seluruh stok kapalnya
+        // sendiri; snapshot dari item yang pernah bermutasi di kapal itu.
+        if (!user.kapalId || user.kapalId === pusat.id) {
+          throw new BusinessConflict(
+            "Opname kapal hanya oleh akun PEMINTA kapal operasional.",
+          );
         }
-        if (parsed.kapal_id && parsed.kapal_id !== location.kapalId) {
-          throw new BusinessConflict("Lokasi rak bukan milik kapal yang dipilih.");
+        if (locationId) {
+          throw new BusinessConflict(
+            "Opname kapal menghitung seluruh stok kapal; lokasi rak pusat tidak berlaku.",
+          );
         }
-        assertKapalAccess(user, location.kapalId, "Lokasi rak tidak ditemukan.");
-        kapalId = location.kapalId;
+        kapalId = user.kapalId;
         await assertActiveKapal(tx, kapalId);
+        const groups = await tx.stockMovement.groupBy({
+          by: ["itemId"],
+          where: { kapalId },
+          _count: { _all: true },
+          orderBy: { itemId: "asc" },
+          take: 1000,
+        });
+        const activeItems = await tx.item.findMany({
+          where: { id: { in: groups.map((g) => g.itemId) }, aktif: true },
+          select: { id: true },
+        });
+        itemIds = activeItems.map((item) => item.id);
       } else {
-        kapalId = await requirePayloadKapalId(tx, user, parsed.kapal_id);
+        if (locationId) {
+          const location = await tx.location.findUnique({
+            where: { id: locationId },
+            select: { id: true, kapalId: true },
+          });
+          if (!location) {
+            throw new BusinessConflict("Lokasi rak tidak ditemukan.");
+          }
+          if (parsed.kapal_id && parsed.kapal_id !== location.kapalId) {
+            throw new BusinessConflict("Lokasi rak bukan milik kapal yang dipilih.");
+          }
+          assertKapalAccess(user, location.kapalId, "Lokasi rak tidak ditemukan.");
+          kapalId = location.kapalId;
+          await assertActiveKapal(tx, kapalId);
+        } else {
+          kapalId = await requirePayloadKapalId(tx, user, parsed.kapal_id);
+        }
+        await assertPusatKapal(tx, kapalId);
+        const items = await tx.item.findMany({
+          where: {
+            aktif: true,
+            kapalId,
+            ...(locationId ? { locationId } : {}),
+          },
+          orderBy: { kode: "asc" },
+          take: 1000,
+          select: { id: true },
+        });
+        itemIds = items.map((item) => item.id);
       }
-      await assertPusatKapal(tx, kapalId);
-      const items = await tx.item.findMany({
-        where: {
-          aktif: true,
-          kapalId,
-          ...(locationId ? { locationId } : {}),
-        },
-        orderBy: { kode: "asc" },
-        take: 1000,
-        select: { id: true },
-      });
-      if (items.length === 0) {
+      if (itemIds.length === 0) {
         throw new BusinessConflict(
           "Tidak ada barang aktif pada lokasi yang dipilih.",
         );
       }
-      const itemIds = items.map((item) => item.id);
       const [stockGroups, countGroups] = await Promise.all([
         tx.stockMovement.groupBy({
           by: ["itemId", "tipe"],
@@ -2358,6 +2864,16 @@ async function dispatchOperation(
         throw new BusinessConflict("Sesi stok opname tidak ditemukan.");
       }
       assertKapalAccess(user, session.kapalId, "Sesi stok opname tidak ditemukan.");
+      // Sesi kapal diposting pembuatnya (peminta kapal); sesi pusat oleh gudang pusat.
+      {
+        const pusatForPost = await getPusatOrConflict(tx);
+        if (
+          session.kapalId !== pusatForPost.id &&
+          session.createdBy !== user.id
+        ) {
+          throw new BusinessConflict("Sesi ini bukan milik Anda.");
+        }
+      }
       if (session.status !== "APPROVED") {
         throw new BusinessConflict(
           session.status === "POSTED"

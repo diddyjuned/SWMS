@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Boxes, Plus } from "lucide-react";
 import { requireRole } from "@/lib/auth/dal";
-import { getKapalStockList } from "@/lib/stock";
+import { expiryHorizon, getKapalStockList } from "@/lib/stock";
 import ProductImage from "@/components/business/ProductImage";
 import VesselConsumeForm from "@/components/VesselConsumeForm";
+import StockTransferForm from "@/components/StockTransferForm";
+import { db } from "@/lib/db";
 import StockStatusBadge from "@/components/business/StockStatusBadge";
 import Badge from "@/components/ui/Badge";
 import Card, { CardContent } from "@/components/ui/Card";
@@ -40,9 +42,14 @@ async function StokKapalContent({ searchParams }: PageProps) {
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().toLowerCase() : "";
 
-  const rows = user.kapalId
-    ? await getKapalStockList(user.kapalId)
-    : [];
+  const [rows, destinations] = await Promise.all([
+    user.kapalId ? getKapalStockList(user.kapalId) : Promise.resolve([]),
+    db.kapal.findMany({
+      where: { aktif: true },
+      orderBy: { kode: "asc" },
+      select: { id: true, kode: true, nama: true, isPusat: true },
+    }),
+  ]);
   const visible = q
     ? rows.filter(
         (row) =>
@@ -141,6 +148,18 @@ async function StokKapalContent({ searchParams }: PageProps) {
                           {row.kodeImpa ? ` · IMPA ${row.kodeImpa}` : ""}
                           {row.partNumber ? ` · PN ${row.partNumber}` : ""}
                         </p>
+                        {row.tanggalKedaluwarsa ? (
+                          <p className="text-xs text-secondary dark:text-slate-400">
+                            Kedaluwarsa:{" "}
+                            {row.tanggalKedaluwarsa.toISOString().slice(0, 10)}
+                            {row.tanggalKedaluwarsa <= expiryHorizon(30) ? (
+                              <span className="font-semibold text-warning">
+                                {" "}
+                                (≤30 hari)
+                              </span>
+                            ) : null}
+                          </p>
+                        ) : null}
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <Link
                             href={`/pelacakan?q=${encodeURIComponent(row.kode)}`}
@@ -156,6 +175,18 @@ async function StokKapalContent({ searchParams }: PageProps) {
                               nama: row.nama,
                               satuan: row.satuan,
                               fotoUrl: row.fotoUrl,
+                              stock: row.stock,
+                            }}
+                          />
+                          <StockTransferForm
+                            userId={user.id}
+                            sourceKapalId={user.kapalId ?? ""}
+                            destinations={destinations}
+                            item={{
+                              id: row.itemId,
+                              kode: row.kode,
+                              nama: row.nama,
+                              satuan: row.satuan,
                               stock: row.stock,
                             }}
                           />

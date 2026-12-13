@@ -19,6 +19,7 @@ interface CatalogOrderFormProps {
   categories: string[];
   initialQuery: string;
   initialCategory: string;
+  initialSortKedaluwarsa?: boolean;
 }
 
 export default function CatalogOrderForm({
@@ -27,6 +28,7 @@ export default function CatalogOrderForm({
   categories,
   initialQuery,
   initialCategory,
+  initialSortKedaluwarsa = false,
 }: CatalogOrderFormProps) {
   const router = useRouter();
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -116,6 +118,9 @@ export default function CatalogOrderForm({
         {initialCategory ? (
           <input type="hidden" name="kategori" value={initialCategory} />
         ) : null}
+        {initialSortKedaluwarsa ? (
+          <input type="hidden" name="urut" value="kedaluwarsa" />
+        ) : null}
         <Button type="submit" variant="secondary">
           Cari
         </Button>
@@ -133,8 +138,8 @@ export default function CatalogOrderForm({
         <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Kategori">
           <CategoryChip
             href={
-              initialQuery
-                ? `/permintaan/tambah?q=${encodeURIComponent(initialQuery)}`
+              initialQuery || initialSortKedaluwarsa
+                ? `/permintaan/tambah?${initialSortKedaluwarsa ? "urut=kedaluwarsa" : ""}${initialSortKedaluwarsa && initialQuery ? "&" : ""}${initialQuery ? `q=${encodeURIComponent(initialQuery)}` : ""}`
                 : "/permintaan/tambah"
             }
             label="Semua"
@@ -143,7 +148,7 @@ export default function CatalogOrderForm({
           {categories.map((category) => (
             <CategoryChip
               key={category}
-              href={`/permintaan/tambah?kategori=${encodeURIComponent(category)}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ""}`}
+              href={`/permintaan/tambah?kategori=${encodeURIComponent(category)}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ""}${initialSortKedaluwarsa ? "&urut=kedaluwarsa" : ""}`}
               label={category}
               active={initialCategory === category}
             />
@@ -234,6 +239,12 @@ export default function CatalogOrderForm({
                 <dt className="w-36 shrink-0 font-medium text-secondary">Stok Gudang Pusat</dt>
                 <dd>{detail.stokPusat} {detail.satuan}</dd>
               </div>
+              {detail.tanggalKedaluwarsa ? (
+                <div className="flex gap-2">
+                  <dt className="w-36 shrink-0 font-medium text-secondary">Kedaluwarsa</dt>
+                  <dd>{detail.tanggalKedaluwarsa}</dd>
+                </div>
+              ) : null}
               {detail.stokKapalSaya !== undefined ? (
                 <div className="flex gap-2">
                   <dt className="w-36 shrink-0 font-medium text-secondary">Stok di Kapal Saya</dt>

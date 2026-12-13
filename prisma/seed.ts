@@ -24,15 +24,43 @@ const seedUsers: {
   username: string;
   role: Role;
   kapalKode: string | null;
+  departemen: string | null;
 }[] = [
-  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT" },
-  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null },
-  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null },
-  { nama: "Crew Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A" },
-  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A" },
-  { nama: "Crew Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B" },
-  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B" },
+  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT", departemen: null },
+  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null, departemen: null },
+  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null, departemen: null },
+  { nama: "Crew Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: null },
+  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: "ENGINE" },
+  { nama: "Crew Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null },
+  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null },
 ];
+
+// Kedaluwarsa contoh (hari dari hari seed) untuk item yang mudah basi.
+const SEED_EXPIRY_DAYS: Record<string, number> = {
+  "Cat Primer Epoxy 1 kg": 15,
+  "Gemuk Lithium": 20,
+  "O-Ring Kit": 45,
+  "Elektroda Las RB-26 2 mm": 90,
+};
+
+function seedExpiryFor(nama: string): Date | null {
+  const days = SEED_EXPIRY_DAYS[nama];
+  return days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
+}
+
+// Departemen katalog seed (Fase 3): barang mesin/hidrolik = ENGINE,
+// barang dek = DECK, sisanya UMUM (listrik, cat, pengelasan, keselamatan).
+const SEED_DEPARTEMEN_BY_KATEGORI: Record<string, string> = {
+  "Hidrolik & Pneumatik": "ENGINE",
+  "Valve & Fitting": "ENGINE",
+  "Filter & Mesin": "ENGINE",
+  "Seal, Gasket & Pelumas": "ENGINE",
+  "Dek & Umum": "DECK",
+};
+
+function seedDepartemenFor(item: SeedItem): string {
+  return SEED_DEPARTEMEN_BY_KATEGORI[item.kategori] ?? "UMUM";
+}
 
 const seedLocations = [
   { kode: "RAK-A01", nama: "Rak A-01 — Hidrolik & Pneumatik" },
@@ -157,7 +185,7 @@ async function main() {
 
   const users = new Map<string, string>();
   for (const seedUser of seedUsers) {
-    const { kapalKode, ...userData } = seedUser;
+    const { kapalKode, departemen, ...userData } = seedUser;
     const kapalId = kapalKode ? (kapals.get(kapalKode) ?? null) : null;
     const user = await prisma.user.upsert({
       where: { username: seedUser.username },
@@ -166,9 +194,10 @@ async function main() {
         passwordHash,
         role: seedUser.role,
         kapalId,
+        departemen,
         aktif: true,
       },
-      create: { ...userData, passwordHash, kapalId, aktif: true },
+      create: { ...userData, passwordHash, kapalId, departemen, aktif: true },
     });
     users.set(seedUser.username, user.id);
   }
@@ -215,6 +244,8 @@ async function main() {
         spesifikasi: seedItem.spesifikasi,
         satuan: seedItem.satuan,
         kategori: seedItem.kategori,
+        departemen: seedDepartemenFor(seedItem),
+        tanggalKedaluwarsa: seedExpiryFor(seedItem.nama),
         stokMinimum: seedItem.stokMinimum,
         locationId,
         aktif: true,
@@ -226,6 +257,8 @@ async function main() {
         spesifikasi: seedItem.spesifikasi,
         satuan: seedItem.satuan,
         kategori: seedItem.kategori,
+        departemen: seedDepartemenFor(seedItem),
+        tanggalKedaluwarsa: seedExpiryFor(seedItem.nama),
         stokMinimum: seedItem.stokMinimum,
         locationId,
         aktif: true,

@@ -78,6 +78,9 @@ async function DetailPermintaanGudangContent({
   const anyKurang = request.items.some(
     (row) => (stocks.get(row.item.id) ?? 0) < row.jumlahDiminta,
   );
+  const adaSisaKirim = request.items.some(
+    (row) => row.jumlahDiminta - row.jumlahDikeluarkan > 0,
+  );
 
   const errorMessage =
     typeof error === "string"
@@ -182,14 +185,16 @@ async function DetailPermintaanGudangContent({
             />
           </CardContent>
         </Card>
-      ) : request.status === "DISETUJUI" ? (
+      ) : (request.status === "DISETUJUI" ||
+          request.status === "DIKELUARKAN") &&
+        adaSisaKirim ? (
         <Card>
           <CardHeader className="border-b border-border p-5">
             <CardTitle className="text-base">Pengiriman ke Kapal</CardTitle>
             <CardDescription>
-              Boleh dikirim sebagian: jumlah tidak boleh melebihi yang
-              disetujui maupun stok Gudang Pusat. Isi 0 untuk item yang tidak
-              dikirim sekarang.
+              Boleh dikirim sebagian dan bertahap: jumlah tidak boleh
+              melebihi sisa disetujui maupun stok Gudang Pusat. Isi 0 untuk
+              item yang tidak dikirim sekarang.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 p-5">

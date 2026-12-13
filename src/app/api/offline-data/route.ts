@@ -35,7 +35,22 @@ export async function GET() {
 
   const [items, locations] = await Promise.all([
     db.item.findMany({
-      where: { kapalId: pusat.id },
+      where: {
+        kapalId: pusat.id,
+        // Peminta terikat departemen hanya menerima katalog departemennya + UMUM.
+        ...(isPemintaKapal && user.departemen
+          ? {
+              AND: [
+                {
+                  OR: [
+                    { departemen: "UMUM" },
+                    { departemen: user.departemen },
+                  ],
+                },
+              ],
+            }
+          : {}),
+      },
       orderBy: [{ nama: "asc" }, { kode: "asc" }],
       take: 1000,
       select: {
@@ -49,6 +64,8 @@ export async function GET() {
         kodeImpa: true,
         partNumber: true,
         fotoUrl: true,
+        departemen: true,
+        tanggalKedaluwarsa: true,
         stokMinimum: true,
         locationId: true,
         aktif: true,

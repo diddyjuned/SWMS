@@ -47,6 +47,8 @@ async function EditBarangContent({ params, searchParams }: PageProps) {
       kodeImpa: true,
       partNumber: true,
       fotoUrl: true,
+      departemen: true,
+      tanggalKedaluwarsa: true,
       stokMinimum: true,
       locationId: true,
     },
@@ -95,6 +97,10 @@ async function EditBarangContent({ params, searchParams }: PageProps) {
           kodeImpa: item.kodeImpa,
           partNumber: item.partNumber,
           fotoUrl: item.fotoUrl,
+          departemen: item.departemen,
+          tanggalKedaluwarsa: item.tanggalKedaluwarsa
+            ? item.tanggalKedaluwarsa.toISOString().slice(0, 10)
+            : null,
           stokMinimum: item.stokMinimum,
           locationId: item.locationId,
         }}

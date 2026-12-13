@@ -18,6 +18,8 @@ export interface CurrentUser {
   /** Kapal tempat pengguna terikat; null = global (semua kapal, APPROVER/ADMIN). */
   kapalId: string | null;
   kapal: { id: string; kode: string; nama: string } | null;
+  /** Departemen PEMINTA ("ENGINE"/"DECK"); null = semua departemen. */
+  departemen: string | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
       role: true,
       aktif: true,
       kapalId: true,
+      departemen: true,
       kapal: { select: { id: true, kode: true, nama: true, aktif: true } },
     },
   });
@@ -63,6 +66,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     username: user.username,
     role: user.role,
     kapalId: user.kapalId,
+    departemen: user.departemen,
     kapal: user.kapal
       ? { id: user.kapal.id, kode: user.kapal.kode, nama: user.kapal.nama }
       : null,

@@ -25,6 +25,8 @@ interface PullResponse {
     kodeImpa: string | null;
     partNumber: string | null;
     fotoUrl: string | null;
+    departemen: string;
+    tanggalKedaluwarsa: string | null;
     stokMinimum: number;
     locationId: string | null;
     aktif: boolean;

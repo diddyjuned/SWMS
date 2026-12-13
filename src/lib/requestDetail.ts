@@ -35,6 +35,7 @@ export async function getRequestDetail(requestId: string) {
         select: {
           jumlahDiminta: true,
           jumlahDikeluarkan: true,
+          jumlahDiterima: true,
           item: {
             select: { id: true, kode: true, nama: true, satuan: true },
           },

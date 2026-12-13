@@ -31,26 +31,31 @@ export default function PermintaanPage() {
 async function PermintaanContent() {
   const user = await requireRole("PEMINTA");
 
-  const requests = await db.goodsRequest.findMany({
-    where: {
-      // Level kapal: seluruh akun PEMINTA satu kapal melihat riwayat
-      // order kapalnya bersama (Model B).
-      ...(user.kapalId ? { kapalId: user.kapalId } : { id: "__none__" }),
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-    select: {
-      id: true,
-      nomor: true,
-      keperluan: true,
-      namaMesin: true,
-      status: true,
-      isEmergency: true,
-      perluPengadaan: true,
-      createdAt: true,
-      items: { select: { jumlahDiminta: true } },
-    },
-  });
+  // Akun PEMINTA tanpa kapal (tidak seharusnya terjadi — ditegakkan di
+  // USER_CREATE) tidak mengquery order sama sekali; jangan pakai filter
+  // id mustahil karena Prisma menolak nilai UUID tidak valid.
+  const requests = user.kapalId
+    ? await db.goodsRequest.findMany({
+        where: {
+          // Level kapal: seluruh akun PEMINTA satu kapal melihat riwayat
+          // order kapalnya bersama (Model B).
+          kapalId: user.kapalId,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          id: true,
+          nomor: true,
+          keperluan: true,
+          namaMesin: true,
+          status: true,
+          isEmergency: true,
+          perluPengadaan: true,
+          createdAt: true,
+          items: { select: { jumlahDiminta: true } },
+        },
+      })
+    : [];
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">

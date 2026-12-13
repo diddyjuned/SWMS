@@ -72,9 +72,8 @@ async function PelacakanContent({ searchParams }: PageProps) {
     nomor: { contains: q, mode: "insensitive" },
     ...(isPeminta ? { kapalId: user.kapalId as string } : {}),
   };
-  const receiptScope: Prisma.GoodsReceiptWhereInput = isPeminta
-    ? { id: "__none__" }
-    : { kapalId: pusat.id };
+  // PEMINTA tidak mengquery surat masuk sama sekali (disembunyikan);
+  // jangan pakai filter id mustahil — Prisma menolak UUID tidak valid.
 
   const [itemResults, requestResults, receiptResults] = q
     ? await Promise.all([
@@ -129,10 +128,12 @@ async function PelacakanContent({ searchParams }: PageProps) {
             },
           },
         }),
-        db.goodsReceipt.findMany({
+        isPeminta
+          ? Promise.resolve([])
+          : db.goodsReceipt.findMany({
           where: {
             nomorSurat: { contains: q, mode: "insensitive" },
-            ...receiptScope,
+            kapalId: pusat.id,
           },
           orderBy: { createdAt: "desc" },
           take: 10,

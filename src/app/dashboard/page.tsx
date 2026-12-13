@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import {
+  expiryHorizon,
   getKapalStockList,
   getStockMap,
   movementRefLabel,
@@ -178,6 +179,54 @@ async function DashboardContent() {
           stock: stocks.get(item.id) ?? 0,
         }))
         .sort((a, b) => a.stock - a.stokMinimum - (b.stock - b.stokMinimum));
+
+  // Peringatan kedaluwarsa (Fase 3, level item — bukan alokasi batch):
+  // item pada konteks saldo actor yang kedaluwarsanya ≤30 hari lagi.
+  const expiryHorizonDate = expiryHorizon(30);
+  const upcomingExpiry = shipStockList
+    ? shipStockList
+        .filter(
+          (row) =>
+            row.tanggalKedaluwarsa !== null &&
+            row.tanggalKedaluwarsa <= expiryHorizonDate,
+        )
+        .sort(
+          (a, b) =>
+            (a.tanggalKedaluwarsa?.getTime() ?? 0) -
+            (b.tanggalKedaluwarsa?.getTime() ?? 0),
+        )
+        .slice(0, 10)
+        .map((row) => ({
+          id: row.itemId,
+          kode: row.kode,
+          nama: row.nama,
+          satuan: row.satuan,
+          stock: row.stock,
+          tanggalKedaluwarsa: row.tanggalKedaluwarsa as Date,
+        }))
+    : (await db.item.findMany({
+        where: {
+          aktif: true,
+          kapalId: pusat.id,
+          tanggalKedaluwarsa: { not: null, lte: expiryHorizonDate },
+        },
+        orderBy: { tanggalKedaluwarsa: "asc" },
+        take: 10,
+        select: {
+          id: true,
+          kode: true,
+          nama: true,
+          satuan: true,
+          tanggalKedaluwarsa: true,
+        },
+      })).map((item) => ({
+        id: item.id,
+        kode: item.kode,
+        nama: item.nama,
+        satuan: item.satuan,
+        stock: stocks.get(item.id) ?? 0,
+        tanggalKedaluwarsa: item.tanggalKedaluwarsa as Date,
+      }));
 
   const refIds = [
     ...new Set(
@@ -403,6 +452,44 @@ async function DashboardContent() {
           hint={isShipPeminta ? "Siap dikonfirmasi terima" : "Disetujui, tunggu keluar"}
         />
       </section>
+
+      {upcomingExpiry.length > 0 ? (
+        <Card className="border-amber-200 dark:border-amber-900">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <TriangleAlert className="h-5 w-5 text-warning" aria-hidden="true" />
+              Mendekati Kedaluwarsa (≤30 hari)
+              <Badge variant="warning">{upcomingExpiry.length}</Badge>
+            </CardTitle>
+            <CardDescription>
+              Periksa stok ini lebih dulu sebelum memesan yang baru.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-border">
+              {upcomingExpiry.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {item.nama}
+                    </p>
+                    <p className="font-mono text-xs text-secondary dark:text-slate-400">
+                      {item.kode} · kedaluwarsa{" "}
+                      {item.tanggalKedaluwarsa.toISOString().slice(0, 10)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-warning">
+                    {item.stock} {item.satuan}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Grid 2 Kolom: 10 Mutasi Terbaru + Barang Di Bawah Minimum */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

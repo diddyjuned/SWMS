@@ -14,20 +14,25 @@ export default function TambahStokOpnamePage() {
 }
 
 async function TambahStokOpnameContent() {
-  const user = await requireRole("GUDANG");
+  const user = await requireRole("GUDANG", "PEMINTA");
 
   const pusat = await getPusatKapal(db);
-  const locations = await db.location.findMany({
-    where: { kapalId: pusat.id },
-    orderBy: { kode: "asc" },
-    take: 500,
-    select: {
-      id: true,
-      kode: true,
-      nama: true,
-      kapal: { select: { kode: true } },
-    },
-  });
+  // Peminta menghitung seluruh stok kapalnya (tidak ada rak pusat);
+  // gudang pusat memilih rak pusat seperti sebelumnya.
+  const locations =
+    user.role === "PEMINTA"
+      ? []
+      : await db.location.findMany({
+          where: { kapalId: pusat.id },
+          orderBy: { kode: "asc" },
+          take: 500,
+          select: {
+            id: true,
+            kode: true,
+            nama: true,
+            kapal: { select: { kode: true } },
+          },
+        });
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">

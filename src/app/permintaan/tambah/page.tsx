@@ -14,6 +14,7 @@ type PageProps = {
     error?: string | string[];
     q?: string | string[];
     kategori?: string | string[];
+    urut?: string | string[];
   }>;
 };
 
@@ -36,6 +37,7 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const kategori =
     typeof params.kategori === "string" ? params.kategori.trim() : "";
+  const urutKedaluwarsa = params.urut === "kedaluwarsa";
   const errorMessage =
     typeof params.error === "string"
       ? ERROR_MESSAGES[params.error]
@@ -47,6 +49,19 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
     aktif: true,
     kapalId: pusat.id,
     ...(kategori ? { kategori } : {}),
+    // Peminta terikat departemen hanya melihat departemennya + UMUM.
+    ...(user.departemen
+      ? {
+          AND: [
+            {
+              OR: [
+                { departemen: "UMUM" },
+                { departemen: user.departemen },
+              ],
+            },
+          ],
+        }
+      : {}),
   };
   if (q) {
     where.OR = [
@@ -61,7 +76,13 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
   const [masterItems, categoryRows] = await Promise.all([
     db.item.findMany({
       where,
-      orderBy: [{ nama: "asc" }, { kode: "asc" }],
+      orderBy: urutKedaluwarsa
+        ? [
+            { tanggalKedaluwarsa: { sort: "asc", nulls: "last" } },
+            { nama: "asc" },
+            { kode: "asc" },
+          ]
+        : [{ nama: "asc" }, { kode: "asc" }],
       select: {
         id: true,
         kode: true,
@@ -72,6 +93,7 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
         kodeImpa: true,
         partNumber: true,
         fotoUrl: true,
+        tanggalKedaluwarsa: true,
       },
     }),
     db.item.findMany({
@@ -101,6 +123,9 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
     kodeImpa: item.kodeImpa,
     partNumber: item.partNumber,
     fotoUrl: item.fotoUrl,
+    tanggalKedaluwarsa: item.tanggalKedaluwarsa
+      ? item.tanggalKedaluwarsa.toISOString().slice(0, 10)
+      : null,
     stokPusat: pusatStocks.get(item.id) ?? 0,
     stokKapalSaya: shipStocks.get(item.id) ?? 0,
   }));
@@ -126,6 +151,34 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
 
       {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
 
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium text-secondary dark:text-slate-400">
+          Urutan:
+        </span>
+        <Link
+          href={`/permintaan/tambah${kategori ? `?kategori=${encodeURIComponent(kategori)}` : ""}${q ? `${kategori ? "&" : "?"}q=${encodeURIComponent(q)}` : ""}`}
+          aria-current={!urutKedaluwarsa ? "true" : undefined}
+          className={
+            !urutKedaluwarsa
+              ? "rounded-full bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+              : "rounded-full border border-border px-3 py-1.5 font-medium text-foreground hover:bg-slate-50 dark:hover:bg-slate-800"
+          }
+        >
+          Nama A–Z
+        </Link>
+        <Link
+          href={`/permintaan/tambah?urut=kedaluwarsa${kategori ? `&kategori=${encodeURIComponent(kategori)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+          aria-current={urutKedaluwarsa ? "true" : undefined}
+          className={
+            urutKedaluwarsa
+              ? "rounded-full bg-primary px-3 py-1.5 font-semibold text-primary-foreground"
+              : "rounded-full border border-border px-3 py-1.5 font-medium text-foreground hover:bg-slate-50 dark:hover:bg-slate-800"
+          }
+        >
+          Paling cepat kedaluwarsa (FEFO)
+        </Link>
+      </div>
+
       <CatalogOrderForm
         userId={user.id}
         products={products}
@@ -134,6 +187,7 @@ async function TambahPermintaanContent({ searchParams }: PageProps) {
           .filter((value): value is string => Boolean(value))}
         initialQuery={q}
         initialCategory={kategori}
+        initialSortKedaluwarsa={urutKedaluwarsa}
       />
     </main>
   );
