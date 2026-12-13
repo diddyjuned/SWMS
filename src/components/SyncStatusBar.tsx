@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import ConnectionStatus from "@/components/business/ConnectionStatus";
-import SyncQueueIndicator from "@/components/business/SyncQueueIndicator";
+import { AlertTriangle, CloudOff, RefreshCw, Wifi } from "lucide-react";
 import { getLocalDb } from "@/offline/dexie";
 import { pullSnapshot, syncNow } from "@/offline/sync";
 
@@ -138,34 +138,65 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
 
   const authExpired = state.lastError?.includes("Sesi berakhir") ?? false;
   const hasProblems = state.failed > 0 || state.conflict > 0;
-  const barClass = authExpired || hasProblems
-    ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100"
-    : state.online
-      ? "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-      : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100";
+  const needsBanner = authExpired || hasProblems || !state.online || state.pending > 0;
 
   return (
-    <div
-      className={`flex w-full basis-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm ${barClass}`}
-    >
-      <ConnectionStatus online={state.online} syncing={state.syncing} />
-      <SyncQueueIndicator
-        pending={state.pending}
-        failed={state.failed}
-        conflict={state.conflict}
-        syncing={state.syncing}
-        canSync={state.online && !authExpired}
-        onSyncNow={() => void runSync()}
-      />
-      <span className="text-xs opacity-80">
-        Terakhir sinkron: {formatTime(state.lastSyncedAt)}
-      </span>
-      {authExpired ? (
-        <span className="font-medium">
-          Sesi berakhir — antrean tetap aman di perangkat. Silakan masuk
-          kembali.
+    <div className="flex items-center gap-2">
+      {/* Compact inline status pill (selalu terlihat di topbar) */}
+      <div
+        className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+          authExpired || hasProblems
+            ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+            : !state.online
+              ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+              : state.pending > 0
+                ? "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200"
+                : "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/60 dark:text-emerald-200"
+        }`}
+        title={`Terakhir sinkron: ${formatTime(state.lastSyncedAt)}`}
+      >
+        {authExpired || hasProblems ? (
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ) : !state.online ? (
+          <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        )}
+        <span className="whitespace-nowrap">
+          {state.syncing
+            ? "Menyinkronkan…"
+            : authExpired
+              ? "Sesi berakhir"
+              : !state.online
+                ? "Offline"
+                : hasProblems
+                  ? `${state.failed + state.conflict} konflik/gagal`
+                  : state.pending > 0
+                    ? `${state.pending} antrean`
+                    : "Online"}
         </span>
-      ) : null}
+        {needsBanner && (hasProblems || state.pending > 0) ? (
+          <Link
+            href="/sinkronisasi"
+            className="underline decoration-current/60 underline-offset-2 hover:opacity-80"
+          >
+            Detail
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void runSync()}
+          disabled={!state.online || authExpired || state.syncing}
+          aria-label="Sinkron Sekarang"
+          title="Sinkron Sekarang"
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-black/10 disabled:opacity-40 dark:hover:bg-white/10"
+        >
+          <RefreshCw
+            className={`h-3 w-3 ${state.syncing ? "animate-spin" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
     </div>
   );
 }

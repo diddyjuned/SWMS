@@ -1,12 +1,21 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ListChecks, Plus } from "lucide-react";
 import type { Prisma, StocktakeStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/dal";
+import Alert from "@/components/ui/Alert";
 import Badge, { type BadgeVariant } from "@/components/ui/Badge";
-import Button from "@/components/ui/Button";
+import Card, { CardContent } from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
 
 type PageProps = {
   searchParams: Promise<{ error?: string | string[] }>;
@@ -24,7 +33,13 @@ const STATUS_VARIANTS: Record<StocktakeStatus, BadgeVariant> = {
 
 export default function StokOpnamePage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat sesi stok opname…
+        </main>
+      }
+    >
       <StokOpnameContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -57,6 +72,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
       nomor: true,
       status: true,
       createdAt: true,
+      kapal: { select: { kode: true } },
       location: { select: { kode: true, nama: true } },
       creator: { select: { nama: true, username: true } },
       items: {
@@ -66,82 +82,113 @@ async function StokOpnameContent({ searchParams }: PageProps) {
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 px-6 py-10">
-      <div className="flex flex-wrap items-center gap-3">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Stok Opname
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Hitung fisik barang dan rekonsiliasi dengan stok sistem.
+          <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+            Hitung fisik barang di rak dan rekonsiliasi dengan saldo ledger sistem.
           </p>
         </div>
         {user.role === "GUDANG" ? (
-          <Link href="/stok-opname/tambah" className="ml-auto">
-            <Button size="lg">Buat Sesi</Button>
+          <Link
+            href="/stok-opname/tambah"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Buat Sesi Opname
           </Link>
         ) : null}
       </div>
 
       {error === "tidak-ditemukan" ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
+        <Alert variant="error">
           Sesi stok opname tidak ditemukan atau tidak dapat diakses akun ini.
-        </p>
+        </Alert>
       ) : null}
 
       {sessions.length === 0 ? (
-        <EmptyState
-          title="Belum ada sesi stok opname"
-          description={
-            user.role === "GUDANG"
-              ? "Buat sesi baru untuk mulai menghitung barang di rak."
-              : "Belum ada sesi yang menunggu atau sudah diputuskan."
-          }
-        />
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={ListChecks}
+              title="Belum ada sesi stok opname"
+              description={
+                user.role === "GUDANG"
+                  ? "Buat sesi baru untuk mulai menghitung barang fisik di rak."
+                  : "Belum ada sesi yang menunggu atau sudah diputuskan."
+              }
+            />
+          </CardContent>
+        </Card>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {sessions.map((session) => {
-            const countedCount = session.items.filter(
-              (item) => item.countedQty !== null,
-            ).length;
-            const recountCount = session.items.filter(
-              (item) => item.needsRecount,
-            ).length;
-            return (
-              <li
-                key={session.id}
-                className="rounded-xl border border-border bg-surface px-4 py-3 shadow-card"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/stok-opname/${session.id}`}
-                    className="font-semibold text-foreground hover:underline"
-                  >
-                    {session.nomor}
-                  </Link>
-                  <Badge variant={STATUS_VARIANTS[session.status]}>
-                    {session.status}
-                  </Badge>
-                  {recountCount > 0 ? (
-                    <Badge variant="purple">
-                      {`${recountCount} perlu hitung ulang`}
-                    </Badge>
-                  ) : null}
-                </div>
-                <p className="mt-1 text-sm text-secondary dark:text-slate-400">
-                  {session.createdAt.toISOString().slice(0, 10)} · oleh{" "}
-                  {session.creator.nama} ({session.creator.username}) ·{" "}
-                  {session.location
-                    ? `${session.location.kode} (${session.location.nama})`
-                    : "Seluruh lokasi"}
-                </p>
-                <p className="mt-1 text-sm text-secondary dark:text-slate-300">
-                  Terhitung {countedCount} dari {session.items.length} barang
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor Sesi & Lokasi</TableHead>
+              <TableHead className="hidden md:table-cell">Pelaksana</TableHead>
+              <TableHead className="hidden sm:table-cell">Progres</TableHead>
+              <TableHead className="text-right">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sessions.map((session) => {
+              const countedCount = session.items.filter(
+                (item) => item.countedQty !== null,
+              ).length;
+              const recountCount = session.items.filter(
+                (item) => item.needsRecount,
+              ).length;
+              return (
+                <TableRow key={session.id}>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/stok-opname/${session.id}`}
+                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      >
+                        {session.nomor}
+                      </Link>
+                      {!user.kapalId ? (
+                        <Badge variant="outline">{session.kapal.kode}</Badge>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+                      {session.location
+                        ? `${session.location.kode} (${session.location.nama})`
+                        : "Seluruh lokasi"}
+                    </p>
+                  </TableCell>
+                  <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
+                    <span className="font-medium text-foreground">
+                      {session.creator.nama}
+                    </span>
+                    <span className="block text-xs">
+                      {session.createdAt.toISOString().slice(0, 10)}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-sm tabular-nums text-secondary sm:table-cell dark:text-slate-400">
+                    {countedCount} / {session.items.length} barang
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1">
+                      <Badge variant={STATUS_VARIANTS[session.status]}>
+                        {session.status}
+                      </Badge>
+                      {recountCount > 0 ? (
+                        <Badge variant="purple">
+                          {recountCount} hitung ulang
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

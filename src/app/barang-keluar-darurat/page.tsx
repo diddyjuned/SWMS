@@ -1,8 +1,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Plus, TriangleAlert } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Alert from "@/components/ui/Alert";
+import Badge from "@/components/ui/Badge";
+import Card, { CardContent } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
 
 type PageProps = {
   searchParams: Promise<{ sukses?: string | string[] }>;
@@ -10,7 +22,13 @@ type PageProps = {
 
 export default function BarangKeluarDaruratPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat catatan darurat…
+        </main>
+      }
+    >
       <BarangKeluarDaruratContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -48,79 +66,93 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-          Barang Keluar Darurat
-        </h1>
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Barang Keluar Darurat
+          </h1>
+          <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+            Khusus kebutuhan mendesak: stok langsung terpotong dan muncul di
+            daftar Perlu Ditinjau approver/admin.
+          </p>
+        </div>
         <Link
           href="/barang-keluar-darurat/tambah"
-          className="ml-auto inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-danger px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700"
         >
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Catat Darurat
         </Link>
       </div>
 
       {sukses === "darurat-dibuat" ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        <Alert variant="success">
           Barang keluar darurat berhasil dicatat dan stok sudah berkurang.
           Catatan ini menunggu ditinjau approver/admin.
-        </p>
+        </Alert>
       ) : null}
 
-      <p className="text-sm text-slate-600 dark:text-slate-300">
-        Form ini hanya untuk kebutuhan mendesak. Stok langsung terpotong dan
-        catatan muncul di daftar <strong>Perlu Ditinjau</strong> untuk
-        approver/admin.
-      </p>
-
       {records.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Belum ada barang keluar darurat yang Anda catat.
-        </p>
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={TriangleAlert}
+              title="Belum ada barang keluar darurat"
+              description="Pengeluaran mendesak di luar permintaan normal akan tercatat di sini."
+            />
+          </CardContent>
+        </Card>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {records.map((record) => (
-            <li
-              key={record.id}
-              className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-50">
-                  {record.nomor}
-                </span>
-                <RequestStatusBadge
-                  status={record.status}
-                  isEmergency={record.isEmergency}
-                />
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    record.ditinjauPada
-                      ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-                      : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                  }`}
-                >
-                  {record.ditinjauPada
-                    ? `Ditinjau ${record.ditinjauOleh?.nama ?? ""}`
-                    : "Belum ditinjau"}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                {record.items
-                  .map(
-                    (row) =>
-                      `${row.item.nama} (${row.item.kode}) x${row.jumlahDikeluarkan} ${row.item.satuan}`,
-                  )
-                  .join(", ")}
-              </p>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                {record.createdAt.toISOString().slice(0, 10)} · Alasan:{" "}
-                {record.alasanDarurat ?? "-"} · Dipakai oleh:{" "}
-                {record.dipakaiOleh ?? "-"}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor & Barang</TableHead>
+              <TableHead className="hidden md:table-cell">Alasan & Pemakai</TableHead>
+              <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
+              <TableHead className="text-right">Status Tinjauan</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {records.map((record) => (
+              <TableRow key={record.id}>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-semibold text-foreground">
+                      {record.nomor}
+                    </span>
+                    <RequestStatusBadge
+                      status={record.status}
+                      isEmergency={record.isEmergency}
+                    />
+                  </div>
+                  <p className="mt-1 text-sm text-foreground">
+                    {record.items
+                      .map(
+                        (row) =>
+                          `${row.item.nama} (${row.item.kode}) ×${row.jumlahDikeluarkan} ${row.item.satuan}`,
+                      )
+                      .join(", ")}
+                  </p>
+                </TableCell>
+                <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
+                  <p className="text-foreground">{record.alasanDarurat ?? "—"}</p>
+                  <p className="text-xs">Dipakai: {record.dipakaiOleh ?? "—"}</p>
+                </TableCell>
+                <TableCell className="hidden whitespace-nowrap text-xs tabular-nums text-secondary sm:table-cell dark:text-slate-400">
+                  {record.createdAt.toISOString().slice(0, 10)}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  <Badge variant={record.ditinjauPada ? "success" : "warning"}>
+                    {record.ditinjauPada
+                      ? `Ditinjau ${record.ditinjauOleh?.nama ?? ""}`
+                      : "Belum ditinjau"}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

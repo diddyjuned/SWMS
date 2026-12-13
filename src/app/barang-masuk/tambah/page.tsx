@@ -5,7 +5,10 @@ import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { ArrowLeft } from "lucide-react";
 import GoodsReceiptForm from "@/components/GoodsReceiptForm";
+import Alert from "@/components/ui/Alert";
+import Card, { CardContent } from "@/components/ui/Card";
 
 type PageProps = {
   searchParams: Promise<{ error?: string | string[] }>;
@@ -59,42 +62,43 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <Link
           href="/barang-masuk"
-          className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
-          ← Riwayat Barang Masuk
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Riwayat Barang Masuk
         </Link>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-50">
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
           Input Barang Masuk
         </h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
           Catat barang berdasarkan surat pengantar. Stok bertambah otomatis
           setelah disimpan.
         </p>
       </div>
 
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
-        </p>
-      ) : null}
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
 
-      {items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Belum ada barang aktif di master. Tambahkan barang terlebih dahulu
-          di menu Daftar Barang.
-        </p>
-      ) : (
-        <GoodsReceiptForm
-          userId={user.id}
-          items={items}
-          clientUuid={clientUuid}
-          defaultTanggal={defaultTanggal}
-        />
-      )}
+      <Card>
+        <CardContent className="p-6">
+          {items.length === 0 ? (
+            <p className="py-6 text-center text-sm text-secondary dark:text-slate-400">
+              Belum ada barang aktif di master. Tambahkan barang terlebih dahulu
+              di menu Daftar Barang.
+            </p>
+          ) : (
+            <GoodsReceiptForm
+              userId={user.id}
+              items={items}
+              clientUuid={clientUuid}
+              defaultTanggal={defaultTanggal}
+            />
+          )}
+        </CardContent>
+      </Card>
     </main>
   );
 }

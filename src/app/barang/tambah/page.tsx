@@ -2,7 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { ArrowLeft } from "lucide-react";
 import ItemForm from "@/components/ItemForm";
+import Alert from "@/components/ui/Alert";
+import Card, { CardContent } from "@/components/ui/Card";
 
 type PageProps = {
   searchParams: Promise<{ error?: string | string[] }>;
@@ -50,31 +53,35 @@ async function TambahBarangContent({ searchParams }: PageProps) {
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <div>
-        <Link href="/barang" className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300">
-          ← Daftar Barang
+        <Link
+          href="/barang"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Inventaris Barang
         </Link>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-50">
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
           Tambah Barang
         </h1>
       </div>
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
-        </p>
-      ) : null}
-      <ItemForm
-        userId={user.id}
-        locations={locations.map((location) => ({
-          id: location.id,
-          kode: location.kode,
-          nama: user.kapalId
-            ? location.nama
-            : `${location.nama} (${location.kapal.kode})`,
-        }))}
-        kapals={kapals}
-      />
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
+      <Card>
+        <CardContent className="p-6">
+          <ItemForm
+            userId={user.id}
+            locations={locations.map((location) => ({
+              id: location.id,
+              kode: location.kode,
+              nama: user.kapalId
+                ? location.nama
+                : `${location.nama} (${location.kapal.kode})`,
+            }))}
+            kapals={kapals}
+          />
+        </CardContent>
+      </Card>
     </main>
   );
 }

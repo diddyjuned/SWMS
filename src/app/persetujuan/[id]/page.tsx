@@ -6,10 +6,13 @@ import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
+import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import ApprovalDecisionForm from "@/components/ApprovalDecisionForm";
 import ApprovalStatusBadge from "@/components/business/ApprovalStatusBadge";
+import Alert from "@/components/ui/Alert";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -65,16 +68,17 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
         : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <Link
           href="/persetujuan"
-          className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
-          ← Menunggu Persetujuan
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Menunggu Persetujuan
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
             {request.nomor}
           </h1>
           <RequestStatusBadge
@@ -83,36 +87,27 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
             perluPengadaan={request.perluPengadaan}
           />
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Peminta: {request.peminta.nama} ({request.peminta.username}) ·{" "}
+        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
+          Peminta: <strong className="text-foreground">{request.peminta.nama}</strong> ({request.peminta.username}) ·{" "}
           {request.createdAt.toISOString().slice(0, 10)}
-        </p>
-        <p className="mt-1 text-slate-700 dark:text-slate-200">
-          Keperluan: {request.keperluan}
           {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
+        </p>
+        <p className="mt-1 text-sm text-foreground">
+          Keperluan: {request.keperluan}
         </p>
       </div>
 
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
-        </p>
-      ) : null}
-      {successMessage ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-          {successMessage}
-        </p>
-      ) : null}
-
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
+      {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
       {request.catatanGudang ? (
-        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <Alert variant="warning">
           Catatan gudang{request.perluPengadaan ? " (Perlu Pengadaan)" : ""}:{" "}
           {request.catatanGudang}
-        </p>
+        </Alert>
       ) : null}
 
       <section aria-labelledby="stok-vs-diminta" className="flex flex-col gap-3">
-        <h2 id="stok-vs-diminta" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+        <h2 id="stok-vs-diminta" className="text-lg font-semibold text-foreground">
           Stok Tersedia vs Diminta
         </h2>
         <RequestItemsTable
@@ -130,59 +125,73 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
       </section>
 
       {request.status === "DIAJUKAN" && !request.gudangCheckedAt ? (
-        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <Alert variant="warning">
           Permintaan ini belum diperiksa stoknya oleh gudang kapal. Tunggu
           pengecekan gudang sebelum dapat diputuskan.
-        </p>
+        </Alert>
       ) : request.status === "DIAJUKAN" && user.kapalId && request.perluPengadaan ? (
-        <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <Alert variant="warning">
           Permintaan ini ditandai Perlu Pengadaan dan menunggu keputusan
           approver darat (global). Approver onboard tidak dapat memutuskannya.
-        </p>
+        </Alert>
       ) : request.status === "DIAJUKAN" ? (
-        <section aria-labelledby="keputusan" className="flex flex-col gap-4">
-          <h2 id="keputusan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-            Keputusan Approver
-          </h2>
-          <ApprovalDecisionForm
-            userId={user.id}
-            requestId={request.id}
-            keputusan="DISETUJUI"
-            labelCatatan="Catatan persetujuan"
-            labelTombol="Setujui Permintaan"
-            idPrefix="setuju"
-            buttonClassName="bg-emerald-700"
-          />
-          <ApprovalDecisionForm
-            userId={user.id}
-            requestId={request.id}
-            keputusan="DITOLAK"
-            labelCatatan="Alasan penolakan"
-            labelTombol="Tolak Permintaan"
-            idPrefix="tolak"
-            buttonClassName="bg-red-700"
-          />
-        </section>
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card className="border-emerald-200 dark:border-emerald-900">
+            <CardHeader className="border-b border-border p-5">
+              <CardTitle className="text-base text-emerald-800 dark:text-emerald-300">
+                Setujui Permintaan
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5">
+              <ApprovalDecisionForm
+                userId={user.id}
+                requestId={request.id}
+                keputusan="DISETUJUI"
+                labelCatatan="Catatan persetujuan"
+                labelTombol="Setujui Permintaan"
+                idPrefix="setuju"
+                buttonClassName="bg-emerald-700 hover:bg-emerald-800"
+              />
+            </CardContent>
+          </Card>
+
+          <Card className="border-red-200 dark:border-red-900">
+            <CardHeader className="border-b border-border p-5">
+              <CardTitle className="text-base text-red-800 dark:text-red-300">
+                Tolak Permintaan
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5">
+              <ApprovalDecisionForm
+                userId={user.id}
+                requestId={request.id}
+                keputusan="DITOLAK"
+                labelCatatan="Alasan penolakan"
+                labelTombol="Tolak Permintaan"
+                idPrefix="tolak"
+                buttonClassName="bg-red-700 hover:bg-red-800"
+              />
+            </CardContent>
+          </Card>
+        </div>
       ) : latestApproval ? (
-        <section
-          aria-labelledby="hasil-keputusan"
-          className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-        >
-          <h2 id="hasil-keputusan" className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-slate-50">
-            Keputusan:{" "}
-            <ApprovalStatusBadge status={latestApproval.keputusan} />
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            oleh {latestApproval.approver.nama} (
-            {latestApproval.approver.username}) ·{" "}
-            {latestApproval.waktu.toISOString().slice(0, 16).replace("T", " ")}
-          </p>
-          {latestApproval.catatan ? (
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Catatan: {latestApproval.catatan}
+        <Card>
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+              Keputusan: <ApprovalStatusBadge status={latestApproval.keputusan} />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 p-5 text-sm text-secondary dark:text-slate-400">
+            <p>
+              oleh <strong className="text-foreground">{latestApproval.approver.nama}</strong> (
+              {latestApproval.approver.username}) ·{" "}
+              {latestApproval.waktu.toISOString().slice(0, 16).replace("T", " ")}
             </p>
-          ) : null}
-        </section>
+            {latestApproval.catatan ? (
+              <p className="text-foreground">Catatan: {latestApproval.catatan}</p>
+            ) : null}
+          </CardContent>
+        </Card>
       ) : null}
     </main>
   );

@@ -5,10 +5,18 @@ import {
   CreateUserForm,
   ToggleUserButton,
 } from "@/components/AdminUserForms";
+import Badge from "@/components/ui/Badge";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 export default function AdminUsersPage() {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat daftar pengguna…
+        </main>
+      }
+    >
       <AdminUsersContent />
     </Suspense>
   );
@@ -17,7 +25,6 @@ export default function AdminUsersPage() {
 async function AdminUsersContent() {
   const admin = await requireRole("ADMIN");
 
-  // Admin terikat hanya melihat pengguna kapalnya; admin global melihat semua.
   const [users, kapals] = await Promise.all([
     db.user.findMany({
       where: admin.kapalId ? { kapalId: admin.kapalId } : {},
@@ -43,64 +50,82 @@ async function AdminUsersContent() {
   ]);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-        Kelola Pengguna
-      </h1>
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Kelola Pengguna
+        </h1>
+        <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+          Buat akun per kru kapal atau akun darat (global) untuk APPROVER dan ADMIN.
+        </p>
+      </div>
 
-      <section aria-labelledby="tambah-pengguna" className="flex flex-col gap-4">
-        <h2 id="tambah-pengguna" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Tambah Pengguna
-        </h2>
-        <CreateUserForm
-          userId={admin.id}
-          kapals={kapals}
-          fixedKapalId={admin.kapalId}
-          fixedKapalLabel={
-            admin.kapal ? `${admin.kapal.kode} — ${admin.kapal.nama}` : undefined
-          }
-        />
-      </section>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="h-fit lg:col-span-4">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">Tambah Pengguna</CardTitle>
+          </CardHeader>
+          <CardContent className="p-5">
+            <CreateUserForm
+              userId={admin.id}
+              kapals={kapals}
+              fixedKapalId={admin.kapalId}
+              fixedKapalLabel={
+                admin.kapal
+                  ? `${admin.kapal.kode} — ${admin.kapal.nama}`
+                  : undefined
+              }
+            />
+          </CardContent>
+        </Card>
 
-      <section aria-labelledby="daftar-pengguna" className="flex flex-col gap-3">
-        <h2 id="daftar-pengguna" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Daftar Pengguna ({users.length})
-        </h2>
-        <ul className="flex flex-col gap-3">
-          {users.map((user) => (
-            <li
-              key={user.id}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-slate-900 dark:text-slate-50">
-                  {user.nama}
-                  {user.id === admin.id ? (
-                    <span className="ml-2 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
-                      Akun Anda
-                    </span>
+        <Card className="lg:col-span-8">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">
+              Daftar Pengguna ({users.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-border">
+              {users.map((user) => (
+                <div
+                  key={user.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">
+                        {user.nama}
+                      </span>
+                      <Badge variant="outline">{user.role}</Badge>
+                      <Badge variant={user.aktif ? "success" : "secondary"}>
+                        {user.aktif ? "Aktif" : "Nonaktif"}
+                      </Badge>
+                      {user.id === admin.id ? (
+                        <Badge variant="primary">Akun Anda</Badge>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-xs text-secondary dark:text-slate-400">
+                      <span className="font-mono">@{user.username}</span> ·{" "}
+                      {user.kapal
+                        ? `${user.kapal.kode} — ${user.kapal.nama}`
+                        : "Semua Kapal (Global)"}{" "}
+                      · dibuat {user.createdAt.toISOString().slice(0, 10)}
+                    </p>
+                  </div>
+                  {user.id !== admin.id ? (
+                    <ToggleUserButton
+                      userId={admin.id}
+                      targetUserId={user.id}
+                      aktif={user.aktif}
+                    />
                   ) : null}
-                </p>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  @{user.username} · {user.role} ·{" "}
-                  {user.kapal
-                    ? `${user.kapal.kode} — ${user.kapal.nama}`
-                    : "Semua Kapal (global)"}{" "}
-                  · {user.aktif ? "Aktif" : "Nonaktif"} ·{" "}
-                  {user.createdAt.toISOString().slice(0, 10)}
-                </p>
-              </div>
-              {user.id !== admin.id ? (
-                <ToggleUserButton
-                  userId={admin.id}
-                  targetUserId={user.id}
-                  aktif={user.aktif}
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </main>
   );
 }

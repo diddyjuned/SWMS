@@ -7,8 +7,12 @@ import { getStock } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessKapal } from "@/lib/kapal";
+import { ArrowLeft, Download, Pencil } from "lucide-react";
 import ItemActions from "@/components/ItemActions";
 import StockMovementTable from "@/components/business/StockMovementTable";
+import Alert from "@/components/ui/Alert";
+import Badge from "@/components/ui/Badge";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -101,120 +105,145 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
     typeof sukses === "string" ? SUCCESS_MESSAGES[sukses] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
-      <div>
-        <Link href="/barang" className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300">
-          ← Daftar Barang
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-            {item.nama}
-          </h1>
-          {!item.aktif ? (
-            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              Nonaktif
-            </span>
-          ) : null}
-          {belowMinimum ? (
-            <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
-              Di bawah stok minimum
-            </span>
-          ) : null}
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link
+            href="/barang"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Daftar Barang
+          </Link>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              {item.nama}
+            </h1>
+            {!item.aktif ? <Badge variant="secondary">Nonaktif</Badge> : null}
+            {belowMinimum ? (
+              <Badge variant="danger">Di bawah stok minimum</Badge>
+            ) : (
+              <Badge variant="success">Stok cukup</Badge>
+            )}
+          </div>
+          <p className="mt-0.5 font-mono text-sm text-secondary dark:text-slate-400">
+            {item.kode} · {item.kapal.kode} — {item.kapal.nama}
+          </p>
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{item.kode}</p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/barang/${item.id}/edit`}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Ubah Barang
+          </Link>
+          <a
+            href={`/api/ekspor-mutasi?itemId=${item.id}`}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Ekspor CSV
+          </a>
+          <ItemActions userId={user.id} itemId={item.id} aktif={item.aktif} />
+        </div>
       </div>
 
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
-        </p>
-      ) : null}
-      {successMessage ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-          {successMessage}
-        </p>
-      ) : null}
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
+      {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 
-      <section
-        aria-label="Stok saat ini"
-        className="rounded-xl border border-slate-200 px-4 py-4 dark:border-slate-800"
-      >
-        <p className="text-sm text-slate-500 dark:text-slate-400">Stok saat ini</p>
-        <p className="text-3xl font-bold text-slate-900 dark:text-slate-50">
-          {stock} <span className="text-lg font-semibold">{item.satuan}</span>
-        </p>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          Stok minimum: {item.stokMinimum} {item.satuan}
-          {belowMinimum
-            ? " — di bawah stok minimum, perlu pesan ulang."
-            : ""}
-        </p>
-      </section>
-
-      <dl className="flex flex-col gap-2 rounded-xl border border-slate-200 px-4 py-4 text-slate-700 dark:border-slate-800 dark:text-slate-200">
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kode</dt>
-          <dd>{item.kode}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kapal</dt>
-          <dd>
-            {item.kapal.kode} — {item.kapal.nama}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Spesifikasi</dt>
-          <dd>{item.spesifikasi ?? "-"}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kategori</dt>
-          <dd>{item.kategori ?? "-"}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Satuan</dt>
-          <dd>{item.satuan}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Kode IMPA</dt>
-          <dd>{item.kodeImpa ?? "-"}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Maker Part No.</dt>
-          <dd>{item.partNumber ?? "-"}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Lokasi rak</dt>
-          <dd>
-            {item.location
-              ? `${item.location.kode} (${item.location.nama})`
-              : "Tanpa lokasi"}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-32 shrink-0 font-medium text-slate-500 dark:text-slate-400">Status</dt>
-          <dd>{item.aktif ? "Aktif" : "Nonaktif"}</dd>
-        </div>
-      </dl>
-
-      <div className="flex flex-wrap gap-3">
-        <Link
-          href={`/barang/${item.id}/edit`}
-          className="inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card
+          className={
+            belowMinimum
+              ? "border-red-200 bg-red-50/40 lg:col-span-4 dark:border-red-900 dark:bg-red-950/30"
+              : "lg:col-span-4"
+          }
         >
-          Ubah Barang
-        </Link>
-        <a
-          href={`/api/ekspor-mutasi?itemId=${item.id}`}
-          className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-        >
-          Ekspor Mutasi CSV
-        </a>
-        <ItemActions userId={user.id} itemId={item.id} aktif={item.aktif} />
+          <CardHeader className="p-5 pb-2">
+            <CardTitle className="text-xs font-semibold tracking-wide text-secondary uppercase dark:text-slate-400">
+              Stok Saat Ini
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-5 pt-1">
+            <p className="text-4xl font-bold tracking-tight tabular-nums text-foreground">
+              {stock}{" "}
+              <span className="text-lg font-semibold text-secondary dark:text-slate-400">
+                {item.satuan}
+              </span>
+            </p>
+            <p className="mt-2 text-sm text-secondary dark:text-slate-400">
+              Stok minimum:{" "}
+              <strong className="text-foreground">
+                {item.stokMinimum} {item.satuan}
+              </strong>
+              {belowMinimum
+                ? " — di bawah batas minimum, perlu pesan ulang."
+                : " — kondisi aman."}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-8">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">Informasi Barang</CardTitle>
+          </CardHeader>
+          <CardContent className="p-5">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-secondary dark:text-slate-400">
+                  Lokasi Rak
+                </dt>
+                <dd className="mt-0.5 font-medium text-foreground">
+                  {item.location
+                    ? `${item.location.kode} (${item.location.nama})`
+                    : "Tanpa lokasi"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-secondary dark:text-slate-400">
+                  Kategori
+                </dt>
+                <dd className="mt-0.5 font-medium text-foreground">
+                  {item.kategori ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-secondary dark:text-slate-400">
+                  Kode IMPA
+                </dt>
+                <dd className="mt-0.5 font-mono font-medium text-foreground">
+                  {item.kodeImpa ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-secondary dark:text-slate-400">
+                  Maker Part Number
+                </dt>
+                <dd className="mt-0.5 font-mono font-medium text-foreground">
+                  {item.partNumber ?? "—"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium text-secondary dark:text-slate-400">
+                  Spesifikasi
+                </dt>
+                <dd className="mt-0.5 text-foreground">
+                  {item.spesifikasi ?? "—"}
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
       </div>
 
       <section aria-labelledby="riwayat-mutasi" className="flex flex-col gap-3">
-        <h2 id="riwayat-mutasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Riwayat Mutasi
+        <h2
+          id="riwayat-mutasi"
+          className="text-lg font-semibold text-foreground"
+        >
+          Riwayat Mutasi (50 Terakhir)
         </h2>
         <StockMovementTable
           emptyTitle="Belum ada mutasi stok untuk barang ini."

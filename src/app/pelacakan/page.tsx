@@ -11,7 +11,11 @@ import RequestItemsTable from "@/components/RequestItemsTable";
 import AuditTimeline, {
   type AuditTimelineEvent,
 } from "@/components/business/AuditTimeline";
+import { Search } from "lucide-react";
 import { inputClass } from "@/components/uiClasses";
+import Card, { CardContent } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import Alert from "@/components/ui/Alert";
 
 type PageProps = {
   searchParams: Promise<{ q?: string | string[] }>;
@@ -273,55 +277,66 @@ async function PelacakanContent({ searchParams }: PageProps) {
     receiptResults.length === 0;
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-          Pelacakan
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Pelacakan Dokumen & Barang
         </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          Cari berdasarkan nomor permintaan, nomor surat masuk, atau nama/kode
-          barang untuk melihat timeline dan lokasi rak.
+        <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+          Cari nomor permintaan, nomor surat masuk, nama barang, kode IMPA,
+          atau part number untuk melihat timeline dan lokasi rak.
         </p>
       </div>
 
-      <form method="get" action="/pelacakan" className="flex flex-col gap-3">
-        <div>
-          <label htmlFor="q" className="mb-1 block font-medium text-slate-800 dark:text-slate-100">
-            Kata kunci
-          </label>
-          <input
-            id="q"
-            name="q"
-            type="search"
-            defaultValue={q}
-            placeholder="Contoh: REQ-202612-0001, BM-2026-0001, atau Flow Control"
-            className={inputClass}
-          />
-        </div>
-        <div className="flex gap-3">
-          <button
-            type="submit"
-            className="min-h-12 flex-1 rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-          >
-            Cari
-          </button>
-          <Link
-            href="/pelacakan"
-            className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-5 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-          >
-            Atur ulang
-          </Link>
-        </div>
-      </form>
+      <Card>
+        <CardContent className="p-5">
+          <form method="get" action="/pelacakan" className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label htmlFor="q" className="mb-1.5 block text-sm font-medium text-foreground">
+                Kata kunci pencarian
+              </label>
+              <input
+                id="q"
+                name="q"
+                type="search"
+                defaultValue={q}
+                placeholder="Contoh: REQ-202612-0001, BM-2026-0001, Flow Control, atau IMPA"
+                className={inputClass}
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Cari
+              </button>
+              <Link
+                href="/pelacakan"
+                className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-4 text-sm font-medium text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Atur ulang
+              </Link>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       {!q ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Masukkan nomor dokumen atau nama barang, lalu tekan Cari.
-        </p>
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={Search}
+              title="Mulai melacak barang atau dokumen"
+              description="Masukkan nomor permintaan (REQ-…), nomor surat masuk (BM-…), atau nama/kode barang di atas."
+            />
+          </CardContent>
+        </Card>
       ) : nothingFound ? (
-        <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <Alert variant="warning">
           Tidak ditemukan dokumen atau barang untuk “{q}”.
-        </p>
+        </Alert>
       ) : (
         <>
           {exactRequestDetail ? (

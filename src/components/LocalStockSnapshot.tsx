@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp, Database, Search } from "lucide-react";
 import { getLocalDb } from "@/offline/dexie";
+import Badge from "@/components/ui/Badge";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 interface SnapshotRow {
   itemId: string;
@@ -24,6 +27,8 @@ export default function LocalStockSnapshot({
 }) {
   const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -40,8 +45,6 @@ export default function LocalStockSnapshot({
       const locationById = new Map(
         locations.map((location) => [location.id, location]),
       );
-      // Snapshot lama sebelum multi-kapal tidak punya kapalId dan akan
-      // tersaring keluar untuk pengguna terikat sampai pull berikutnya.
       const visibleItems = kapalId
         ? items.filter((item) => item.kapalId === kapalId)
         : items;
@@ -65,6 +68,9 @@ export default function LocalStockSnapshot({
           };
         }),
       );
+      if (!navigator.onLine) {
+        setExpanded(true);
+      }
       setLoaded(true);
     }
 
@@ -85,57 +91,131 @@ export default function LocalStockSnapshot({
     return null;
   }
 
+  const normalizedFilter = filter.trim().toLowerCase();
+  const filteredRows = normalizedFilter
+    ? rows.filter(
+        (row) =>
+          row.nama.toLowerCase().includes(normalizedFilter) ||
+          row.kode.toLowerCase().includes(normalizedFilter) ||
+          row.locationLabel.toLowerCase().includes(normalizedFilter),
+      )
+    : rows;
+  const latestUpdate = rows[0]?.updatedAt
+    ? rows[0].updatedAt.slice(0, 16).replace("T", " ")
+    : null;
+
   return (
-    <section aria-labelledby="stok-lokal" className="flex flex-col gap-3">
-      <h2 id="stok-lokal" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-        Stok Terakhir Tersinkronisasi (Lokal)
-      </h2>
-      <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-        Saat offline, angka ini adalah stok terakhir yang disinkronkan dari
-        server — bukan jaminan stok aktual saat ini.
-      </p>
-      {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Belum ada data lokal. Buka aplikasi saat online satu kali agar
-          master barang dan stok tersimpan di perangkat.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {rows.map((row) => (
-            <li
-              key={row.itemId}
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="font-semibold text-slate-900 dark:text-slate-50">
-                  {row.nama}
-                </span>{" "}
-                <span className="text-sm text-slate-500 dark:text-slate-400">
-                  {row.kode} · {row.locationLabel}
-                </span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {row.updatedAt
-                    ? `Diperbarui ${row.updatedAt.slice(0, 16).replace("T", " ")}`
-                    : "Belum ada stok tersinkronisasi"}
-                </span>
-              </span>
-              <span className="text-right">
-                <span className="block text-lg font-bold text-slate-900 dark:text-slate-50">
-                  {row.stock} {row.satuan}
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  minimum {row.stokMinimum}
-                </span>
-              </span>
-              {row.stock < row.stokMinimum ? (
-                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
-                  Di bawah minimum
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <Card>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 p-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <Database className="h-4.5 w-4.5" aria-hidden="true" />
+          </span>
+          <div>
+            <CardTitle className="text-base">
+              Stok Terakhir Tersinkronisasi (Lokal Offline)
+            </CardTitle>
+            <p className="text-xs text-secondary dark:text-slate-400">
+              {rows.length} barang tersimpan di perangkat
+              {latestUpdate ? ` · diperbarui ${latestUpdate}` : ""}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+        >
+          {expanded ? (
+            <>
+              Sembunyikan
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              Lihat Cache Lokal
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </>
+          )}
+        </button>
+      </CardHeader>
+
+      {expanded ? (
+        <CardContent className="border-t border-border p-5">
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200">
+            Saat offline, angka ini adalah snapshot stok terakhir yang
+            disinkronkan dari server — bukan jaminan stok aktual saat ini.
+          </p>
+
+          {rows.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-secondary dark:text-slate-400">
+              Belum ada data lokal. Buka aplikasi saat online satu kali agar
+              master barang dan stok tersimpan di perangkat.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <div className="relative max-w-sm">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Cari nama, kode, atau rak lokal…"
+                  className="min-h-10 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-slate-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                />
+              </div>
+
+              <div className="max-h-96 overflow-y-auto rounded-lg border border-border">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 border-b border-border bg-slate-50 text-xs font-semibold text-secondary uppercase dark:bg-slate-900 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-2.5">Barang</th>
+                      <th className="hidden px-4 py-2.5 sm:table-cell">Lokasi</th>
+                      <th className="px-4 py-2.5 text-right">Stok Lokal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-surface">
+                    {filteredRows.map((row) => (
+                      <tr
+                        key={row.itemId}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                      >
+                        <td className="px-4 py-2.5">
+                          <p className="font-medium text-foreground">{row.nama}</p>
+                          <p className="text-xs text-secondary dark:text-slate-400">
+                            {row.kode}
+                          </p>
+                        </td>
+                        <td className="hidden px-4 py-2.5 text-xs text-secondary sm:table-cell dark:text-slate-400">
+                          {row.locationLabel}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {row.stock} {row.satuan}
+                            </span>
+                            {row.stock < row.stokMinimum ? (
+                              <Badge variant="danger">Di bawah min ({row.stokMinimum})</Badge>
+                            ) : (
+                              <span className="text-[11px] text-secondary dark:text-slate-400">
+                                min {row.stokMinimum}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      ) : null}
+    </Card>
   );
 }

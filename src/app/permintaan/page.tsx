@@ -1,12 +1,28 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ClipboardList, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Card, { CardContent } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
 
 export default function PermintaanPage() {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat permintaan…
+        </main>
+      }
+    >
       <PermintaanContent />
     </Suspense>
   );
@@ -26,6 +42,7 @@ async function PermintaanContent() {
       id: true,
       nomor: true,
       keperluan: true,
+      namaMesin: true,
       status: true,
       isEmergency: true,
       perluPengadaan: true,
@@ -35,60 +52,98 @@ async function PermintaanContent() {
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-          Permintaan Saya
-        </h1>
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Permintaan Saya
+          </h1>
+          <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+            Pantau status pengajuan dan konfirmasi penerimaan barang Anda.
+          </p>
+        </div>
         <Link
           href="/permintaan/tambah"
-          className="ml-auto inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
         >
+          <Plus className="h-4 w-4" aria-hidden="true" />
           Buat Permintaan
         </Link>
       </div>
 
       {requests.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Belum ada permintaan. Tekan “Buat Permintaan” untuk mengajukan
-          permintaan barang pertama.
-        </p>
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={ClipboardList}
+              title="Belum ada permintaan"
+              description="Ajukan permintaan barang pertama Anda untuk kebutuhan operasional kapal."
+              action={
+                <Link
+                  href="/permintaan/tambah"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Buat Permintaan
+                </Link>
+              }
+            />
+          </CardContent>
+        </Card>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {requests.map((request) => {
-            const totalQty = request.items.reduce(
-              (total, item) => total + item.jumlahDiminta,
-              0,
-            );
-            return (
-              <li
-                key={request.id}
-                className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/permintaan/${request.id}`}
-                    className="font-semibold text-slate-900 hover:underline dark:text-slate-50"
-                  >
-                    {request.nomor}
-                  </Link>
-                  <RequestStatusBadge
-                    status={request.status}
-                    isEmergency={request.isEmergency}
-                    perluPengadaan={request.perluPengadaan}
-                  />
-                </div>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                  {request.keperluan}
-                </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {request.createdAt.toISOString().slice(0, 10)} ·{" "}
-                  {request.items.length} jenis barang · total {totalQty} pcs
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor & Keperluan</TableHead>
+              <TableHead className="hidden md:table-cell">Item</TableHead>
+              <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
+              <TableHead className="text-right">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {requests.map((request) => {
+              const totalQty = request.items.reduce(
+                (total, item) => total + item.jumlahDiminta,
+                0,
+              );
+              return (
+                <TableRow key={request.id}>
+                  <TableCell>
+                    <Link
+                      href={`/permintaan/${request.id}`}
+                      className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                    >
+                      {request.nomor}
+                    </Link>
+                    <p className="mt-0.5 text-sm text-foreground">
+                      {request.keperluan}
+                    </p>
+                    {request.namaMesin ? (
+                      <p className="text-xs text-secondary dark:text-slate-400">
+                        Mesin/aset: {request.namaMesin}
+                      </p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-sm text-secondary md:table-cell dark:text-slate-400">
+                    {request.items.length} jenis · {totalQty} unit
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-xs tabular-nums text-secondary sm:table-cell dark:text-slate-400">
+                    {request.createdAt.toISOString().slice(0, 10)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1">
+                      <RequestStatusBadge
+                        status={request.status}
+                        isEmergency={request.isEmergency}
+                        perluPengadaan={request.perluPengadaan}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

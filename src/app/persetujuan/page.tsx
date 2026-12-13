@@ -1,10 +1,21 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
+import { ClipboardCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Alert from "@/components/ui/Alert";
 import Badge from "@/components/ui/Badge";
+import Card, { CardContent } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
 
 type PageProps = {
   searchParams: Promise<{
@@ -19,7 +30,13 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function PersetujuanPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat antrean persetujuan…
+        </main>
+      }
+    >
       <PersetujuanContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -31,23 +48,18 @@ async function PersetujuanContent({ searchParams }: PageProps) {
   const isGlobal = !user.kapalId;
   const showAll = isGlobal && tampilan === "semua";
 
-  // Permintaan baru masuk antrean approval setelah gudang selesai mengecek stok
-  // (mencegah bypass aturan Perlu Pengadaan).
   let where: Prisma.GoodsRequestWhereInput = {
     status: "DIAJUKAN",
     gudangCheckedAt: { not: null },
   };
 
   if (user.kapalId) {
-    // Approver onboard hanya melihat permintaan kapalnya sendiri yang bukan Perlu Pengadaan.
     where = {
       ...where,
       kapalId: user.kapalId,
       perluPengadaan: false,
     };
   } else if (!showAll) {
-    // Default inbox approver darat (global): fokus pada Perlu Pengadaan ATAU
-    // permintaan dari kapal yang tidak memiliki approver onboard aktif (fallback).
     const onboardApproverKapals = await db.user.findMany({
       where: {
         role: "APPROVER",
@@ -80,6 +92,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
       id: true,
       nomor: true,
       keperluan: true,
+      namaMesin: true,
       status: true,
       isEmergency: true,
       perluPengadaan: true,
@@ -95,29 +108,37 @@ async function PersetujuanContent({ searchParams }: PageProps) {
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-          Menunggu Persetujuan
-        </h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Menunggu Persetujuan
+          </h1>
+          <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+            {isGlobal && !showAll
+              ? "Menampilkan permintaan yang sudah dicek gudang dengan tanda Perlu Pengadaan atau dari kapal tanpa approver onboard."
+              : "Daftar permintaan yang sudah diperiksa stoknya oleh gudang kapal."}
+          </p>
+        </div>
+
         {isGlobal ? (
-          <div className="flex items-center gap-2 text-sm">
+          <div className="inline-flex rounded-lg border border-border bg-surface p-1 text-xs font-semibold shadow-xs">
             <Link
               href="/persetujuan"
-              className={`rounded-lg px-3 py-1.5 font-medium ${
+              className={`rounded-md px-3 py-1.5 transition-colors ${
                 !showAll
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-secondary hover:text-foreground"
               }`}
             >
               Prioritas Darat
             </Link>
             <Link
               href="/persetujuan?tampilan=semua"
-              className={`rounded-lg px-3 py-1.5 font-medium ${
+              className={`rounded-md px-3 py-1.5 transition-colors ${
                 showAll
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-secondary hover:text-foreground"
               }`}
             >
               Semua Kapal
@@ -126,68 +147,82 @@ async function PersetujuanContent({ searchParams }: PageProps) {
         ) : null}
       </div>
 
-      {isGlobal && !showAll ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Menampilkan permintaan yang sudah dicek gudang dengan tanda Perlu
-          Pengadaan atau dari kapal tanpa approver onboard.
-        </p>
-      ) : null}
-
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
-        </p>
-      ) : null}
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
 
       {requests.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Tidak ada permintaan yang menunggu persetujuan.
-        </p>
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={ClipboardCheck}
+              title="Tidak ada antrean persetujuan"
+              description="Semua permintaan yang sudah diperiksa gudang telah selesai diputuskan."
+            />
+          </CardContent>
+        </Card>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {requests.map((request) => {
-            const totalQty = request.items.reduce(
-              (total, item) => total + item.jumlahDiminta,
-              0,
-            );
-            return (
-              <li
-                key={request.id}
-                className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/persetujuan/${request.id}`}
-                    className="font-semibold text-slate-900 hover:underline dark:text-slate-50"
-                  >
-                    {request.nomor}
-                  </Link>
-                  {isGlobal ? (
-                    <Badge variant="outline">{request.kapal.kode}</Badge>
-                  ) : null}
-                  <RequestStatusBadge
-                    status={request.status}
-                    isEmergency={request.isEmergency}
-                    perluPengadaan={request.perluPengadaan}
-                  />
-                </div>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                  {request.keperluan}
-                </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {request.createdAt.toISOString().slice(0, 10)} · Peminta:{" "}
-                  {request.peminta.nama} ({request.peminta.username}) ·{" "}
-                  {request.items.length} jenis · total {totalQty} pcs
-                </p>
-                {request.catatanGudang ? (
-                  <p className="mt-1 text-sm text-amber-800 dark:text-amber-200">
-                    Catatan gudang: {request.catatanGudang}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor & Keperluan</TableHead>
+              <TableHead className="hidden md:table-cell">Peminta</TableHead>
+              <TableHead className="hidden sm:table-cell">Item</TableHead>
+              <TableHead className="text-right">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {requests.map((request) => {
+              const totalQty = request.items.reduce(
+                (total, item) => total + item.jumlahDiminta,
+                0,
+              );
+              return (
+                <TableRow key={request.id}>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/persetujuan/${request.id}`}
+                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      >
+                        {request.nomor}
+                      </Link>
+                      {isGlobal ? (
+                        <Badge variant="outline">{request.kapal.kode}</Badge>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-sm text-foreground">
+                      {request.keperluan}
+                    </p>
+                    {request.catatanGudang ? (
+                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                        Catatan gudang: {request.catatanGudang}
+                      </p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
+                    <span className="font-medium text-foreground">
+                      {request.peminta.nama}
+                    </span>
+                    <span className="block text-xs">
+                      {request.createdAt.toISOString().slice(0, 10)}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-sm text-secondary sm:table-cell dark:text-slate-400">
+                    {request.items.length} jenis · {totalQty} unit
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1">
+                      <RequestStatusBadge
+                        status={request.status}
+                        isEmergency={request.isEmergency}
+                        perluPengadaan={request.perluPengadaan}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

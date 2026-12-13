@@ -4,7 +4,6 @@ import bcrypt from "bcrypt";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validators";
-import { roleHomePath } from "@/lib/auth";
 import { setSessionCookie } from "@/lib/auth/dal";
 
 // Hash dummy agar kegagalan login selalu membayar biaya bcrypt.compare yang
@@ -65,5 +64,5 @@ export async function loginAction(formData: FormData): Promise<void> {
   }
 
   await setSessionCookie(user);
-  redirect(roleHomePath(user.role));
+  redirect("/dashboard");
 }

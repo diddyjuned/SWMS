@@ -24,7 +24,9 @@ export default function EmptyState({
         className,
       )}
     >
-      <Icon className="h-8 w-8 text-secondary" aria-hidden="true" />
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-secondary dark:bg-slate-800 dark:text-slate-300">
+        <Icon className="h-6 w-6" aria-hidden="true" />
+      </span>
       <p className="font-semibold text-foreground">{title}</p>
       {description ? (
         <p className="max-w-sm text-sm text-secondary dark:text-slate-400">

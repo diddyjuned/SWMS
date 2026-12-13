@@ -5,10 +5,13 @@ import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
+import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import AuditTimeline from "@/components/business/AuditTimeline";
 import ConfirmReceiptButton from "@/components/ConfirmReceiptButton";
+import Alert from "@/components/ui/Alert";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -51,16 +54,17 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
   const { sukses, error } = await searchParams;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <Link
           href="/permintaan"
-          className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
-          ← Permintaan Saya
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Permintaan Saya
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
             {request.nomor}
           </h1>
           <RequestStatusBadge
@@ -69,52 +73,47 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
             perluPengadaan={request.perluPengadaan}
           />
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
           Diajukan {request.createdAt.toISOString().slice(0, 16).replace("T", " ")} oleh{" "}
-          {request.peminta.nama}
-          {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
-        </p>
-        <p className="mt-1 text-slate-700 dark:text-slate-200">
-          Keperluan: {request.keperluan}
+          <strong className="text-foreground">{request.peminta.nama}</strong>
+          {request.namaMesin ? ` · Mesin/aset: ${request.namaMesin}` : ""}
         </p>
       </div>
 
       {sukses === "ditambah" ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        <Alert variant="success">
           Permintaan berhasil diajukan dan menunggu pengecekan gudang.
-        </p>
+        </Alert>
       ) : null}
       {sukses === "diterima" ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        <Alert variant="success">
           Terima kasih, penerimaan barang berhasil dikonfirmasi.
-        </p>
+        </Alert>
       ) : null}
       {error === "status" ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          Permintaan ini belum dikeluarkan gudang, jadi belum dapat
-          dikonfirmasi.
-        </p>
+        <Alert variant="error">
+          Permintaan ini belum dikeluarkan gudang, jadi belum dapat dikonfirmasi.
+        </Alert>
       ) : null}
 
-      <section aria-labelledby="keperluan" className="flex flex-col gap-2">
-        <h2 id="keperluan" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Keperluan
-        </h2>
-        <p className="rounded-xl border border-slate-200 px-4 py-3 text-slate-700 dark:border-slate-800 dark:text-slate-200">
-          {request.keperluan}
-        </p>
-      </section>
-
-      {request.catatanGudang ? (
-        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          Catatan gudang
-          {request.perluPengadaan ? " (Perlu Pengadaan)" : ""}:{" "}
-          {request.catatanGudang}
-        </p>
-      ) : null}
+      <Card>
+        <CardHeader className="border-b border-border p-5">
+          <CardTitle className="text-base">Keperluan & Catatan</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 p-5">
+          <p className="text-sm text-foreground">{request.keperluan}</p>
+          {request.catatanGudang ? (
+            <Alert variant="warning">
+              Catatan gudang
+              {request.perluPengadaan ? " (Perlu Pengadaan)" : ""}:{" "}
+              {request.catatanGudang}
+            </Alert>
+          ) : null}
+        </CardContent>
+      </Card>
 
       <section aria-labelledby="item-diminta" className="flex flex-col gap-3">
-        <h2 id="item-diminta" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+        <h2 id="item-diminta" className="text-lg font-semibold text-foreground">
           Barang yang Diminta
         </h2>
         <RequestItemsTable
@@ -131,28 +130,32 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
       </section>
 
       {request.status === "DIKELUARKAN" ? (
-        <section aria-labelledby="konfirmasi-terima" className="flex flex-col gap-3">
-          <h2 id="konfirmasi-terima" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-            Konfirmasi Penerimaan
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Barang sudah dikeluarkan gudang. Periksa barang yang diterima,
-            lalu konfirmasi di bawah ini.
-          </p>
-          <ConfirmReceiptButton userId={user.id} requestId={request.id} />
-        </section>
+        <Card className="border-emerald-200 dark:border-emerald-900">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">Konfirmasi Penerimaan</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 p-5">
+            <p className="text-sm text-secondary dark:text-slate-400">
+              Barang sudah dikeluarkan gudang. Periksa barang yang diterima,
+              lalu konfirmasi di bawah ini.
+            </p>
+            <ConfirmReceiptButton userId={user.id} requestId={request.id} />
+          </CardContent>
+        </Card>
       ) : request.status === "DISETUJUI" ? (
-        <p className="rounded-xl border border-slate-200 px-4 py-3 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+        <Alert variant="info">
           Permintaan sudah disetujui dan menunggu gudang mengeluarkan barang.
-        </p>
+        </Alert>
       ) : null}
 
-      <section aria-labelledby="timeline-status" className="flex flex-col gap-3">
-        <h2 id="timeline-status" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Timeline Status
-        </h2>
-        <AuditTimeline events={timeline} />
-      </section>
+      <Card>
+        <CardHeader className="border-b border-border p-5">
+          <CardTitle className="text-base">Timeline Status</CardTitle>
+        </CardHeader>
+        <CardContent className="p-5">
+          <AuditTimeline events={timeline} />
+        </CardContent>
+      </Card>
     </main>
   );
 }

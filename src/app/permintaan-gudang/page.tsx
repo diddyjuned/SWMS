@@ -1,8 +1,19 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ClipboardCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Alert from "@/components/ui/Alert";
+import Card, { CardContent } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
+import Table, {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/Table";
 
 type PageProps = {
   searchParams: Promise<{ error?: string | string[] }>;
@@ -14,7 +25,13 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function PermintaanGudangPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat permintaan masuk…
+        </main>
+      }
+    >
       <PermintaanGudangContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -32,6 +49,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
       id: true,
       nomor: true,
       keperluan: true,
+      namaMesin: true,
       status: true,
       isEmergency: true,
       perluPengadaan: true,
@@ -40,9 +58,9 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
       items: { select: { jumlahDiminta: true } },
     },
   });
-  // DIAJUKAN selalu di atas agar cepat dicek.
   const sorted = [...requests].sort((a, b) => {
-    const rank = (status: string) => (status === "DIAJUKAN" ? 0 : 1);
+    const rank = (status: string) =>
+      status === "DIAJUKAN" ? 0 : status === "DISETUJUI" ? 1 : 2;
     return rank(a.status) - rank(b.status);
   });
 
@@ -50,58 +68,87 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-        Permintaan Masuk
-      </h1>
-
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Permintaan Masuk
+        </h1>
+        <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+          Cek ketersediaan stok, keluarkan langsung stok rutin, atau tandai
+          Perlu Pengadaan.
         </p>
-      ) : null}
+      </div>
+
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
 
       {sorted.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          Belum ada permintaan dari peminta.
-        </p>
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={ClipboardCheck}
+              title="Belum ada permintaan masuk"
+              description="Permintaan barang yang diajukan oleh kru teknik akan muncul di sini."
+            />
+          </CardContent>
+        </Card>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {sorted.map((request) => {
-            const totalQty = request.items.reduce(
-              (total, item) => total + item.jumlahDiminta,
-              0,
-            );
-            return (
-              <li
-                key={request.id}
-                className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/permintaan-gudang/${request.id}`}
-                    className="font-semibold text-slate-900 hover:underline dark:text-slate-50"
-                  >
-                    {request.nomor}
-                  </Link>
-                  <RequestStatusBadge
-                    status={request.status}
-                    isEmergency={request.isEmergency}
-                    perluPengadaan={request.perluPengadaan}
-                  />
-                </div>
-                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                  {request.keperluan}
-                </p>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {request.createdAt.toISOString().slice(0, 10)} · Peminta:{" "}
-                  {request.peminta.nama} ({request.peminta.username}) ·{" "}
-                  {request.items.length} jenis · total {totalQty} pcs
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor & Keperluan</TableHead>
+              <TableHead className="hidden md:table-cell">Peminta</TableHead>
+              <TableHead className="hidden sm:table-cell">Item</TableHead>
+              <TableHead className="text-right">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sorted.map((request) => {
+              const totalQty = request.items.reduce(
+                (total, item) => total + item.jumlahDiminta,
+                0,
+              );
+              return (
+                <TableRow key={request.id}>
+                  <TableCell>
+                    <Link
+                      href={`/permintaan-gudang/${request.id}`}
+                      className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                    >
+                      {request.nomor}
+                    </Link>
+                    <p className="mt-0.5 text-sm text-foreground">
+                      {request.keperluan}
+                    </p>
+                    <p className="text-xs text-secondary dark:text-slate-400">
+                      {request.createdAt.toISOString().slice(0, 10)}
+                      {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
+                    </p>
+                  </TableCell>
+                  <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
+                    <span className="font-medium text-foreground">
+                      {request.peminta.nama}
+                    </span>
+                    <span className="block text-xs">
+                      @{request.peminta.username}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-sm text-secondary sm:table-cell dark:text-slate-400">
+                    {request.items.length} jenis · {totalQty} unit
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1">
+                      <RequestStatusBadge
+                        status={request.status}
+                        isEmergency={request.isEmergency}
+                        perluPengadaan={request.perluPengadaan}
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </main>
   );

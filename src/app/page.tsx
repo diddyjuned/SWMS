@@ -1,20 +1,32 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ArrowRight, Warehouse } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/dal";
-import { roleHomePath } from "@/lib/auth";
+import Card, { CardContent } from "@/components/ui/Card";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-        SWMS Kapal
-      </h1>
-      <p className="text-base text-slate-600 dark:text-slate-300">
-        Smart Warehouse Management System untuk kapal eksplorasi.
-      </p>
-      <Suspense fallback={<p className="text-sm text-slate-500">Memuat…</p>}>
-        <HomeUserSection />
-      </Suspense>
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-6 py-12">
+      <Card className="w-full text-center">
+        <CardContent className="flex flex-col items-center gap-5 p-8">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-teal-400 shadow-sm">
+            <Warehouse className="h-7 w-7" aria-hidden="true" />
+          </span>
+          <div className="space-y-1.5">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">
+              SWMS Kapal
+            </h1>
+            <p className="text-sm text-secondary dark:text-slate-400">
+              Smart Warehouse Management System untuk kapal eksplorasi.
+            </p>
+          </div>
+          <Suspense
+            fallback={<p className="text-sm text-secondary">Memuat…</p>}
+          >
+            <HomeUserSection />
+          </Suspense>
+        </CardContent>
+      </Card>
     </main>
   );
 }
@@ -26,29 +38,27 @@ async function HomeUserSection() {
     return (
       <Link
         href="/login"
-        className="inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-6 text-base font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-base font-semibold text-white transition-colors hover:bg-teal-700"
       >
-        Masuk
+        Masuk ke Aplikasi
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Link>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <p className="text-sm text-slate-600 dark:text-slate-300">
-        Masuk sebagai <strong>{user.nama}</strong> ({user.role})
+    <div className="flex w-full flex-col items-center gap-3">
+      <p className="rounded-lg bg-background px-3.5 py-2 text-sm text-secondary dark:text-slate-300">
+        Masuk sebagai <strong className="text-foreground">{user.nama}</strong> (
+        {user.role}
+        {user.kapal ? ` · ${user.kapal.kode}` : " · Global"})
       </p>
       <Link
-        href={roleHomePath(user.role)}
-        className="inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-6 text-base font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-      >
-        Buka beranda {user.role.toLowerCase()}
-      </Link>
-      <Link
         href="/dashboard"
-        className="inline-flex min-h-12 items-center rounded-xl border border-slate-300 px-6 text-base font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-base font-semibold text-white transition-colors hover:bg-teal-700"
       >
         Buka Dashboard
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Link>
     </div>
   );

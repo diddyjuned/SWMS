@@ -1,11 +1,34 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { MovementType } from "@prisma/client";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Boxes,
+  ClipboardCheck,
+  Download,
+  ListChecks,
+  PackageCheck,
+  PackagePlus,
+  Plus,
+  Search,
+  Ship,
+  SlidersHorizontal,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { getCurrentUser } from "@/lib/auth/dal";
 import LocalStockSnapshot from "@/components/LocalStockSnapshot";
 import DashboardStatCard from "@/components/business/DashboardStatCard";
-import { Boxes, ClipboardCheck, PackageCheck, TriangleAlert } from "lucide-react";
+import Badge from "@/components/ui/Badge";
+import Card, {
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
 
 function signedAmount(tipe: MovementType, jumlah: number): string {
   if (tipe === MovementType.KELUAR) return `-${jumlah}`;
@@ -14,7 +37,13 @@ function signedAmount(tipe: MovementType, jumlah: number): string {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat dashboard…
+        </main>
+      }
+    >
       <DashboardContent />
     </Suspense>
   );
@@ -23,12 +52,9 @@ export default function DashboardPage() {
 async function DashboardContent() {
   const user = await getCurrentUser();
   if (!user) {
-    // Proxy untuk /dashboard mengalihkan yang belum masuk ke /login.
     return null;
   }
 
-  // Pengguna terikat hanya melihat dashboard kapalnya; pengguna global
-  // (APPROVER/ADMIN darat) melihat gabungan semua kapal.
   const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
 
   const [totalItems, waitingApproval, waitingIssued, activeItems, latest] =
@@ -95,7 +121,7 @@ async function DashboardContent() {
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const [refRequests, refReceipts] = refIds.length
+  const [refRequests, refReceipts, refStocktakes] = refIds.length
     ? await Promise.all([
         db.goodsRequest.findMany({
           where: { id: { in: refIds } },
@@ -105,146 +131,371 @@ async function DashboardContent() {
           where: { id: { in: refIds } },
           select: { id: true, nomorSurat: true },
         }),
+        db.stocktakeSession.findMany({
+          where: { id: { in: refIds } },
+          select: { id: true, nomor: true },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
   const refNomor = new Map<string, string>([
     ...refRequests.map((row) => [row.id, row.nomor] as const),
     ...refReceipts.map((row) => [row.id, row.nomorSurat] as const),
+    ...refStocktakes.map((row) => [row.id, row.nomor] as const),
   ]);
 
   const canExport = user.role === "ADMIN" || user.role === "GUDANG";
+  const canOpenItemDetail = user.role === "ADMIN" || user.role === "GUDANG";
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-            Dashboard
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      {/* Header & Aksi Cepat per Role */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">
+              <Ship className="h-3 w-3" aria-hidden="true" />
+              {user.kapal
+                ? `${user.kapal.kode} — ${user.kapal.nama}`
+                : "Semua Kapal (Global)"}
+            </Badge>
+            <Badge variant="outline">{user.role}</Badge>
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Selamat datang, {user.nama}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Selamat datang, {user.nama} ({user.role})
-            {user.kapal
-              ? ` · ${user.kapal.kode} — ${user.kapal.nama}`
-              : " · Semua Kapal"}
+          <p className="text-sm text-secondary dark:text-slate-400">
+            Ringkasan stok gudang, status permintaan, dan aktivitas mutasi terbaru.
           </p>
         </div>
-        {canExport ? (
-          <a
-            href="/api/ekspor-mutasi"
-            className="ml-auto inline-flex min-h-12 items-center rounded-xl bg-slate-900 px-5 font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-          >
-            Ekspor Mutasi CSV
-          </a>
-        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {user.role === "PEMINTA" ? (
+            <>
+              <Link
+                href="/permintaan/tambah"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Buat Permintaan
+              </Link>
+              <Link
+                href="/pelacakan"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Pelacakan
+              </Link>
+            </>
+          ) : null}
+
+          {user.role === "GUDANG" ? (
+            <>
+              <Link
+                href="/barang-masuk/tambah"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+              >
+                <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                Barang Masuk
+              </Link>
+              <Link
+                href="/permintaan-gudang"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                Permintaan
+              </Link>
+              <Link
+                href="/barang-keluar-darurat/tambah"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
+              >
+                <TriangleAlert className="h-4 w-4" aria-hidden="true" />
+                Darurat
+              </Link>
+            </>
+          ) : null}
+
+          {user.role === "APPROVER" ? (
+            <>
+              <Link
+                href="/persetujuan"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+              >
+                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                Persetujuan
+              </Link>
+              <Link
+                href="/perlu-ditinjau"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <TriangleAlert className="h-4 w-4" aria-hidden="true" />
+                Darurat
+              </Link>
+              <Link
+                href="/stok-opname"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <ListChecks className="h-4 w-4" aria-hidden="true" />
+                Opname
+              </Link>
+            </>
+          ) : null}
+
+          {user.role === "ADMIN" ? (
+            <>
+              <Link
+                href="/admin/kapal"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+              >
+                <Ship className="h-4 w-4" aria-hidden="true" />
+                Kapal
+              </Link>
+              <Link
+                href="/admin/pengguna"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                Pengguna
+              </Link>
+            </>
+          ) : null}
+
+          {canExport ? (
+            <a
+              href="/api/ekspor-mutasi"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Ekspor CSV
+            </a>
+          ) : null}
+        </div>
       </div>
 
-      <section aria-label="Ringkasan" className="grid grid-cols-2 gap-3">
+      {/* 4 KPI Cards */}
+      <section
+        aria-label="Ringkasan"
+        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+      >
         <DashboardStatCard
           label="Total Jenis Barang"
           value={totalItems}
-          href="/barang"
+          href={canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={Boxes}
+          accent="accent"
+          hint="Item aktif di katalog"
         />
         <DashboardStatCard
-          label="Di Bawah Stok Minimum"
+          label="Di Bawah Minimum"
           value={belowMinimum.length}
-          href="/barang"
+          href={canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={TriangleAlert}
           accent={belowMinimum.length > 0 ? "danger" : undefined}
+          hint={
+            belowMinimum.length > 0
+              ? "Perlu segera pesan ulang"
+              : "Semua stok aman"
+          }
         />
         <DashboardStatCard
           label="Menunggu Approval"
           value={waitingApproval}
-          href="/persetujuan"
+          href={user.role === "APPROVER" ? "/persetujuan" : "/permintaan-gudang"}
           icon={ClipboardCheck}
+          accent={waitingApproval > 0 ? "warning" : undefined}
+          hint="Sudah dicek gudang"
         />
         <DashboardStatCard
-          label="Menunggu Dikeluarkan"
+          label="Siap Dikeluarkan"
           value={waitingIssued}
-          href="/permintaan-gudang"
+          href={user.role === "GUDANG" ? "/permintaan-gudang" : "/permintaan"}
           icon={PackageCheck}
+          hint="Disetujui, tunggu keluar"
         />
       </section>
 
-      <section aria-labelledby="di-bawah-minimum" className="flex flex-col gap-3">
-        <h2 id="di-bawah-minimum" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Barang di Bawah Stok Minimum ({belowMinimum.length})
-        </h2>
-        {belowMinimum.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Semua barang aktif berada di atas atau tepat pada stok minimum.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {belowMinimum.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 px-4 py-3 dark:border-red-900"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="font-semibold text-slate-900 dark:text-slate-50">
-                    {item.nama}
-                  </span>{" "}
-                  <span className="text-sm text-slate-500 dark:text-slate-400">
-                    {item.kode} ·{" "}
-                    {item.location
-                      ? `${item.location.kode} (${item.location.nama})`
-                      : "Tanpa lokasi"}
-                    {!user.kapal ? ` · ${item.kapal.kode}` : ""}
-                  </span>
-                  <span className="block text-sm text-slate-600 dark:text-slate-300">
-                    Stok {item.stock} {item.satuan} · minimum{" "}
-                    {item.stokMinimum} {item.satuan}
-                  </span>
-                </span>
-                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
-                  {`Kurang ${item.stokMinimum - item.stock}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {/* Grid 2 Kolom: 10 Mutasi Terbaru + Barang Di Bawah Minimum */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Kiri: 10 Mutasi Terbaru */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border p-5">
+            <div>
+              <CardTitle className="text-base">10 Mutasi Terbaru</CardTitle>
+              <CardDescription>
+                Riwayat arus keluar, masuk, dan penyesuaian stok terakhir.
+              </CardDescription>
+            </div>
+            <Link
+              href="/pelacakan"
+              className="text-xs font-semibold text-accent hover:underline"
+            >
+              Lacak semua →
+            </Link>
+          </CardHeader>
+          <CardContent className="p-0">
+            {latest.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-secondary dark:text-slate-400">
+                Belum ada mutasi stok tercatat.
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {latest.map((movement) => {
+                  const isMasuk = movement.tipe === MovementType.MASUK;
+                  const isKeluar = movement.tipe === MovementType.KELUAR;
+                  const refLabel = movement.refId
+                    ? (refNomor.get(movement.refId) ?? movement.refType ?? "")
+                    : (movement.refType ?? "");
 
-      <section aria-labelledby="mutasi-terbaru" className="flex flex-col gap-3">
-        <h2 id="mutasi-terbaru" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          10 Mutasi Terbaru
-        </h2>
-        {latest.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Belum ada mutasi stok.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {latest.map((movement) => (
-              <li
-                key={movement.id}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-              >
-                <span className="font-semibold text-slate-900 dark:text-slate-50">
-                  {signedAmount(movement.tipe, movement.jumlah)}{" "}
-                  {movement.item.satuan}
-                </span>
-                <span className="min-w-0 flex-1 text-slate-700 dark:text-slate-200">
-                  {movement.item.nama}{" "}
-                  <span className="text-slate-500 dark:text-slate-400">
-                    ({movement.item.kode}) · {movement.tipe}
-                    {!user.kapal ? ` · ${movement.kapal.kode}` : ""}
-                    {movement.refId
-                      ? ` · ${refNomor.get(movement.refId) ?? movement.refType ?? ""}`
-                      : ""}
-                  </span>
-                </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {movement.waktu.toISOString().slice(0, 16).replace("T", " ")} ·{" "}
-                  {movement.user.nama}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                  return (
+                    <div
+                      key={movement.id}
+                      className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                          isMasuk
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                            : isKeluar
+                              ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                              : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                        }`}
+                      >
+                        {isMasuk ? (
+                          <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
+                        ) : isKeluar ? (
+                          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <SlidersHorizontal
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
 
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {canOpenItemDetail ? (
+                            <Link
+                              href={`/barang/${movement.item.id}`}
+                              className="truncate text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                            >
+                              {movement.item.nama}
+                            </Link>
+                          ) : (
+                            <span className="truncate text-sm font-semibold text-foreground">
+                              {movement.item.nama}
+                            </span>
+                          )}
+                          {!user.kapal ? (
+                            <Badge variant="outline">{movement.kapal.kode}</Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-secondary dark:text-slate-400">
+                          <span className="font-mono">{movement.item.kode}</span>
+                          {refLabel ? ` · ${refLabel}` : ""} ·{" "}
+                          {movement.user.nama}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <span
+                          className={`block text-sm font-bold tabular-nums ${
+                            isMasuk
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : isKeluar
+                                ? "text-rose-700 dark:text-rose-400"
+                                : "text-amber-700 dark:text-amber-400"
+                          }`}
+                        >
+                          {signedAmount(movement.tipe, movement.jumlah)}{" "}
+                          {movement.item.satuan}
+                        </span>
+                        <span className="block text-[11px] tabular-nums text-secondary dark:text-slate-400">
+                          {movement.waktu.toISOString().slice(0, 16).replace("T", " ")}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Kanan: Barang di Bawah Stok Minimum */}
+        <Card className="lg:col-span-5">
+          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border p-5">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                Stok di Bawah Minimum
+                {belowMinimum.length > 0 ? (
+                  <Badge variant="danger">{belowMinimum.length}</Badge>
+                ) : null}
+              </CardTitle>
+              <CardDescription>
+                Barang yang perlu dipantau untuk pemesanan ulang.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            {belowMinimum.length === 0 ? (
+              <div className="px-6 py-12 text-center">
+                <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                  <PackageCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-sm font-medium text-foreground">
+                  Semua stok aman
+                </p>
+                <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
+                  Tidak ada barang aktif yang berada di bawah batas minimum.
+                </p>
+              </div>
+            ) : (
+              <div className="max-h-[460px] divide-y divide-border overflow-y-auto">
+                {belowMinimum.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-red-50/40 dark:hover:bg-red-950/20"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {canOpenItemDetail ? (
+                          <Link
+                            href={`/barang/${item.id}`}
+                            className="truncate text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                          >
+                            {item.nama}
+                          </Link>
+                        ) : (
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {item.nama}
+                          </span>
+                        )}
+                        {!user.kapal ? (
+                          <Badge variant="outline">{item.kapal.kode}</Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-secondary dark:text-slate-400">
+                        <span className="font-mono">{item.kode}</span> ·{" "}
+                        {item.location ? item.location.kode : "Tanpa lokasi"}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-bold tabular-nums text-danger dark:text-red-300">
+                        {item.stock} / {item.stokMinimum} {item.satuan}
+                      </p>
+                      <Badge variant="danger" className="mt-0.5">
+                        Kurang {item.stokMinimum - item.stock}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Snapshot lokal offline (collapsible agar dashboard tetap ringkas) */}
       <LocalStockSnapshot userId={user.id} kapalId={user.kapalId} />
     </main>
   );

@@ -1,9 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import LocationForm from "@/components/LocationForm";
 import LocationDeleteButton from "@/components/LocationDeleteButton";
+import Alert from "@/components/ui/Alert";
+import Badge from "@/components/ui/Badge";
+import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import EmptyState from "@/components/ui/EmptyState";
 
 type PageProps = {
   searchParams: Promise<{
@@ -26,7 +31,13 @@ const SUCCESS_MESSAGES: Record<string, string> = {
 
 export default function LokasiPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
+          Memuat lokasi rak…
+        </main>
+      }
+    >
       <LokasiContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -65,68 +76,86 @@ async function LokasiContent({ searchParams }: PageProps) {
     typeof sukses === "string" ? SUCCESS_MESSAGES[sukses] : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
-        Lokasi Rak/Bin
-      </h1>
-
-      {errorMessage ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-200">
-          {errorMessage}
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Lokasi Rak / Bin
+        </h1>
+        <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+          Kelola penempatan rak gudang agar barang mudah ditemukan oleh kru.
         </p>
-      ) : null}
-      {successMessage ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-          {successMessage}
-        </p>
-      ) : null}
+      </div>
 
-      <section aria-labelledby="tambah-lokasi" className="flex max-w-md flex-col gap-4">
-        <h2 id="tambah-lokasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Tambah Lokasi
-        </h2>
-        <LocationForm userId={user.id} kapals={kapals} />
-      </section>
+      {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
+      {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
 
-      <section aria-labelledby="daftar-lokasi" className="flex flex-col gap-3">
-        <h2 id="daftar-lokasi" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
-          Daftar Lokasi ({locations.length})
-        </h2>
-        {locations.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Belum ada lokasi. Tambahkan lokasi rak/bin pertama di atas.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {locations.map((location) => (
-              <li
-                key={location.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-slate-900 dark:text-slate-50">
-                    {location.kode} — {location.nama}
-                  </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Dipakai {location._count.items} barang
-                    {!user.kapalId ? ` · ${location.kapal.kode}` : ""}
-                  </p>
-                </div>
-                <Link
-                  href={`/lokasi/${location.id}/edit`}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 font-medium text-slate-800 dark:border-slate-700 dark:text-slate-100"
-                >
-                  Ubah
-                </Link>
-                <LocationDeleteButton
-                  userId={user.id}
-                  locationId={location.id}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="h-fit lg:col-span-4">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">Tambah Lokasi</CardTitle>
+          </CardHeader>
+          <CardContent className="p-5">
+            <LocationForm userId={user.id} kapals={kapals} />
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-8">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">
+              Daftar Lokasi ({locations.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {locations.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={MapPin}
+                  title="Belum ada lokasi rak"
+                  description="Tambahkan lokasi rak/bin pertama menggunakan form di samping."
                 />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              </div>
+            ) : (
+              <div className="divide-y divide-border">
+                {locations.map((location) => (
+                  <div
+                    key={location.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-semibold text-foreground">
+                          {location.kode}
+                        </span>
+                        <span className="text-sm font-medium text-foreground">
+                          {location.nama}
+                        </span>
+                        {!user.kapalId ? (
+                          <Badge variant="outline">{location.kapal.kode}</Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
+                        Dipakai {location._count.items} barang
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/lokasi/${location.id}/edit`}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        Ubah
+                      </Link>
+                      <LocationDeleteButton
+                        userId={user.id}
+                        locationId={location.id}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </main>
   );
 }
