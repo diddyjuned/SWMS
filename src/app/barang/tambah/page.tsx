@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import { ArrowLeft } from "lucide-react";
 import ItemForm from "@/components/ItemForm";
 import Alert from "@/components/ui/Alert";
@@ -28,10 +29,10 @@ async function TambahBarangContent({ searchParams }: PageProps) {
   const user = await requireRole("ADMIN", "GUDANG");
   const { error } = await searchParams;
 
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const pusat = await getPusatKapal(db);
   const [locations, kapals] = await Promise.all([
     db.location.findMany({
-      where: kapalScope,
+      where: { kapalId: pusat.id },
       orderBy: { kode: "asc" },
       select: {
         id: true,
@@ -40,13 +41,11 @@ async function TambahBarangContent({ searchParams }: PageProps) {
         kapal: { select: { kode: true } },
       },
     }),
+    // Katalog hanya milik Gudang Pusat: pengguna global memilih pusat,
+    // gudang pusat terikat otomatis oleh server.
     user.kapalId
       ? Promise.resolve([])
-      : db.kapal.findMany({
-          where: { aktif: true },
-          orderBy: { kode: "asc" },
-          select: { id: true, kode: true, nama: true },
-        }),
+      : Promise.resolve([{ id: pusat.id, kode: pusat.kode, nama: pusat.nama }]),
   ]);
 
   const errorMessage =
@@ -74,9 +73,7 @@ async function TambahBarangContent({ searchParams }: PageProps) {
             locations={locations.map((location) => ({
               id: location.id,
               kode: location.kode,
-              nama: user.kapalId
-                ? location.nama
-                : `${location.nama} (${location.kapal.kode})`,
+              nama: location.nama,
             }))}
             kapals={kapals}
           />

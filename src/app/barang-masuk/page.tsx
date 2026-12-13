@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Image as ImageIcon, PackagePlus, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import Badge from "@/components/ui/Badge";
 import Card, { CardContent } from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -29,10 +30,11 @@ export default function BarangMasukPage() {
 }
 
 async function BarangMasukContent() {
-  const user = await requireRole("GUDANG");
+  await requireRole("GUDANG");
 
+  const pusat = await getPusatKapal(db);
   const receipts = await db.goodsReceipt.findMany({
-    where: user.kapalId ? { kapalId: user.kapalId } : {},
+    where: { kapalId: pusat.id },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {

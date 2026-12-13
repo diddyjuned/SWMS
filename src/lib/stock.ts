@@ -32,14 +32,40 @@ export function calculateStock(movements: StockMovementLike[]): number {
   }, 0);
 }
 
+/** Label manusiawi untuk `refType` movement pada tampilan (CSV tetap kode mentah). */
+export function movementRefLabel(refType: string | null | undefined): string {
+  switch (refType) {
+    case "REQUEST_RECEIVE":
+      return "Terima dari Gudang Pusat";
+    case "PEMAKAIAN_KAPAL":
+      return "Pemakaian di kapal";
+    case "REQUEST":
+      return "Pengiriman Gudang Pusat";
+    case "GOODS_RECEIPT":
+      return "Barang masuk";
+    case "EMERGENCY":
+      return "Barang keluar darurat";
+    case "STOCKTAKE":
+      return "Stok opname";
+    case "STOK_AWAL":
+      return "Stok awal";
+    default:
+      return refType ?? "";
+  }
+}
+
 export async function getStock(
   itemId: string,
+  kapalId: string,
   client: StockMovementClient = db,
 ): Promise<number> {
   // Agregasi di database per tipe — tidak memuat seluruh riwayat ledger.
+  // kapalId WAJIB: satu item katalog (pusat) memiliki saldo terpisah di
+  // Gudang Pusat dan di tiap kapal; menghilangkan filter ini akan
+  // menjumlahkan semua lokasi secara diam-diam.
   const grouped = await client.stockMovement.groupBy({
     by: ["tipe"],
-    where: { itemId },
+    where: { itemId, kapalId },
     _sum: { jumlah: true },
   });
   return calculateStock(
@@ -50,9 +76,10 @@ export async function getStock(
   );
 }
 
-/** Stok banyak item sekaligus dalam satu query groupBy. */
+/** Stok banyak item sekaligus dalam satu query groupBy pada satu lokasi saldo. */
 export async function getStockMap(
   itemIds: string[],
+  kapalId: string,
   client: StockMovementClient = db,
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>(
@@ -64,7 +91,7 @@ export async function getStockMap(
 
   const grouped = await client.stockMovement.groupBy({
     by: ["itemId", "tipe"],
-    where: { itemId: { in: itemIds } },
+    where: { itemId: { in: itemIds }, kapalId },
     _sum: { jumlah: true },
   });
 
@@ -79,6 +106,85 @@ export async function getStockMap(
     result.set(itemId, calculateStock(movementsByItem.get(itemId) ?? []));
   }
   return result;
+}
+
+export interface KapalStockRow {
+  itemId: string;
+  kode: string;
+  nama: string;
+  spesifikasi: string | null;
+  satuan: string;
+  kategori: string | null;
+  kodeImpa: string | null;
+  partNumber: string | null;
+  fotoUrl: string | null;
+  stokMinimum: number;
+  aktif: boolean;
+  stock: number;
+}
+
+type StockListClient = Pick<PrismaClient, "stockMovement" | "item">;
+
+/**
+ * Daftar barang yang memiliki mutasi pada satu lokasi saldo (kapal/gudang
+ * pusat) beserta saldo sesaatnya. Item katalog yang belum pernah bermutasi
+ * di lokasi itu tidak muncul (memang belum ada di sana).
+ */
+export async function getKapalStockList(
+  kapalId: string,
+  client: StockListClient = db,
+): Promise<KapalStockRow[]> {
+  const groups = await client.stockMovement.groupBy({
+    by: ["itemId"],
+    where: { kapalId },
+    _count: { _all: true },
+    orderBy: { itemId: "asc" },
+    take: 1000,
+  });
+  const itemIds = groups.map((row) => row.itemId);
+  if (itemIds.length === 0) {
+    return [];
+  }
+  const [items, stocks] = await Promise.all([
+    client.item.findMany({
+      where: { id: { in: itemIds } },
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        spesifikasi: true,
+        satuan: true,
+        kategori: true,
+        kodeImpa: true,
+        partNumber: true,
+        fotoUrl: true,
+        stokMinimum: true,
+        aktif: true,
+      },
+    }),
+    getStockMap(itemIds, kapalId, client),
+  ]);
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const rows: KapalStockRow[] = [];
+  for (const itemId of itemIds) {
+    const item = itemById.get(itemId);
+    if (!item) continue;
+    rows.push({
+      itemId: item.id,
+      kode: item.kode,
+      nama: item.nama,
+      spesifikasi: item.spesifikasi,
+      satuan: item.satuan,
+      kategori: item.kategori,
+      kodeImpa: item.kodeImpa,
+      partNumber: item.partNumber,
+      fotoUrl: item.fotoUrl,
+      stokMinimum: item.stokMinimum,
+      aktif: item.aktif,
+      stock: stocks.get(itemId) ?? 0,
+    });
+  }
+  return rows;
 }
 
 /** True bila stok berpindah dari >= minimum menjadi < minimum. */
@@ -101,6 +207,9 @@ export async function createLowStockNotificationsIfCrossed(
   tx: Prisma.TransactionClient,
   params: {
     itemId: string;
+    /** Lokasi saldo tempat gerakan terjadi (pusat atau kapal terkait). */
+    movementKapalId: string;
+    movementKapalKode?: string;
     stockBefore: number;
     stockAfter: number;
     refNomor: string;
@@ -123,13 +232,19 @@ export async function createLowStockNotificationsIfCrossed(
     return 0;
   }
 
-  // Hanya petugas kapal yang sama (atau ADMIN global) yang diberi tahu —
-  // notifikasi stok satu kapal tidak boleh bocor ke kapal lain.
+  // Penerima: petugas lokasi gerakan, petugas Gudang Pusat (item.kapalId
+  // selalu pusat — sinyal replenishment), dan ADMIN global. Stok kapal yang
+  // jatuh memberi sinyal ke pusat dengan konteks kapal di pesan; stok pusat
+  // yang jatuh hanya menjangkau pusat + global (lokasi gerakan = pusat).
   const recipients = await tx.user.findMany({
     where: {
       role: { in: ["GUDANG", "ADMIN"] },
       aktif: true,
-      OR: [{ kapalId: item.kapalId }, { kapalId: null }],
+      OR: [
+        { kapalId: params.movementKapalId },
+        { kapalId: item.kapalId },
+        { kapalId: null },
+      ],
     },
     select: { id: true },
   });
@@ -140,8 +255,8 @@ export async function createLowStockNotificationsIfCrossed(
   await tx.notification.createMany({
     data: recipients.map((recipient) => ({
       userId: recipient.id,
-      kapalId: item.kapalId,
-      pesan: `Stok ${item.kode} (${item.nama}) turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan}) setelah ${params.refNomor}. Perlu pesan ulang.`,
+      kapalId: params.movementKapalId,
+      pesan: `${params.movementKapalKode ? `[${params.movementKapalKode}] ` : ""}Stok ${item.kode} (${item.nama}) turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan}) setelah ${params.refNomor}. Perlu pesan ulang.`,
     })),
   });
   return recipients.length;

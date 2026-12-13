@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
-import { canAccessKapal } from "@/lib/kapal";
+import { db } from "@/lib/db";
+import { canAccessKapal, getPusatKapal } from "@/lib/kapal";
 import { getRequestDetail } from "@/lib/requestDetail";
 import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
@@ -55,7 +56,11 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
   const { request } = detail;
 
   const { error, sukses } = await searchParams;
-  const stocks = await getStockMap(request.items.map((row) => row.item.id));
+  const pusat = await getPusatKapal(db);
+  const stocks = await getStockMap(
+    request.items.map((row) => row.item.id),
+    pusat.id,
+  );
   const latestApproval = request.approvals[0] ?? null;
 
   const errorMessage =
@@ -129,10 +134,10 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
           Permintaan ini belum diperiksa stoknya oleh gudang kapal. Tunggu
           pengecekan gudang sebelum dapat diputuskan.
         </Alert>
-      ) : request.status === "DIAJUKAN" && user.kapalId && request.perluPengadaan ? (
+      ) : request.status === "DIAJUKAN" && user.kapalId ? (
         <Alert variant="warning">
-          Permintaan ini ditandai Perlu Pengadaan dan menunggu keputusan
-          approver darat (global). Approver onboard tidak dapat memutuskannya.
+          Order hanya dapat diputuskan approver kantor (global). Akun
+          approver terikat kapal tidak berwenang memutus order distribusi.
         </Alert>
       ) : request.status === "DIAJUKAN" ? (
         <div className="grid gap-6 md:grid-cols-2">

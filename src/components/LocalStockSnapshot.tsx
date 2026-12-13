@@ -20,10 +20,13 @@ interface SnapshotRow {
 export default function LocalStockSnapshot({
   userId,
   kapalId,
+  showLocation = true,
 }: {
   userId: string;
-  /** Kapal terikat pengguna; null/undefined untuk pengguna global. */
+  /** Lokasi saldo yang ditampilkan (kapal pengguna / pusat); null = semua baris snapshot. */
   kapalId?: string | null;
+  /** Rak adalah milik Gudang Pusat — sembunyikan pada panel saldo kapal. */
+  showLocation?: boolean;
 }) {
   const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -37,17 +40,22 @@ export default function LocalStockSnapshot({
       const db = getLocalDb(userId);
       const [items, stocks, locations] = await Promise.all([
         db.items.orderBy("nama").toArray(),
-        db.stocks.toArray(),
+        db.stocksByKapal.toArray(),
         db.locations.toArray(),
       ]);
       if (cancelled) return;
-      const stockByItem = new Map(stocks.map((row) => [row.itemId, row]));
+      // Model B: items di Dexie adalah katalog Gudang Pusat untuk semua
+      // role; yang membedakan panel adalah baris saldo lokasi terpilih.
+      const relevantStocks = kapalId
+        ? stocks.filter((row) => row.kapalId === kapalId)
+        : stocks;
+      const stockByItem = new Map(
+        relevantStocks.map((row) => [row.itemId, row]),
+      );
       const locationById = new Map(
         locations.map((location) => [location.id, location]),
       );
-      const visibleItems = kapalId
-        ? items.filter((item) => item.kapalId === kapalId)
-        : items;
+      const visibleItems = items;
       setRows(
         visibleItems.map((item) => {
           const stockRow = stockByItem.get(item.id);
@@ -61,9 +69,11 @@ export default function LocalStockSnapshot({
             satuan: item.satuan,
             stokMinimum: item.stokMinimum,
             stock: stockRow?.stock ?? 0,
-            locationLabel: location
-              ? `${location.kode} (${location.nama})`
-              : "Tanpa lokasi",
+            locationLabel: !showLocation
+              ? "Stok di kapal ini"
+              : location
+                ? `${location.kode} (${location.nama})`
+                : "Tanpa lokasi",
             updatedAt: stockRow?.updatedAt ?? "",
           };
         }),
@@ -85,7 +95,7 @@ export default function LocalStockSnapshot({
       window.clearInterval(interval);
       window.removeEventListener("swms-sync-changed", onChanged);
     };
-  }, [userId, kapalId]);
+  }, [userId, kapalId, showLocation]);
 
   if (!loaded) {
     return null;

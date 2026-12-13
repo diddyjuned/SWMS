@@ -62,6 +62,8 @@ Komponen presentasional yang memakai data aktual dari server (bukan dummy):
 - `ConnectionStatus` — indikator Online/Offline/Menyinkronkan (terkontrol dari `SyncStatusBar`, atau mandiri via event browser).
 - `SyncQueueIndicator` — jumlah antrean/gagal/konflik + tombol **Sinkron Sekarang**.
 - `StockMovementTable` — tabel mutasi ledger (dipakai di detail barang).
+- `ProductImage` — satu-satunya komponen foto produk: `<img loading="lazy">` dengan placeholder berikon `Package` bila foto kosong/gagal/offline (Model B Fase 1B).
+- `ProductCard` — kartu katalog order ala e-commerce (foto 1:1, badge stok pusat, stepper jumlah) dipakai `CatalogOrderForm` di halaman Order Barang; tanpa harga/pembayaran.
 - `ItemSearch` — form pencarian GET (kata kunci + filter lokasi), dipakai Daftar Barang.
 - `ItemLocation` — ikon pin + kode/nama rak.
 - `ApprovalStatusBadge` — Disetujui/Ditolak/Menunggu dengan ikon + teks.
@@ -83,7 +85,7 @@ Menu mengikuti fitur yang **sudah ada** (menu yang belum diimplementasikan tidak
 
 | Role | Menu sidebar |
 |---|---|
-| PEMINTA | Dashboard, Permintaan Saya, Pelacakan |
+| PEMINTA | Dashboard, Order Saya, Stok Kapal Saya, Pelacakan |
 | GUDANG | Dashboard, Inventaris, Barang Masuk, Permintaan, Darurat, Lokasi |
 | APPROVER | Dashboard, Persetujuan, Pelacakan, Peninjauan Darurat |
 | ADMIN | Dashboard, Kapal, Pengguna, Master Barang, Lokasi, Perlu Ditinjau |

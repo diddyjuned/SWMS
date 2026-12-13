@@ -34,6 +34,7 @@ async function AdminKapalContent() {
       id: true,
       kode: true,
       nama: true,
+      isPusat: true,
       aktif: true,
       _count: {
         select: { users: true, items: true, goodsRequests: true },
@@ -48,8 +49,8 @@ async function AdminKapalContent() {
           Kelola Kapal
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-          Setiap kapal adalah gudang terisolasi: stok, riwayat, dan pengguna
-          kapal tidak saling terlihat.
+          Gudang Pusat (darat) adalah pemilik katalog dan stok pengiriman;
+          kapal operasional adalah pemesan dengan saldo stoknya sendiri.
         </p>
       </div>
 
@@ -102,6 +103,9 @@ async function AdminKapalContent() {
                         <span className="font-semibold text-foreground">
                           {kapal.nama}
                         </span>
+                        {kapal.isPusat ? (
+                          <Badge variant="accent">Gudang Pusat</Badge>
+                        ) : null}
                         <Badge variant={kapal.aktif ? "success" : "secondary"}>
                           {kapal.aktif ? "Aktif" : "Nonaktif"}
                         </Badge>
@@ -112,7 +116,7 @@ async function AdminKapalContent() {
                         permintaan/darurat
                       </p>
                     </div>
-                    {isGlobalAdmin ? (
+                    {isGlobalAdmin && !kapal.isPusat ? (
                       <ToggleKapalButton
                         userId={admin.id}
                         kapalId={kapal.id}

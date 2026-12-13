@@ -1,5 +1,12 @@
 # SWMS Kapal — Alur Operasional Hybrid (Onboard vs Darat)
 
+> **Status: superseded sebagian oleh Model B** (`docs/model-b.md`, 2026-12-13).
+> Jalur *direct issue* untuk order sudah dihapus — order selalu lewat
+> cek Gudang Pusat → approve kantor → kirim → terima di kapal. Konsumsi
+> onboard lewat `VESSEL_CONSUME` (Fase 2 Model B) **sudah dibangun**
+> (2026-12-13) dengan form Catat Pemakaian di halaman Stok Kapal Saya.
+> Dokumen ini dipertahankan sebagai catatan keputusan hybrid sebelumnya.
+
 Keputusan produk (target: **pilot operasional kapal eksplorasi nyata**,
 bukan ERP maritim penuh): bedakan **konsumsi stok yang sudah ada di kapal**
 dari **pengadaan barang baru**. Prinsipnya sederhana dan jalan lebih

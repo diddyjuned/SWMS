@@ -5,6 +5,7 @@ import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import { ArrowLeft } from "lucide-react";
 import GoodsReceiptForm from "@/components/GoodsReceiptForm";
 import Alert from "@/components/ui/Alert";
@@ -36,10 +37,11 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
   const defaultTanggal = new Date().toISOString().slice(0, 10);
   const { error } = await searchParams;
 
+  const pusat = await getPusatKapal(db);
   const masterItems = await db.item.findMany({
     where: {
       aktif: true,
-      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+      kapalId: pusat.id,
     },
     orderBy: [{ nama: "asc" }, { kode: "asc" }],
     select: {
@@ -51,11 +53,14 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
       location: { select: { kode: true } },
     },
   });
-  const stocks = await getStockMap(masterItems.map((item) => item.id));
+  const stocks = await getStockMap(
+    masterItems.map((item) => item.id),
+    pusat.id,
+  );
 
   const items = masterItems.map((item) => ({
     id: item.id,
-    label: `${item.kode} — ${item.nama} (${item.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(item.id) ?? 0} ${item.satuan}${!user.kapalId ? `, ${item.kapal.kode}` : ""})`,
+    label: `${item.kode} — ${item.nama} (${item.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(item.id) ?? 0} ${item.satuan})`,
   }));
 
   const errorMessage =

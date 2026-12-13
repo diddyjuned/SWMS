@@ -24,8 +24,13 @@ describe("getStock", () => {
   test("mengambil movement milik item lalu menghitungnya dari ledger", async () => {
     const client = {
       stockMovement: {
-        groupBy: async ({ where }: { where: { itemId: string } }) => {
+        groupBy: async ({
+          where,
+        }: {
+          where: { itemId: string; kapalId: string };
+        }) => {
           expect(where.itemId).toBe("item-1");
+          expect(where.kapalId).toBe("kapal-1");
           return [
             { tipe: MovementType.MASUK, _sum: { jumlah: 8 } },
             { tipe: MovementType.KELUAR, _sum: { jumlah: 2 } },
@@ -35,7 +40,7 @@ describe("getStock", () => {
       },
     } as unknown as Pick<PrismaClient, "stockMovement">;
 
-    await expect(getStock("item-1", client)).resolves.toBe(5);
+    await expect(getStock("item-1", "kapal-1", client)).resolves.toBe(5);
   });
 });
 

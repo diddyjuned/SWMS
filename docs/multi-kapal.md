@@ -5,6 +5,12 @@ Satu instalasi aplikasi sekarang melayani banyak kapal, dan setiap kapal
 adalah gudang yang terisolasi: stok, riwayat, master barang/lokasi, dokumen,
 notifikasi, dan sesi opname suatu kapal tidak terlihat oleh pengguna kapal lain.
 
+> **Pembaruan Model B (2026-12-13)**: posisi gudang kini di **Gudang Pusat
+> darat** (`GDG-PUSAT`) — katalog dan stok pengiriman milik pusat, kapal
+> adalah pemesan dengan saldo stoknya sendiri dari penerimaan. Isolasi
+> antar-kapal, ledger, offline, dan helper di dokumen ini tetap berlaku;
+> alur lengkapnya di `docs/model-b.md` (dokumen ini adalah fondasinya).
+
 ## 1. Model
 
 | Keputusan | Isi |

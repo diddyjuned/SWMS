@@ -11,7 +11,9 @@ import {
   UserCog,
   Wifi,
 } from "lucide-react";
+import { Camera } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/dal";
+import { SEED_PHOTO_CREDITS } from "@/lib/seedPhotoCredits";
 import Badge from "@/components/ui/Badge";
 import {
   Card,
@@ -27,23 +29,23 @@ const ROLE_GUIDES = [
     icon: ClipboardList,
     title: "Peminta Barang",
     steps: [
-      "Buat Permintaan: pilih barang, jumlah, dan keperluan. Nomor permintaan (REQ-…) terbit otomatis dengan status DIAJUKAN.",
-      "Pantau status di Permintaan Saya — timeline menampilkan diajukan, dicek gudang, keputusan approver, dikeluarkan, dan selesai.",
-      "Bila gudang menandai Perlu Pengadaan, catatan gudang tampil di detail; tunggu approval sebelum barang dikeluarkan.",
-      "Setelah status DIKELUARKAN, periksa barang yang diterima lalu tekan Konfirmasi Terima agar menjadi SELESAI.",
-      "Lacak dokumen/barang kapan saja lewat Pelacakan.",
+      "Order Barang: pilih barang dari katalog Gudang Pusat beserta jumlahnya (nomor REQ-… terbit otomatis, status Order Diajukan). Siapkan juga mesin/aset tujuan bila ada.",
+      "Pantau di Order Kapal Saya — timeline menampilkan order diajukan, dicek Gudang Pusat, diputuskan kantor, dikirim, dan diterima di kapal.",
+      "Bila gudang menandai Perlu Pengadaan, catatan gudang tampil di detail; order tetap menunggu keputusan kantor.",
+      "Setelah status Dalam Pengiriman, periksa barang yang tiba lalu tekan Konfirmasi Terima di Kapal agar masuk ke Stok Kapal Saya (SELESAI).",
+      "Lacak dokumen/barang kapan saja lewat Pelacakan, dan cek saldo kapal di Stok Kapal Saya.",
     ],
   },
   {
     role: "GUDANG",
     icon: Package,
-    title: "Petugas Gudang",
+    title: "Petugas Gudang Pusat",
     steps: [
-      "Barang Masuk: catat nomor surat, tanggal, pengirim, item & jumlah, dan foto surat bila ada. Stok bertambah setelah tersinkron.",
-      "Permintaan: periksa stok tersedia vs diminta; bila kurang centang Perlu Pengadaan dan isi catatan, lalu Simpan Pengecekan.",
-      "Pengeluaran: pada permintaan DISETUJUI, isi jumlah yang dikeluarkan (boleh sebagian, tidak boleh melebihi stok/sisa disetujui) lalu Keluarkan Barang.",
-      "Darurat: gunakan hanya untuk kebutuhan mendesak — stok langsung terpotong dan wajib ditinjau approver/admin.",
-      "Stok Opname: buat sesi, hitung fisik per rak, simpan draft, ajukan, lalu posting setelah disetujui.",
+      "Barang Masuk: catat barang dari supplier yang masuk ke Gudang Pusat (nomor surat, tanggal, pengirim, item & jumlah, foto surat bila ada). Stok pusat bertambah setelah tersinkron.",
+      "Order Masuk: periksa stok pusat vs diminta dari semua kapal; bila kurang centang Perlu Pengadaan dan isi catatan, lalu Simpan Pengecekan.",
+      "Pengiriman: pada order Disetujui Kantor, isi jumlah dikirim (boleh sebagian, tidak boleh melebihi stok pusat/sisa disetujui) dan nomor surat pengantar bila ada, lalu Kirim ke Kapal.",
+      "Darurat pusat: gunakan hanya untuk kebutuhan mendesak di pusat — stok langsung terpotong dan wajib ditinjau approver/admin.",
+      "Stok Opname: buat sesi, hitung fisik per rak pusat, simpan draft, ajukan, lalu posting setelah disetujui kantor.",
       "Cari barang & lokasi rak lewat Inventaris; badge merah menandakan di bawah stok minimum.",
     ],
   },
@@ -182,6 +184,59 @@ async function BantuanContent() {
               Ekspor CSV mutasi tersedia di Dashboard dan detail barang
               (khusus ADMIN/GUDANG).
             </li>
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Camera className="h-5 w-5 text-accent" aria-hidden="true" />
+            <CardTitle>Kredit Foto Produk (Seed Demo)</CardTitle>
+          </div>
+          <CardDescription>
+            Foto ilustrasi generik dari sumber berlisensi bebas — bukan foto
+            part persis. Foto asli gudang menggantikannya bertahap lewat form
+            master barang.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-200">
+            {SEED_PHOTO_CREDITS.map((credit) => (
+              <li key={`${credit.itemNama}-${credit.sourceUrl}`}>
+                <a
+                  href={credit.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-foreground hover:text-accent hover:underline"
+                >
+                  {credit.title}
+                </a>{" "}
+                oleh{" "}
+                {credit.creatorUrl ? (
+                  <a
+                    href={credit.creatorUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-accent hover:underline"
+                  >
+                    {credit.creator}
+                  </a>
+                ) : (
+                  credit.creator
+                )}{" "}
+                —{" "}
+                <a
+                  href={credit.licenseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-accent hover:underline"
+                >
+                  {credit.licenseLabel}
+                </a>{" "}
+                untuk barang {credit.itemNama}.
+              </li>
+            ))}
           </ul>
         </CardContent>
       </Card>

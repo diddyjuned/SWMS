@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@prisma/client";
 import type { Role } from "@/lib/auth";
 
 /**
@@ -81,6 +82,63 @@ export function recipientKapalWhere(kapalId: string): {
 /** PEMINTA dan GUDANG wajib terikat ke satu kapal; APPROVER/ADMIN boleh global. */
 export function roleRequiresKapal(role: Role): boolean {
   return role === "PEMINTA" || role === "GUDANG";
+}
+
+export interface PusatKapal {
+  id: string;
+  kode: string;
+  nama: string;
+  aktif: boolean;
+}
+
+type KapalLookupClient = Pick<PrismaClient, "kapal">;
+
+/**
+ * Ambil Gudang Pusat (satu-satunya kapal ber-isPusat). Gagal eksplisit bila
+ * belum dibuat — jangan diam-diam fallback, karena seluruh alur distribusi
+ * bergantung pada pusat yang benar.
+ */
+export async function getPusatKapal(
+  client: KapalLookupClient,
+): Promise<PusatKapal> {
+  const pusat = await client.kapal.findFirst({
+    where: { isPusat: true },
+    select: { id: true, kode: true, nama: true, aktif: true },
+  });
+  if (!pusat) {
+    throw new Error(
+      "Gudang Pusat (GDG-PUSAT) belum dibuat. Buat lewat seed/SQL admin DB terlebih dahulu.",
+    );
+  }
+  return pusat;
+}
+
+/** True bila pengguna terikat ke Gudang Pusat tersebut. */
+export function isPusatUser(
+  user: KapalScopedUser,
+  pusatId: string | null | undefined,
+): boolean {
+  return Boolean(pusatId) && user.kapalId === pusatId;
+}
+
+/**
+ * Aturan akses order distribusi (Model B):
+ * - pengguna global: semua order;
+ * - GUDANG terikat pusat: semua order kapal operasional;
+ * - pengguna terikat lain: hanya order kapalnya sendiri.
+ * `assertKapalAccess` polos TIDAK cukup untuk aktor pusat (ia akan menolak
+ * order kapal lain) — handler order memakai helper ini.
+ */
+export function canAccessOrder(
+  user: KapalScopedUser,
+  orderKapalId: string | null | undefined,
+  pusatId: string | null | undefined,
+): boolean {
+  if (!user.kapalId) return true;
+  if (isPusatUser(user, pusatId)) {
+    return user.role === "GUDANG";
+  }
+  return Boolean(orderKapalId) && user.kapalId === orderKapalId;
 }
 
 /** Label kapal untuk UI: "KPL-A — Kapal A", atau "Semua Kapal" untuk global. */

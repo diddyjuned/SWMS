@@ -2,8 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { MovementType, type Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getStockMap } from "@/lib/stock";
+import { getStockMap, movementRefLabel } from "@/lib/stock";
 import { getCurrentUser } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import type { Role } from "@/lib/auth";
 import { getRequestDetail } from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
@@ -61,20 +62,25 @@ async function PelacakanContent({ searchParams }: PageProps) {
   const q =
     typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
 
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  // Model B: katalog selalu milik Gudang Pusat; saldo & mutasi yang
+  // ditampilkan mengikuti konteks actor (kapal peminta / pusat lainnya).
+  // Surat barang masuk disembunyikan dari PEMINTA.
+  const pusat = await getPusatKapal(db);
+  const isPeminta = user.role === "PEMINTA";
+  const stockKapalId = isPeminta ? (user.kapalId as string) : pusat.id;
   const requestWhere: Prisma.GoodsRequestWhereInput = {
     nomor: { contains: q, mode: "insensitive" },
-    ...kapalScope,
+    ...(isPeminta ? { kapalId: user.kapalId as string } : {}),
   };
-  if (user.role === "PEMINTA") {
-    requestWhere.pemintaId = user.id;
-  }
+  const receiptScope: Prisma.GoodsReceiptWhereInput = isPeminta
+    ? { id: "__none__" }
+    : { kapalId: pusat.id };
 
   const [itemResults, requestResults, receiptResults] = q
     ? await Promise.all([
         db.item.findMany({
           where: {
-            ...kapalScope,
+            kapalId: pusat.id,
             OR: [
               { kode: { contains: q, mode: "insensitive" } },
               { nama: { contains: q, mode: "insensitive" } },
@@ -93,6 +99,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
             satuan: true,
             kodeImpa: true,
             partNumber: true,
+            fotoUrl: true,
             stokMinimum: true,
             aktif: true,
             location: { select: { kode: true, nama: true } },
@@ -125,7 +132,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
         db.goodsReceipt.findMany({
           where: {
             nomorSurat: { contains: q, mode: "insensitive" },
-            ...kapalScope,
+            ...receiptScope,
           },
           orderBy: { createdAt: "desc" },
           take: 10,
@@ -149,11 +156,17 @@ async function PelacakanContent({ searchParams }: PageProps) {
       ])
     : [[], [], []];
 
-  const stocks = await getStockMap(itemResults.map((item) => item.id));
+  const stocks = await getStockMap(
+    itemResults.map((item) => item.id),
+    stockKapalId,
+  );
 
   const movements = itemResults.length
     ? await db.stockMovement.findMany({
-        where: { itemId: { in: itemResults.map((item) => item.id) } },
+        where: {
+          itemId: { in: itemResults.map((item) => item.id) },
+          kapalId: stockKapalId,
+        },
         orderBy: { waktu: "desc" },
         take: 100,
         select: {
@@ -534,8 +547,10 @@ async function PelacakanContent({ searchParams }: PageProps) {
                                 {signedAmount(movement.tipe, movement.jumlah)}{" "}
                                 {item.satuan} · {movement.tipe}
                                 {movement.refId
-                                  ? ` · ${refNomor.get(movement.refId) ?? movement.refType ?? "-"}`
-                                  : ""}
+                                  ? ` · ${refNomor.get(movement.refId) ?? movementRefLabel(movement.refType)}`
+                                  : movementRefLabel(movement.refType)
+                                    ? ` · ${movementRefLabel(movement.refType)}`
+                                    : ""}
                                 {` · oleh ${movement.user.nama}`}
                               </li>
                             ))}

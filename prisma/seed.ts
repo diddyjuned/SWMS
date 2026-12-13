@@ -1,32 +1,37 @@
-import { PrismaClient, Role } from "@prisma/client";
+import { PrismaClient, Role, type Prisma } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { nextRequestNumber } from "../src/lib/requests";
+import { uploadItemPhoto } from "../src/lib/storage";
+import { SEED_PHOTO_CREDITS } from "../src/lib/seedPhotoCredits";
 
 const prisma = new PrismaClient();
 
 // Kata sandi awal semua akun seed — wajib diganti dengan akun asli di production.
 const DEFAULT_PASSWORD = "swmskapal1";
 
-const seedKapals: { kode: string; nama: string }[] = [
-  { kode: "KPL-A", nama: "Kapal A" },
-  { kode: "KPL-B", nama: "Kapal B" },
+// Model B: GDG-PUSAT adalah satu-satunya gudang pusat (isPusat); kapal
+// operasional adalah pemesan dengan saldo stoknya sendiri.
+const seedKapals: { kode: string; nama: string; isPusat: boolean }[] = [
+  { kode: "GDG-PUSAT", nama: "Gudang Pusat (Darat)", isPusat: true },
+  { kode: "KPL-A", nama: "Kapal A", isPusat: false },
+  { kode: "KPL-B", nama: "Kapal B", isPusat: false },
 ];
 
 // kapalKode: kode kapal tempat pengguna terikat; null = global (semua kapal).
+// Model B: PEMINTA → kapal operasional, GUDANG → GDG-PUSAT, APPROVER/ADMIN → global.
 const seedUsers: {
   nama: string;
   username: string;
   role: Role;
   kapalKode: string | null;
 }[] = [
-  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A" },
-  { nama: "Budi Santoso", username: "peminta2", role: Role.PEMINTA, kapalKode: "KPL-A" },
-  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "KPL-A" },
-  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B" },
-  { nama: "Dedi Kurniawan", username: "gudang2", role: Role.GUDANG, kapalKode: "KPL-B" },
-  { nama: "Kepala Kamar Mesin A", username: "approver-a", role: Role.APPROVER, kapalKode: "KPL-A" },
-  { nama: "Mualim I Kapal B", username: "approver-b", role: Role.APPROVER, kapalKode: "KPL-B" },
+  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT" },
   { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null },
   { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null },
+  { nama: "Crew Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A" },
+  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A" },
+  { nama: "Crew Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B" },
+  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B" },
 ];
 
 const seedLocations = [
@@ -136,11 +141,15 @@ function itemCode(index: number): string {
 async function main() {
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
+  console.log(
+    "Catatan: seed Model B ditujukan untuk database FRESH (kosong). Data dummy per-kapal versi lama tidak dikonversi.",
+  );
+
   const kapals = new Map<string, string>();
   for (const seedKapal of seedKapals) {
     const kapal = await prisma.kapal.upsert({
       where: { kode: seedKapal.kode },
-      update: { nama: seedKapal.nama, aktif: true },
+      update: { nama: seedKapal.nama, isPusat: seedKapal.isPusat, aktif: true },
       create: { ...seedKapal, aktif: true },
     });
     kapals.set(kapal.kode, kapal.id);
@@ -164,123 +173,385 @@ async function main() {
     users.set(seedUser.username, user.id);
   }
 
-  // Lokasi rak dibuat per kapal (kode sama antar kapal sah sejak multi-kapal).
-  const locations = new Map<string, string>();
-  for (const kapalKode of ["KPL-A", "KPL-B"]) {
-    const kapalId = kapals.get(kapalKode);
-    if (!kapalId) continue;
-    for (const seedLocation of seedLocations) {
-      const location = await prisma.location.upsert({
-        where: { kapalId_kode: { kapalId, kode: seedLocation.kode } },
-        update: { nama: seedLocation.nama },
-        create: { ...seedLocation, kapalId },
-      });
-      locations.set(`${kapalKode}:${location.kode}`, location.id);
-    }
-  }
-
-  const gudangAId = users.get("gudang");
-  const gudangBId = users.get("gudang2");
+  const pusatId = kapals.get("GDG-PUSAT");
   const kapalAId = kapals.get("KPL-A");
   const kapalBId = kapals.get("KPL-B");
-  if (!gudangAId || !gudangBId || !kapalAId || !kapalBId) {
-    throw new Error("User/kapal seed tidak ditemukan setelah upsert");
+  if (!pusatId || !kapalAId || !kapalBId) {
+    throw new Error("Kapal seed tidak ditemukan setelah upsert");
   }
 
-  async function seedItemForKapal(params: {
-    kapalKode: string;
-    kapalId: string;
-    gudangUserId: string;
-    seedItem: SeedItem;
-    index: number;
-    stokAwal: number;
-    movementUuidIndex: number;
-  }): Promise<void> {
-    const kode = itemCode(params.index);
-    const locationId = locations.get(
-      `${params.kapalKode}:${params.seedItem.locationKode}`,
-    );
+  // Lokasi rak hanya di Gudang Pusat (Model B: katalog & rak milik pusat).
+  const locations = new Map<string, string>();
+  for (const seedLocation of seedLocations) {
+    const location = await prisma.location.upsert({
+      where: { kapalId_kode: { kapalId: pusatId, kode: seedLocation.kode } },
+      update: { nama: seedLocation.nama },
+      create: { ...seedLocation, kapalId: pusatId },
+    });
+    locations.set(location.kode, location.id);
+  }
+
+  const gudangId = users.get("gudang");
+  const approverId = users.get("approver");
+  const pemintaAId = users.get("peminta1");
+  const kapalAUserId = users.get("kapal-a");
+  const pemintaBId = users.get("peminta3");
+  if (!gudangId || !approverId || !pemintaAId || !kapalAUserId || !pemintaBId) {
+    throw new Error("User seed tidak ditemukan setelah upsert");
+  }
+
+  // Model B: SATU katalog tunggal milik Gudang Pusat (58 barang). Saldo
+  // kapal tidak dibuat dari seed katalog — saldo kapal hanya lahir dari
+  // movement REQUEST_RECEIVE pada riwayat order di bawah.
+  const itemIdByKode = new Map<string, string>();
+  const itemIdByNama = new Map<string, string>();
+  for (const [index, seedItem] of seedItems.entries()) {
+    const kode = itemCode(index);
+    const locationId = locations.get(seedItem.locationKode);
     const item = await prisma.item.upsert({
-      where: { kapalId_kode: { kapalId: params.kapalId, kode } },
+      where: { kapalId_kode: { kapalId: pusatId, kode } },
       update: {
-        nama: params.seedItem.nama,
-        spesifikasi: params.seedItem.spesifikasi,
-        satuan: params.seedItem.satuan,
-        kategori: params.seedItem.kategori,
-        stokMinimum: params.seedItem.stokMinimum,
+        nama: seedItem.nama,
+        spesifikasi: seedItem.spesifikasi,
+        satuan: seedItem.satuan,
+        kategori: seedItem.kategori,
+        stokMinimum: seedItem.stokMinimum,
         locationId,
         aktif: true,
       },
       create: {
-        kapalId: params.kapalId,
+        kapalId: pusatId,
         kode,
-        nama: params.seedItem.nama,
-        spesifikasi: params.seedItem.spesifikasi,
-        satuan: params.seedItem.satuan,
-        kategori: params.seedItem.kategori,
-        stokMinimum: params.seedItem.stokMinimum,
+        nama: seedItem.nama,
+        spesifikasi: seedItem.spesifikasi,
+        satuan: seedItem.satuan,
+        kategori: seedItem.kategori,
+        stokMinimum: seedItem.stokMinimum,
         locationId,
         aktif: true,
       },
     });
+    itemIdByKode.set(kode, item.id);
+    itemIdByNama.set(seedItem.nama, item.id);
 
     // Stok awal hanya lewat ledger stock_movements (tidak ada kolom stok).
     await prisma.stockMovement.upsert({
-      where: { clientUuid: seedMovementUuid(params.movementUuidIndex) },
+      where: { clientUuid: seedMovementUuid(2001 + index) },
       update: {},
       create: {
-        clientUuid: seedMovementUuid(params.movementUuidIndex),
-        kapalId: params.kapalId,
+        clientUuid: seedMovementUuid(2001 + index),
+        kapalId: pusatId,
         itemId: item.id,
         tipe: "MASUK",
-        jumlah: params.stokAwal,
+        jumlah: seedItem.stokAwal,
         refType: "STOK_AWAL",
         refId: null,
-        userId: params.gudangUserId,
+        userId: gudangId,
       },
     });
   }
 
-  // Kapal A: seluruh 58 barang katalog.
-  for (const [index, seedItem] of seedItems.entries()) {
-    await seedItemForKapal({
-      kapalKode: "KPL-A",
+  function seedItemIdByNama(nama: string): string {
+    const id = itemIdByNama.get(nama);
+    if (!id) throw new Error(`Item seed tidak ditemukan: ${nama}`);
+    return id;
+  }
+
+  // Foto seed terkurasi: unduh dari sumber berlisensi bebas, validasi &
+  // unggah lewat helper yang sama dengan aplikasi, simpan URL bucket.
+  // Kegagalan per foto hanya peringatan — seed tidak pernah gagal karenanya.
+  for (const credit of SEED_PHOTO_CREDITS) {
+    const itemId = itemIdByNama.get(credit.itemNama);
+    if (!itemId) continue;
+    const existing = await prisma.item.findUnique({
+      where: { id: itemId },
+      select: { fotoUrl: true },
+    });
+    if (existing?.fotoUrl?.includes("/item-photos/")) {
+      continue;
+    }
+    try {
+      const response = await fetch(credit.imageUrl);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const mime =
+        response.headers.get("content-type")?.split(";")[0]?.trim() ||
+        "image/jpeg";
+      const uploaded = await uploadItemPhoto(
+        `data:${mime};base64,${bytes.toString("base64")}`,
+      );
+      if (uploaded.url) {
+        await prisma.item.update({
+          where: { id: itemId },
+          data: { fotoUrl: uploaded.url },
+        });
+        console.log(`Foto seed terpasang: ${credit.itemNama}`);
+      } else {
+        console.warn(
+          `Foto seed dilewati (${credit.itemNama}): ${uploaded.warning ?? "unggah gagal"}`,
+        );
+      }
+    } catch (error) {
+      console.warn(
+        `Foto seed dilewati (${credit.itemNama}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  // --- Riwayat demo Model B (idempotent per clientUuid order) ---
+  const now = new Date();
+  const yyyymm = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  type SeedOrderItem = {
+    itemId: string;
+    kode: string;
+    jumlahDiminta: number;
+    jumlahDikirim: number;
+  };
+
+  async function seedOrder(params: {
+    clientUuid: string;
+    kapalId: string;
+    pemintaId: string;
+    keperluan: string;
+    namaMesin?: string;
+    status: "DIAJUKAN" | "DIKELUARKAN" | "SELESAI";
+    items: SeedOrderItem[];
+    pusatMovementUuidBase: number;
+    shipMovementUuidBase?: number;
+  }): Promise<string> {
+    const existing = await prisma.goodsRequest.findUnique({
+      where: { clientUuid: params.clientUuid },
+      select: { id: true },
+    });
+    if (existing) return existing.id;
+
+    // Nomor dihitung per kapal seperti produksi (aman di DB yang sudah
+    // pernah dipakai pengujian manual — tidak nabrak REQ-…-0001 lama).
+    const prefix = `REQ-${yyyymm}-`;
+    const existingNumbers = await prisma.goodsRequest.findMany({
+      where: { kapalId: params.kapalId, nomor: { startsWith: prefix } },
+      select: { nomor: true },
+    });
+    const nomor = nextRequestNumber(
+      existingNumbers.map((row) => row.nomor),
+      now,
+    );
+
+    const isFinished = params.status === "SELESAI";
+    const isShipped = params.status !== "DIAJUKAN";
+    const request = await prisma.goodsRequest.create({
+      data: {
+        kapalId: params.kapalId,
+        nomor,
+        pemintaId: params.pemintaId,
+        keperluan: params.keperluan,
+        namaMesin: params.namaMesin ?? null,
+        status: params.status,
+        isEmergency: false,
+        perluPengadaan: false,
+        catatanGudang: isShipped ? "Stok pusat cukup (seed demo)" : null,
+        gudangCheckedAt: isShipped ? now : null,
+        nomorPengiriman: isShipped ? `SPG-SEED-${nomor.slice(-4)}` : null,
+        catatanPengiriman: isShipped ? "Seed demo — via agen pelabuhan" : null,
+        dikirimPada: isShipped ? now : null,
+        diterimaPada: isFinished ? now : null,
+        diterimaOlehId: isFinished ? params.pemintaId : null,
+        clientUuid: params.clientUuid,
+      },
+      select: { id: true },
+    });
+
+    await prisma.requestItem.createMany({
+      data: params.items.map((item) => ({
+        requestId: request.id,
+        itemId: item.itemId,
+        jumlahDiminta: item.jumlahDiminta,
+        jumlahDikeluarkan: item.jumlahDikirim,
+      })),
+    });
+
+    const audit = async (
+      action: string,
+      userId: string,
+      metadata: Prisma.InputJsonValue,
+    ) => {
+      await prisma.auditLog.create({
+        data: {
+          kapalId: params.kapalId,
+          userId,
+          action,
+          entityType: "REQUEST",
+          entityId: request.id,
+          metadata,
+        },
+      });
+    };
+    await audit("REQUEST_CREATED", params.pemintaId, { nomor });
+    if (isShipped) {
+      await audit("REQUEST_GUDANG_CHECKED", gudangId!, {
+        perluPengadaan: false,
+        catatanGudang: "Stok pusat cukup (seed demo)",
+      });
+      await prisma.approval.create({
+        data: {
+          requestId: request.id,
+          approverId: approverId!,
+          keputusan: "DISETUJUI",
+          catatan: "Disetujui (seed demo)",
+        },
+      });
+      await audit("REQUEST_APPROVED", approverId!, {
+        keputusan: "DISETUJUI",
+        catatan: "Disetujui (seed demo)",
+      });
+      // KELUAR dari Gudang Pusat sebesar yang dikirim.
+      for (const [i, item] of params.items.entries()) {
+        if (item.jumlahDikirim <= 0) continue;
+        await prisma.stockMovement.upsert({
+          where: { clientUuid: seedMovementUuid(params.pusatMovementUuidBase + i) },
+          update: {},
+          create: {
+            clientUuid: seedMovementUuid(params.pusatMovementUuidBase + i),
+            kapalId: pusatId!,
+            itemId: item.itemId,
+            tipe: "KELUAR",
+            jumlah: item.jumlahDikirim,
+            refType: "REQUEST",
+            refId: request.id,
+            userId: gudangId!,
+          },
+        });
+      }
+      await audit("REQUEST_ISSUED", gudangId!, { nomor });
+    }
+    if (isFinished && params.shipMovementUuidBase) {
+      // MASUK ke saldo kapal sebesar yang dikirim (terima di kapal).
+      for (const [i, item] of params.items.entries()) {
+        if (item.jumlahDikirim <= 0) continue;
+        await prisma.stockMovement.upsert({
+          where: { clientUuid: seedMovementUuid(params.shipMovementUuidBase + i) },
+          update: {},
+          create: {
+            clientUuid: seedMovementUuid(params.shipMovementUuidBase + i),
+            kapalId: params.kapalId,
+            itemId: item.itemId,
+            tipe: "MASUK",
+            jumlah: item.jumlahDikirim,
+            refType: "REQUEST_RECEIVE",
+            refId: request.id,
+            userId: params.pemintaId,
+          },
+        });
+      }
+      await audit("REQUEST_RECEIPT_CONFIRMED", params.pemintaId, {
+        nomor,
+      });
+    }
+    return request.id;
+  }
+
+  const flowControlHalf = seedItemIdByNama("Flow Control 1/2 inci");
+  const flowControlQuarter = seedItemIdByNama("Flow Control 1/4 inci");
+  const ballValveHalf = seedItemIdByNama("Ball Valve 1/2 inci");
+  const ballValve38 = seedItemIdByNama("Ball Valve 3/8 inci");
+  const pressureGauge = seedItemIdByNama("Pressure Gauge 0-10 bar");
+  const fuelFilter = seedItemIdByNama("Filter Bahan Bakar Mesin Diesel");
+
+  const orderA1Id = await seedOrder({
+    clientUuid: seedMovementUuid(5001),
+    kapalId: kapalAId,
+    pemintaId: pemintaAId,
+    keperluan: "Perawatan rutin mesin (seed demo)",
+    namaMesin: "Main Engine No. 1",
+    status: "SELESAI",
+    items: [
+      { itemId: flowControlHalf, kode: "BRG-0001", jumlahDiminta: 5, jumlahDikirim: 5 },
+      { itemId: ballValveHalf, kode: "BRG-0007", jumlahDiminta: 3, jumlahDikirim: 3 },
+    ],
+    pusatMovementUuidBase: 4101,
+    shipMovementUuidBase: 4201,
+  });
+
+  // Satu catatan pemakaian di Kapal A atas order yang sudah diterima.
+  await prisma.stockMovement.upsert({
+    where: { clientUuid: seedMovementUuid(4301) },
+    update: {},
+    create: {
+      clientUuid: seedMovementUuid(4301),
       kapalId: kapalAId,
-      gudangUserId: gudangAId,
-      seedItem,
-      index,
-      stokAwal: seedItem.stokAwal,
-      // Rentang 2001+ disimpan terpisah dari seed lama (1..58, kini milik
-      // kapal legacy KPL-UTAMA hasil migrasi) agar tidak bertabrakan.
-      movementUuidIndex: 2001 + index,
-    });
-  }
+      itemId: flowControlHalf,
+      tipe: "KELUAR",
+      jumlah: 1,
+      refType: "PEMAKAIAN_KAPAL",
+      refId: orderA1Id,
+      catatan:
+        "[Main Engine No. 1] Perawatan rutin (seed) · Dipakai oleh Masinis Jaga",
+      userId: pemintaAId,
+    },
+  });
 
-  // Kapal B: 12 barang pertama dengan kode sama seperti Kapal A (sah karena
-  // unik per kapal) tetapi stok awal lebih kecil — bukti isolasi stok.
-  for (const [index, seedItem] of seedItems.slice(0, 12).entries()) {
-    await seedItemForKapal({
-      kapalKode: "KPL-B",
-      kapalId: kapalBId,
-      gudangUserId: gudangBId,
-      seedItem,
-      index,
-      stokAwal: Math.max(1, seedItem.stokAwal - 2),
-      movementUuidIndex: 3001 + index,
-    });
-  }
+  await seedOrder({
+    clientUuid: seedMovementUuid(5002),
+    kapalId: kapalAId,
+    pemintaId: kapalAUserId,
+    keperluan: "Suku cadang jaga (seed demo)",
+    namaMesin: "Aux Gen 2",
+    status: "DIKELUARKAN",
+    items: [
+      { itemId: ballValveHalf, kode: "BRG-0007", jumlahDiminta: 3, jumlahDikirim: 3 },
+      { itemId: pressureGauge, kode: "BRG-0021", jumlahDiminta: 2, jumlahDikirim: 2 },
+    ],
+    pusatMovementUuidBase: 4401,
+  });
 
-  const [kapalCount, userCount, locationCount, itemCount, movementCount] =
-    await Promise.all([
-      prisma.kapal.count(),
-      prisma.user.count(),
-      prisma.location.count(),
-      prisma.item.count(),
-      prisma.stockMovement.count(),
-    ]);
+  await seedOrder({
+    clientUuid: seedMovementUuid(5003),
+    kapalId: kapalBId,
+    pemintaId: pemintaBId,
+    keperluan: "Perawatan rutin (seed demo)",
+    namaMesin: "Pompa Air Laut",
+    status: "SELESAI",
+    items: [
+      { itemId: flowControlQuarter, kode: "BRG-0003", jumlahDiminta: 4, jumlahDikirim: 4 },
+      { itemId: fuelFilter, kode: "BRG-0026", jumlahDiminta: 3, jumlahDikirim: 3 },
+    ],
+    pusatMovementUuidBase: 4501,
+    shipMovementUuidBase: 4601,
+  });
+
+  await seedOrder({
+    clientUuid: seedMovementUuid(5004),
+    kapalId: kapalBId,
+    pemintaId: pemintaBId,
+    keperluan: "Cadangan perbaikan (seed demo)",
+    status: "DIAJUKAN",
+    items: [
+      { itemId: ballValve38, kode: "BRG-0008", jumlahDiminta: 2, jumlahDikirim: 0 },
+    ],
+    pusatMovementUuidBase: 4701,
+  });
+
+  const [
+    kapalCount,
+    userCount,
+    locationCount,
+    itemCount,
+    movementCount,
+    requestCount,
+  ] = await Promise.all([
+    prisma.kapal.count(),
+    prisma.user.count(),
+    prisma.location.count(),
+    prisma.item.count(),
+    prisma.stockMovement.count(),
+    prisma.goodsRequest.count(),
+  ]);
 
   console.log(
-    `Seed selesai: ${kapalCount} kapals, ${userCount} users, ${locationCount} locations, ${itemCount} items, ${movementCount} stock_movements.`,
+    `Seed selesai: ${kapalCount} kapals, ${userCount} users, ${locationCount} locations, ${itemCount} items, ${movementCount} stock_movements, ${requestCount} requests.`,
   );
 }
 

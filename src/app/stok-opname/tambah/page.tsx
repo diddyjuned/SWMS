@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import StocktakeCreateForm from "@/components/StocktakeCreateForm";
 
 export default function TambahStokOpnamePage() {
@@ -15,27 +16,18 @@ export default function TambahStokOpnamePage() {
 async function TambahStokOpnameContent() {
   const user = await requireRole("GUDANG");
 
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
-  const [locations, kapals] = await Promise.all([
-    db.location.findMany({
-      where: kapalScope,
-      orderBy: { kode: "asc" },
-      take: 500,
-      select: {
-        id: true,
-        kode: true,
-        nama: true,
-        kapal: { select: { kode: true } },
-      },
-    }),
-    user.kapalId
-      ? Promise.resolve([])
-      : db.kapal.findMany({
-          where: { aktif: true },
-          orderBy: { kode: "asc" },
-          select: { id: true, kode: true, nama: true },
-        }),
-  ]);
+  const pusat = await getPusatKapal(db);
+  const locations = await db.location.findMany({
+    where: { kapalId: pusat.id },
+    orderBy: { kode: "asc" },
+    take: 500,
+    select: {
+      id: true,
+      kode: true,
+      nama: true,
+      kapal: { select: { kode: true } },
+    },
+  });
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">
@@ -59,11 +51,8 @@ async function TambahStokOpnameContent() {
         locations={locations.map((location) => ({
           id: location.id,
           kode: location.kode,
-          nama: user.kapalId
-            ? location.nama
-            : `${location.nama} (${location.kapal.kode})`,
+          nama: location.nama,
         }))}
-        kapals={kapals}
       />
     </main>
   );

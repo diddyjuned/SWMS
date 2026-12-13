@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ClipboardCheck } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
+import Badge from "@/components/ui/Badge";
 import Alert from "@/components/ui/Alert";
 import Card, { CardContent } from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
@@ -41,8 +43,17 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
   const user = await requireRole("GUDANG");
   const { error } = await searchParams;
 
+  // Gudang Pusat melihat order semua kapal operasional; gudang terikat
+  // lain (legacy) hanya kapalnya sendiri.
+  const pusat = await getPusatKapal(db).catch(() => null);
+  const where =
+    user.kapalId && pusat && user.kapalId === pusat.id
+      ? { kapalId: { not: pusat.id } }
+      : user.kapalId
+        ? { kapalId: user.kapalId }
+        : {};
   const requests = await db.goodsRequest.findMany({
-    where: user.kapalId ? { kapalId: user.kapalId } : {},
+    where,
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {
@@ -54,6 +65,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
       isEmergency: true,
       perluPengadaan: true,
       createdAt: true,
+      kapal: { select: { kode: true, nama: true } },
       peminta: { select: { nama: true, username: true } },
       items: { select: { jumlahDiminta: true } },
     },
@@ -71,11 +83,11 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Permintaan Masuk
+          Order Masuk dari Kapal
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-          Cek ketersediaan stok, keluarkan langsung stok rutin, atau tandai
-          Perlu Pengadaan.
+          Cek ketersediaan stok Gudang Pusat, tandai Perlu Pengadaan bila
+          kurang, lalu kirim setelah disetujui kantor.
         </p>
       </div>
 
@@ -110,12 +122,15 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
               return (
                 <TableRow key={request.id}>
                   <TableCell>
-                    <Link
-                      href={`/permintaan-gudang/${request.id}`}
-                      className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
-                    >
-                      {request.nomor}
-                    </Link>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        href={`/permintaan-gudang/${request.id}`}
+                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      >
+                        {request.nomor}
+                      </Link>
+                      <Badge variant="outline">{request.kapal.kode}</Badge>
+                    </span>
                     <p className="mt-0.5 text-sm text-foreground">
                       {request.keperluan}
                     </p>

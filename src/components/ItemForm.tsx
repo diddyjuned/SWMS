@@ -5,6 +5,7 @@ import { enqueueOperation, syncNow } from "@/offline/sync";
 import Button from "@/components/ui/Button";
 import Input, { Field } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
+import ProductImage from "@/components/business/ProductImage";
 
 export interface ItemFormValues {
   kode: string;
@@ -14,6 +15,7 @@ export interface ItemFormValues {
   kategori: string | null;
   kodeImpa: string | null;
   partNumber: string | null;
+  fotoUrl: string | null;
   stokMinimum: number;
   locationId: string | null;
 }
@@ -38,7 +40,28 @@ export default function ItemForm({
   const isEdit = Boolean(itemId);
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+
+  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(file);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  }
+
+  function clearPhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    if (formRef.current) {
+      const input = formRef.current.querySelector<HTMLInputElement>(
+        'input[name="foto"]',
+      );
+      if (input) input.value = "";
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,9 +88,11 @@ export default function ItemForm({
     await enqueueOperation(userId, {
       operationType: isEdit ? "ITEM_UPDATE" : "ITEM_CREATE",
       payload,
+      file: photoFile,
     });
     if (!isEdit) {
       formRef.current?.reset();
+      clearPhoto();
     }
     const summary = await syncNow(userId);
     setMessage(
@@ -193,6 +218,34 @@ export default function ItemForm({
           />
         </Field>
       </div>
+
+      <Field label="Foto produk" htmlFor="foto" hint="JPG/PNG/WebP maks 2 MB (opsional). Tanpa foto, katalog menampilkan placeholder.">
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="foto"
+            name="foto"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handlePhotoChange}
+            className="min-h-11 w-auto flex-1 basis-56"
+          />
+          <ProductImage
+            fotoUrl={photoPreview ?? values?.fotoUrl ?? null}
+            alt={values?.nama ?? "Foto produk"}
+            kode={values?.kode || undefined}
+            className="h-20 w-20 shrink-0 rounded-lg"
+          />
+          {photoFile ? (
+            <button
+              type="button"
+              onClick={clearPhoto}
+              className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Hapus pilihan
+            </button>
+          ) : null}
+        </div>
+      </Field>
 
       <Field label="Lokasi rak" htmlFor="locationId">
         <Select

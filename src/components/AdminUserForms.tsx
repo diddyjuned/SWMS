@@ -117,7 +117,8 @@ export function CreateUserForm({
             ))}
           </select>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            PEMINTA dan GUDANG wajib memilih satu kapal.
+            PEMINTA wajib kapal operasional, GUDANG hanya Gudang Pusat
+            (GDG-PUSAT), APPROVER/ADMIN harus global (Semua Kapal).
           </p>
         </div>
       ) : null}

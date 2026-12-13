@@ -3,10 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MovementType } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getStock } from "@/lib/stock";
+import { getStock, movementRefLabel } from "@/lib/stock";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
-import { canAccessKapal } from "@/lib/kapal";
+import { canAccessKapal, getPusatKapal } from "@/lib/kapal";
+import ProductImage from "@/components/business/ProductImage";
 import { ArrowLeft, Download, Pencil } from "lucide-react";
 import ItemActions from "@/components/ItemActions";
 import StockMovementTable from "@/components/business/StockMovementTable";
@@ -60,6 +61,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
     redirect("/barang?error=tidak-ditemukan");
   }
 
+  const pusat = await getPusatKapal(db);
   const item = await db.item.findUnique({
     where: { id: parsedId.data },
     select: {
@@ -73,10 +75,12 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
       kategori: true,
       kodeImpa: true,
       partNumber: true,
+      fotoUrl: true,
       stokMinimum: true,
       aktif: true,
       location: { select: { kode: true, nama: true } },
       movements: {
+        where: { kapalId: pusat.id },
         orderBy: { waktu: "desc" },
         take: 50,
         select: {
@@ -96,7 +100,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
   }
 
   const { error, sukses } = await searchParams;
-  const stock = await getStock(item.id);
+  const stock = await getStock(item.id, item.kapalId);
   const belowMinimum = stock < item.stokMinimum;
 
   const errorMessage =
@@ -152,6 +156,13 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
 
       {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
       {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
+
+      <ProductImage
+        fotoUrl={item.fotoUrl}
+        alt={item.nama}
+        kode={item.kode}
+        className="aspect-[4/3] max-h-96 w-full rounded-xl"
+      />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card
@@ -255,7 +266,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
               .replace("T", " "),
             tipeLabel: movement.tipe,
             jumlahLabel: `${formatSignedAmount(movement.tipe, movement.jumlah)} ${item.satuan}`,
-            refLabel: `${movement.refType ?? "-"}${movement.refId ? ` · ${movement.refId.slice(0, 8)}` : ""}`,
+            refLabel: `${movementRefLabel(movement.refType) || "-"}${movement.refId ? ` · ${movement.refId.slice(0, 8)}` : ""}`,
             userLabel: `${movement.user.nama} (${movement.user.username})`,
           }))}
         />

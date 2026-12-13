@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-const BUCKET = "goods-receipts";
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const RECEIPT_BUCKET = "goods-receipts";
+const ITEM_PHOTO_BUCKET = "item-photos";
+const RECEIPT_MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ITEM_MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const MIME_EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -50,9 +52,35 @@ function storageConfig(): { url: string; key: string } | null {
  * (operasi bisnis tetap dapat disimpan tanpa foto). Format data URL yang
  * tidak valid melempar PhotoValidationError.
  */
-export async function uploadGoodsReceiptPhoto(
+export function uploadGoodsReceiptPhoto(
   dataUrl: string,
 ): Promise<{ url: string | null; warning: string | null }> {
+  return uploadPhotoToStorage(dataUrl, {
+    bucket: RECEIPT_BUCKET,
+    maxBytes: RECEIPT_MAX_PHOTO_BYTES,
+  });
+}
+
+/**
+ * Unggah foto produk katalog dari data URL ke bucket `item-photos`.
+ * Validasi dan perilaku gagal-soft identik dengan foto surat; batas ukuran
+ * lebih kecil (2 MB) karena foto produk hanya tampil di kartu katalog.
+ */
+export function uploadItemPhoto(
+  dataUrl: string,
+): Promise<{ url: string | null; warning: string | null }> {
+  return uploadPhotoToStorage(dataUrl, {
+    bucket: ITEM_PHOTO_BUCKET,
+    maxBytes: ITEM_MAX_PHOTO_BYTES,
+  });
+}
+
+async function uploadPhotoToStorage(
+  dataUrl: string,
+  options: { bucket: string; maxBytes: number },
+): Promise<{ url: string | null; warning: string | null }> {
+  const { bucket, maxBytes } = options;
+  const maxLabel = `${maxBytes / (1024 * 1024)} MB`;
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([\s\S]+)$/.exec(
     dataUrl,
   );
@@ -67,15 +95,15 @@ export async function uploadGoodsReceiptPhoto(
   // Tolak sebelum decode besar: estimasi ukuran dari panjang base64.
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   const estimatedBytes = Math.floor((base64.length * 3) / 4) - padding;
-  if (estimatedBytes > MAX_PHOTO_BYTES) {
-    throw new PhotoValidationError("Ukuran foto melebihi 5 MB.");
+  if (estimatedBytes > maxBytes) {
+    throw new PhotoValidationError(`Ukuran foto melebihi ${maxLabel}.`);
   }
   const bytes = Buffer.from(base64, "base64");
   if (bytes.length === 0) {
     throw new PhotoValidationError("Foto kosong.");
   }
-  if (bytes.length > MAX_PHOTO_BYTES) {
-    throw new PhotoValidationError("Ukuran foto melebihi 5 MB.");
+  if (bytes.length > maxBytes) {
+    throw new PhotoValidationError(`Ukuran foto melebihi ${maxLabel}.`);
   }
   if (!hasExpectedImageSignature(bytes, mimeType)) {
     throw new PhotoValidationError(
@@ -94,7 +122,7 @@ export async function uploadGoodsReceiptPhoto(
   const objectPath = `${randomUUID()}.${extension}`;
   try {
     const response = await fetch(
-      `${config.url}/storage/v1/object/${BUCKET}/${objectPath}`,
+      `${config.url}/storage/v1/object/${bucket}/${objectPath}`,
       {
         method: "POST",
         headers: {
@@ -120,7 +148,7 @@ export async function uploadGoodsReceiptPhoto(
   }
 
   return {
-    url: `${config.url}/storage/v1/object/public/${BUCKET}/${objectPath}`,
+    url: `${config.url}/storage/v1/object/public/${bucket}/${objectPath}`,
     warning: null,
   };
 }

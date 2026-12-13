@@ -13,6 +13,7 @@ export const OPERATION_TYPES = [
   "REQUEST_APPROVE",
   "REQUEST_ISSUE",
   "REQUEST_CONFIRM_RECEIPT",
+  "VESSEL_CONSUME",
   "EMERGENCY_OUTBOUND",
   "EMERGENCY_REVIEW",
   "NOTIFICATION_MARK_READ",
@@ -110,6 +111,8 @@ export const issuePayloadSchema = requestRefSchema.extend({
   items: z
     .array(syncItemSchema.extend({ jumlah: z.coerce.number().int().min(0) }))
     .min(1, "Minimal satu item."),
+  nomor_pengiriman: z.string().trim().max(40, "Nomor pengiriman maksimal 40 karakter.").nullable().optional(),
+  catatan_pengiriman: z.string().trim().max(300, "Catatan pengiriman maksimal 300 karakter.").nullable().optional(),
 });
 
 export const requestRefOnlyPayloadSchema = requestRefSchema;
@@ -120,6 +123,14 @@ export const emergencyPayloadSchema = z.object({
   alasan: z.string().trim().min(3, "Alasan minimal 3 karakter."),
   dipakai_oleh: z.string().trim().min(2, "Nama pemakai wajib diisi."),
   nama_mesin: z.string().trim().max(100, "Nama mesin maksimal 100 karakter.").nullable().optional(),
+});
+
+export const vesselConsumePayloadSchema = z.object({
+  item_id: z.uuid(),
+  jumlah: z.coerce.number().int().positive(),
+  keperluan: z.string().trim().min(3, "Keperluan minimal 3 karakter."),
+  nama_mesin: z.string().trim().max(100, "Nama mesin maksimal 100 karakter.").nullable().optional(),
+  dipakai_oleh: z.string().trim().min(2, "Nama pemakai wajib diisi."),
 });
 
 export const notificationMarkReadPayloadSchema = z.object({

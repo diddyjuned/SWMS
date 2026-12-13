@@ -34,3 +34,39 @@ begin
 exception
   when duplicate_object then null;
 end $$;
+
+-- Bucket foto produk katalog (public read disengaja: foto katalog bukan
+-- dokumen sensitif; upload terbatas via policy di bawah).
+insert into storage.buckets (id, name, public)
+values ('item-photos', 'item-photos', true)
+on conflict (id) do update set public = true;
+
+do $$
+begin
+  create policy "item-photos public read"
+    on storage.objects for select
+    to public
+    using (bucket_id = 'item-photos');
+exception
+  when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  create policy "item-photos anon insert"
+    on storage.objects for insert
+    to anon
+    with check (bucket_id = 'item-photos');
+exception
+  when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  create policy "item-photos authenticated insert"
+    on storage.objects for insert
+    to authenticated
+    with check (bucket_id = 'item-photos');
+exception
+  when duplicate_object then null;
+end $$;

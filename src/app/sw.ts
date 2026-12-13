@@ -2,11 +2,13 @@
 /// <reference lib="webworker" />
 import { defaultCache } from "@serwist/turbopack/worker";
 import {
+  CacheFirst,
   NetworkOnly,
   Serwist,
   type RouteMatchCallback,
   type RuntimeCaching,
 } from "serwist";
+import { ExpirationPlugin } from "serwist";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 
 declare global {
@@ -22,12 +24,29 @@ const isApiRequest: RouteMatchCallback = ({ url }) =>
 const isLoginPage: RouteMatchCallback = ({ url }) =>
   url.pathname === "/login";
 
+// Foto produk katalog (bucket publik item-photos): cache terbatas agar
+// gambar yang pernah dibuka tetap tampil offline tanpa tumbuh tak terbatas.
+const isItemPhoto: RouteMatchCallback = ({ url }) =>
+  url.pathname.includes("/item-photos/");
+
 // API privat (termasuk /api/sync & /api/offline-data) dan halaman login
 // tidak pernah di-cache. Halaman aplikasi lain memakai defaultCache
 // (NetworkFirst) sehingga halaman yang pernah dibuka tersedia offline.
 const runtimeCaching: RuntimeCaching[] = [
   { matcher: isApiRequest, handler: new NetworkOnly() },
   { matcher: isLoginPage, handler: new NetworkOnly() },
+  {
+    matcher: isItemPhoto,
+    handler: new CacheFirst({
+      cacheName: "item-photos",
+      plugins: [
+        new ExpirationPlugin({
+          maxEntries: 200,
+          maxAgeSeconds: 30 * 24 * 60 * 60,
+        }),
+      ],
+    }),
+  },
   ...defaultCache,
 ];
 

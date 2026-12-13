@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { PhotoValidationError, uploadGoodsReceiptPhoto } from "./storage";
+import {
+  PhotoValidationError,
+  uploadGoodsReceiptPhoto,
+  uploadItemPhoto,
+} from "./storage";
 
 const PNG_1X1_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAAASUVORK5CYII=";
@@ -41,6 +45,40 @@ describe("uploadGoodsReceiptPhoto validation", () => {
       /^https:\/\/contoh\.supabase\.co\/storage\/v1\/object\/public\/goods-receipts\/.+\.png$/,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("foto produk diunggah ke bucket item-photos", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://contoh.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "kunci-uji");
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await uploadItemPhoto(
+      `data:image/png;base64,${PNG_1X1_BASE64}`,
+    );
+
+    expect(result.warning).toBeNull();
+    expect(result.url).toMatch(
+      /^https:\/\/contoh\.supabase\.co\/storage\/v1\/object\/public\/item-photos\/.+\.png$/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain(
+      "/storage/v1/object/item-photos/",
+    );
+  });
+
+  test("foto produk menolak isi non-gambar dan >2 MB sebelum decode", async () => {
+    const fakePng = Buffer.from("ini bukan png sama sekali").toString(
+      "base64",
+    );
+    await expect(
+      uploadItemPhoto(`data:image/png;base64,${fakePng}`),
+    ).rejects.toBeInstanceOf(PhotoValidationError);
+
+    const tooBig = Buffer.alloc(2 * 1024 * 1024 + 1, 1).toString("base64");
+    await expect(
+      uploadItemPhoto(`data:image/png;base64,${tooBig}`),
+    ).rejects.toThrow(/2 MB/);
   });
 
   test("tanpa konfigurasi storage mengembalikan warning, bukan throw", async () => {

@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import Dexie from "dexie";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getLocalDb } from "@/offline/dexie";
 import {
@@ -169,5 +170,71 @@ describe("outbox Dexie", () => {
     expect(syncCalls).toBe(1);
     expect(stored?.status).toBe("CONFLICT");
     expect(stored?.errorMessage).toContain("Stok kurang");
+  });
+
+  test("upgrade Dexie v3->v4: PK stocks berubah tanpa error dan outbox lama tetap ada", async () => {
+    const userId = `upgrade-${crypto.randomUUID()}`;
+    const dbName = `swms-kapal-${userId}`;
+
+    // Bangun database persis seperti skema v3 lama (stocks ber-PK itemId).
+    const oldDb = new Dexie(dbName);
+    oldDb.version(1).stores({ pendingSync: "client_uuid, created_at" });
+    oldDb
+      .version(2)
+      .stores({
+        pendingSync: null,
+        items: "id, kode, nama",
+        locations: "id, kode",
+        stocks: "itemId, updatedAt",
+        requests: "id, clientUuid, status, createdAt",
+        outbox:
+          "clientUuid, operationType, status, createdAt, nextAttemptAt",
+        syncState: "id",
+      });
+    oldDb.version(3).stores({
+      items: "id, kode, nama, kapalId",
+      locations: "id, kode, kapalId",
+      requests: "id, clientUuid, status, createdAt, kapalId",
+    });
+    await oldDb.table("stocks").put({
+      itemId: "item-1",
+      stock: 5,
+      stokMinimum: 1,
+      updatedAt: new Date().toISOString(),
+    });
+    await oldDb.table("outbox").put({
+      clientUuid: crypto.randomUUID(),
+      operationType: "REQUEST_CREATE",
+      payload: { keperluan: "uji upgrade", items: [] },
+      dependencyId: null,
+      schemaVersion: 1,
+      status: "PENDING",
+      attemptCount: 0,
+      errorMessage: null,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      nextAttemptAt: null,
+      resultId: null,
+      resultNomor: null,
+      file: null,
+    });
+    oldDb.close();
+
+    // Buka dengan kode aplikasi terkini (v4): tidak boleh UpgradeError.
+    const db = getLocalDb(userId);
+    expect(await db.stocksByKapal.count()).toBe(0);
+    await db.stocksByKapal.put({
+      id: "kapal-1:item-1",
+      kapalId: "kapal-1",
+      itemId: "item-1",
+      stock: 5,
+      stokMinimum: 1,
+      updatedAt: new Date().toISOString(),
+    });
+    expect(await db.stocksByKapal.count()).toBe(1);
+    expect(await db.outbox.count()).toBe(1);
+
+    db.close();
+    await Dexie.delete(dbName);
   });
 });

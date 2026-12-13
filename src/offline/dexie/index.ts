@@ -17,6 +17,7 @@ export interface LocalItem {
   kategori: string | null;
   kodeImpa: string | null;
   partNumber: string | null;
+  fotoUrl: string | null;
   stokMinimum: number;
   locationId: string | null;
   aktif: boolean;
@@ -30,6 +31,9 @@ export interface LocalLocation {
 }
 
 export interface LocalStock {
+  /** PK komposit `${kapalId}:${itemId}` (Model B: satu item, banyak saldo). */
+  id: string;
+  kapalId: string;
   itemId: string;
   /** Stok terakhir dari server (snapshot), termasuk waktu server-nya. */
   stock: number;
@@ -99,11 +103,18 @@ interface LegacyPendingSyncItem {
  * Versi 3 (multi-kapal) menambah indeks kapalId pada master/permintaan
  * snapshot; baris lama terisi kapalId saat pull snapshot berikutnya, dan
  * tampilan lokal menyaring berdasarkan kapal pengguna aktif.
+ * Versi 4 (Model B) memakai PK komposit `${kapalId}:${itemId}` karena satu
+ * item katalog memiliki saldo terpisah di Gudang Pusat dan tiap kapal.
+ * Dexie TIDAK mendukung mengganti primary key tabel yang sudah ada
+ * ("Not yet support for changing primary key"), jadi tabel lama `stocks`
+ * dijatuhkan dan diganti tabel baru `stocksByKapal` ber-PK `id` komposit —
+ * snapshot lama memang sengaja dibuang (selalu ditarik ulang saat online),
+ * antrean outbox tidak tersentuh.
  */
 export class SwmsLocalDb extends Dexie {
   items!: Table<LocalItem, string>;
   locations!: Table<LocalLocation, string>;
-  stocks!: Table<LocalStock, string>;
+  stocksByKapal!: Table<LocalStock, string>;
   requests!: Table<LocalRequest, string>;
   outbox!: Table<OutboxOperation, string>;
   syncState!: Table<SyncStateRow, string>;
@@ -138,6 +149,11 @@ export class SwmsLocalDb extends Dexie {
       items: "id, kode, nama, kapalId",
       locations: "id, kode, kapalId",
       requests: "id, clientUuid, status, createdAt, kapalId",
+    });
+
+    this.version(4).stores({
+      stocks: null,
+      stocksByKapal: "id, kapalId, itemId, updatedAt",
     });
   }
 }

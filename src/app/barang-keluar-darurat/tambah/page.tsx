@@ -5,6 +5,7 @@ import { io } from "next/cache";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import EmergencyOutboundForm from "@/components/EmergencyOutboundForm";
 
 type PageProps = {
@@ -34,10 +35,11 @@ async function TambahDaruratContent({ searchParams }: PageProps) {
   const clientUuid = randomUUID();
   const { error, item } = await searchParams;
 
+  const pusat = await getPusatKapal(db);
   const masterItems = await db.item.findMany({
     where: {
       aktif: true,
-      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+      kapalId: pusat.id,
     },
     orderBy: [{ nama: "asc" }, { kode: "asc" }],
     select: {
@@ -49,10 +51,13 @@ async function TambahDaruratContent({ searchParams }: PageProps) {
       location: { select: { kode: true } },
     },
   });
-  const stocks = await getStockMap(masterItems.map((row) => row.id));
+  const stocks = await getStockMap(
+    masterItems.map((row) => row.id),
+    pusat.id,
+  );
   const items = masterItems.map((itemRow) => ({
     id: itemRow.id,
-    label: `${itemRow.kode} — ${itemRow.nama} (${itemRow.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(itemRow.id) ?? 0} ${itemRow.satuan}${!user.kapalId ? `, ${itemRow.kapal.kode}` : ""})`,
+    label: `${itemRow.kode} — ${itemRow.nama} (${itemRow.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(itemRow.id) ?? 0} ${itemRow.satuan})`,
   }));
 
   const errorMessage =

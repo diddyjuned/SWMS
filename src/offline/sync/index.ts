@@ -24,12 +24,24 @@ interface PullResponse {
     kategori: string | null;
     kodeImpa: string | null;
     partNumber: string | null;
+    fotoUrl: string | null;
     stokMinimum: number;
     locationId: string | null;
     aktif: boolean;
   }[];
   locations: { id: string; kapalId: string | null; kode: string; nama: string }[];
   stocks: {
+    id: string;
+    kapalId: string;
+    itemId: string;
+    stock: number;
+    stokMinimum: number;
+    updatedAt: string;
+  }[];
+  /** Saldo Gudang Pusat untuk PEMINTA kapal (referensi ketersediaan order). */
+  pusatStock?: {
+    id: string;
+    kapalId: string;
     itemId: string;
     stock: number;
     stokMinimum: number;
@@ -202,19 +214,22 @@ export async function pullSnapshot(
     "rw",
     db.items,
     db.locations,
-    db.stocks,
+    db.stocksByKapal,
     db.requests,
     db.syncState,
     async () => {
       await Promise.all([
         db.items.clear(),
         db.locations.clear(),
-        db.stocks.clear(),
+        db.stocksByKapal.clear(),
         db.requests.clear(),
       ]);
       await db.items.bulkPut(data.items);
       await db.locations.bulkPut(data.locations);
-      await db.stocks.bulkPut(data.stocks);
+      await db.stocksByKapal.bulkPut([
+        ...data.stocks,
+        ...(data.pusatStock ?? []),
+      ]);
       await db.requests.bulkPut(data.requests);
       if (localOnlyRequests.length > 0) {
         await db.requests.bulkPut(localOnlyRequests);

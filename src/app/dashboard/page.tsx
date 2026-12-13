@@ -16,9 +16,15 @@ import {
   SlidersHorizontal,
   TriangleAlert,
   Users,
+  Wrench,
 } from "lucide-react";
 import { db } from "@/lib/db";
-import { getStockMap } from "@/lib/stock";
+import {
+  getKapalStockList,
+  getStockMap,
+  movementRefLabel,
+} from "@/lib/stock";
+import { getPusatKapal } from "@/lib/kapal";
 import { getCurrentUser } from "@/lib/auth/dal";
 import LocalStockSnapshot from "@/components/LocalStockSnapshot";
 import DashboardStatCard from "@/components/business/DashboardStatCard";
@@ -55,40 +61,64 @@ async function DashboardContent() {
     return null;
   }
 
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  // Model B: konteks dashboard per actor.
+  // - PEMINTA kapal: saldo & order kapalnya sendiri, katalog dari pusat.
+  // - GUDANG (pusat): saldo pusat + order semua kapal operasional.
+  // - APPROVER/ADMIN global: fleet (pusat untuk katalog/saldo katalog).
+  const pusat = await getPusatKapal(db);
+  const isShipPeminta = user.role === "PEMINTA" && Boolean(user.kapalId);
+  const stockKapalId = isShipPeminta
+    ? (user.kapalId as string)
+    : pusat.id;
+  const orderScope = isShipPeminta
+    ? { kapalId: user.kapalId as string }
+    : user.role === "GUDANG"
+      ? { kapalId: { not: pusat.id } }
+      : {};
+  const movementScope = isShipPeminta
+    ? { kapalId: user.kapalId as string }
+    : user.role === "GUDANG"
+      ? { kapalId: pusat.id }
+      : {};
 
-  const [totalItems, waitingApproval, waitingIssued, activeItems, latest] =
+  const shipStockList = isShipPeminta
+    ? await getKapalStockList(stockKapalId)
+    : null;
+
+  const [catalogCount, waitingApproval, waitingIssued, activeItems, latest, inTransitCount, activeOrderCount] =
     await Promise.all([
-      db.item.count({ where: { aktif: true, ...kapalScope } }),
+      db.item.count({ where: { aktif: true, kapalId: pusat.id } }),
       db.goodsRequest.count({
         where: {
           status: "DIAJUKAN",
           gudangCheckedAt: { not: null },
-          ...kapalScope,
+          ...orderScope,
           ...(user.role === "APPROVER" && user.kapalId
             ? { perluPengadaan: false }
             : {}),
         },
       }),
       db.goodsRequest.count({
-        where: { status: "DISETUJUI", ...kapalScope },
+        where: { status: "DISETUJUI", ...orderScope },
       }),
-      db.item.findMany({
-        where: { aktif: true, ...kapalScope },
-        take: 1000,
-        orderBy: [{ nama: "asc" }, { kode: "asc" }],
-        select: {
-          id: true,
-          kode: true,
-          nama: true,
-          satuan: true,
-          stokMinimum: true,
-          location: { select: { kode: true, nama: true } },
-          kapal: { select: { kode: true, nama: true } },
-        },
-      }),
+      isShipPeminta
+        ? Promise.resolve([])
+        : db.item.findMany({
+            where: { aktif: true, kapalId: pusat.id },
+            take: 1000,
+            orderBy: [{ nama: "asc" }, { kode: "asc" }],
+            select: {
+              id: true,
+              kode: true,
+              nama: true,
+              satuan: true,
+              stokMinimum: true,
+              location: { select: { kode: true, nama: true } },
+              kapal: { select: { kode: true, nama: true } },
+            },
+          }),
       db.stockMovement.findMany({
-        where: kapalScope,
+        where: movementScope,
         orderBy: { waktu: "desc" },
         take: 10,
         select: {
@@ -103,16 +133,51 @@ async function DashboardContent() {
           user: { select: { nama: true, username: true } },
         },
       }),
+      isShipPeminta
+        ? db.goodsRequest.count({
+            where: { status: "DIKELUARKAN", kapalId: stockKapalId },
+          })
+        : Promise.resolve(0),
+      isShipPeminta
+        ? db.goodsRequest.count({
+            where: {
+              kapalId: stockKapalId,
+              status: { in: ["DIAJUKAN", "DISETUJUI"] },
+            },
+          })
+        : Promise.resolve(0),
     ]);
 
-  const stocks = await getStockMap(activeItems.map((item) => item.id));
-  const belowMinimum = activeItems
-    .filter((item) => (stocks.get(item.id) ?? 0) < item.stokMinimum)
-    .map((item) => ({
-      ...item,
-      stock: stocks.get(item.id) ?? 0,
-    }))
-    .sort((a, b) => a.stock - a.stokMinimum - (b.stock - b.stokMinimum));
+  const totalItems = isShipPeminta
+    ? shipStockList!.length
+    : catalogCount;
+  const stocks = isShipPeminta
+    ? new Map<string, number>()
+    : await getStockMap(
+        activeItems.map((item) => item.id),
+        pusat.id,
+      );
+  const belowMinimum = shipStockList
+    ? shipStockList
+        .filter((row) => row.stock < row.stokMinimum)
+        .map((row) => ({
+          id: row.itemId,
+          kode: row.kode,
+          nama: row.nama,
+          satuan: row.satuan,
+          stokMinimum: row.stokMinimum,
+          stock: row.stock,
+          location: null,
+          kapal: { kode: user.kapal?.kode ?? "", nama: user.kapal?.nama ?? "" },
+        }))
+        .sort((a, b) => a.stock - a.stokMinimum - (b.stock - b.stokMinimum))
+    : activeItems
+        .filter((item) => (stocks.get(item.id) ?? 0) < item.stokMinimum)
+        .map((item) => ({
+          ...item,
+          stock: stocks.get(item.id) ?? 0,
+        }))
+        .sort((a, b) => a.stock - a.stokMinimum - (b.stock - b.stokMinimum));
 
   const refIds = [
     ...new Set(
@@ -176,7 +241,21 @@ async function DashboardContent() {
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                Buat Permintaan
+                Order ke Gudang
+              </Link>
+              <Link
+                href="/stok-kapal"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Boxes className="h-4 w-4" aria-hidden="true" />
+                Stok Kapal Saya
+              </Link>
+              <Link
+                href="/stok-kapal"
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Wrench className="h-4 w-4" aria-hidden="true" />
+                Catat Pemakaian
               </Link>
               <Link
                 href="/pelacakan"
@@ -277,17 +356,17 @@ async function DashboardContent() {
         className="grid grid-cols-2 gap-4 lg:grid-cols-4"
       >
         <DashboardStatCard
-          label="Total Jenis Barang"
+          label={isShipPeminta ? "Jenis Barang di Kapal" : "Total Jenis Barang"}
           value={totalItems}
-          href={canOpenItemDetail ? "/barang" : "/pelacakan"}
+          href={isShipPeminta ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={Boxes}
           accent="accent"
-          hint="Item aktif di katalog"
+          hint={isShipPeminta ? "Pernah diterima di kapal ini" : "Item aktif di katalog pusat"}
         />
         <DashboardStatCard
           label="Di Bawah Minimum"
           value={belowMinimum.length}
-          href={canOpenItemDetail ? "/barang" : "/pelacakan"}
+          href={isShipPeminta ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={TriangleAlert}
           accent={belowMinimum.length > 0 ? "danger" : undefined}
           hint={
@@ -297,19 +376,31 @@ async function DashboardContent() {
           }
         />
         <DashboardStatCard
-          label="Menunggu Approval"
-          value={waitingApproval}
-          href={user.role === "APPROVER" ? "/persetujuan" : "/permintaan-gudang"}
+          label={isShipPeminta ? "Order Berjalan" : "Menunggu Approval"}
+          value={isShipPeminta ? activeOrderCount : waitingApproval}
+          href={
+            isShipPeminta
+              ? "/permintaan"
+              : user.role === "APPROVER"
+                ? "/persetujuan"
+                : "/permintaan-gudang"
+          }
           icon={ClipboardCheck}
           accent={waitingApproval > 0 ? "warning" : undefined}
-          hint="Sudah dicek gudang"
+          hint={isShipPeminta ? "Diajukan + disetujui kantor" : "Sudah dicek gudang"}
         />
         <DashboardStatCard
-          label="Siap Dikeluarkan"
-          value={waitingIssued}
-          href={user.role === "GUDANG" ? "/permintaan-gudang" : "/permintaan"}
+          label={isShipPeminta ? "Dalam Pengiriman" : "Siap Dikeluarkan"}
+          value={isShipPeminta ? inTransitCount : waitingIssued}
+          href={
+            isShipPeminta
+              ? "/permintaan"
+              : user.role === "GUDANG"
+                ? "/permintaan-gudang"
+                : "/permintaan"
+          }
           icon={PackageCheck}
-          hint="Disetujui, tunggu keluar"
+          hint={isShipPeminta ? "Siap dikonfirmasi terima" : "Disetujui, tunggu keluar"}
         />
       </section>
 
@@ -342,8 +433,9 @@ async function DashboardContent() {
                   const isMasuk = movement.tipe === MovementType.MASUK;
                   const isKeluar = movement.tipe === MovementType.KELUAR;
                   const refLabel = movement.refId
-                    ? (refNomor.get(movement.refId) ?? movement.refType ?? "")
-                    : (movement.refType ?? "");
+                    ? (refNomor.get(movement.refId) ??
+                      movementRefLabel(movement.refType))
+                    : movementRefLabel(movement.refType);
 
                   return (
                     <div
@@ -496,7 +588,11 @@ async function DashboardContent() {
       </div>
 
       {/* Snapshot lokal offline (collapsible agar dashboard tetap ringkas) */}
-      <LocalStockSnapshot userId={user.id} kapalId={user.kapalId} />
+      <LocalStockSnapshot
+        userId={user.id}
+        kapalId={stockKapalId}
+        showLocation={!isShipPeminta}
+      />
     </main>
   );
 }

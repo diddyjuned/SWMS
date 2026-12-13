@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   canAccessKapal,
+  canAccessOrder,
+  getPusatKapal,
+  isPusatUser,
   kapalLabel,
   kapalScopeWhere,
   recipientKapalWhere,
@@ -57,6 +60,47 @@ describe("isolasi kapal", () => {
     expect(roleRequiresKapal("GUDANG")).toBe(true);
     expect(roleRequiresKapal("APPROVER")).toBe(false);
     expect(roleRequiresKapal("ADMIN")).toBe(false);
+  });
+
+  test("akses order Model B: pusat untuk semua kapal, peminta hanya kapalnya", () => {
+    const gudangPusat: KapalScopedUser = {
+      id: "u-pusat",
+      role: "GUDANG",
+      kapalId: "pusat",
+    };
+    const pemintaA: KapalScopedUser = {
+      id: "u-pa",
+      role: "PEMINTA",
+      kapalId: "kapal-a",
+    };
+    expect(canAccessOrder(gudangPusat, "kapal-a", "pusat")).toBe(true);
+    expect(canAccessOrder(gudangPusat, "kapal-b", "pusat")).toBe(true);
+    expect(canAccessOrder(pemintaA, "kapal-a", "pusat")).toBe(true);
+    expect(canAccessOrder(pemintaA, "kapal-b", "pusat")).toBe(false);
+    expect(canAccessOrder(globalApprover, "kapal-b", "pusat")).toBe(true);
+    expect(isPusatUser(gudangPusat, "pusat")).toBe(true);
+    expect(isPusatUser(pemintaA, "pusat")).toBe(false);
+  });
+
+  test("getPusatKapal mengambil yang ber-isPusat dan gagal eksplisit bila belum ada", async () => {
+    const client = {
+      kapal: {
+        findFirst: async () => ({
+          id: "pusat-1",
+          kode: "GDG-PUSAT",
+          nama: "Gudang Pusat (Darat)",
+          aktif: true,
+        }),
+      },
+    };
+    await expect(getPusatKapal(client as never)).resolves.toMatchObject({
+      id: "pusat-1",
+      kode: "GDG-PUSAT",
+    });
+    const emptyClient = { kapal: { findFirst: async () => null } };
+    await expect(getPusatKapal(emptyClient as never)).rejects.toThrow(
+      /belum dibuat/,
+    );
   });
 
   test("label kapal", () => {

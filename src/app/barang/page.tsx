@@ -4,6 +4,8 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateStock, type StockMovementLike } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
+import ProductImage from "@/components/business/ProductImage";
 import { Plus, Package } from "lucide-react";
 import ItemSearch from "@/components/business/ItemSearch";
 import ItemLocation from "@/components/business/ItemLocation";
@@ -53,15 +55,15 @@ async function BarangContent({ searchParams }: PageProps) {
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const lokasi =
     typeof params.lokasi === "string" ? params.lokasi.trim() : "";
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const pusat = await getPusatKapal(db);
 
   const locations = await db.location.findMany({
-    where: kapalScope,
+    where: { kapalId: pusat.id },
     orderBy: { kode: "asc" },
     select: { id: true, kode: true, nama: true },
   });
 
-  const where: Prisma.ItemWhereInput = { ...kapalScope };
+  const where: Prisma.ItemWhereInput = { kapalId: pusat.id };
   if (q) {
     where.OR = [
       { nama: { contains: q, mode: "insensitive" } },
@@ -88,6 +90,7 @@ async function BarangContent({ searchParams }: PageProps) {
       kategori: true,
       kodeImpa: true,
       partNumber: true,
+      fotoUrl: true,
       stokMinimum: true,
       aktif: true,
       location: { select: { kode: true, nama: true } },
@@ -98,7 +101,10 @@ async function BarangContent({ searchParams }: PageProps) {
   const grouped = items.length
     ? await db.stockMovement.groupBy({
         by: ["itemId", "tipe"],
-        where: { itemId: { in: items.map((item) => item.id) } },
+        where: {
+          itemId: { in: items.map((item) => item.id) },
+          kapalId: pusat.id,
+        },
         _sum: { jumlah: true },
       })
     : [];
@@ -189,6 +195,12 @@ async function BarangContent({ searchParams }: PageProps) {
                 <TableRow key={item.id}>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-2">
+                      <ProductImage
+                        fotoUrl={item.fotoUrl}
+                        alt={item.nama}
+                        kode={item.kode}
+                        className="h-12 w-12 shrink-0 rounded-lg"
+                      />
                       <Link
                         href={`/barang/${item.id}`}
                         className="font-semibold text-foreground hover:text-accent hover:underline"

@@ -33,8 +33,9 @@ async function PermintaanContent() {
 
   const requests = await db.goodsRequest.findMany({
     where: {
-      pemintaId: user.id,
-      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
+      // Level kapal: seluruh akun PEMINTA satu kapal melihat riwayat
+      // order kapalnya bersama (Model B).
+      ...(user.kapalId ? { kapalId: user.kapalId } : { id: "__none__" }),
     },
     orderBy: { createdAt: "desc" },
     take: 50,
@@ -56,10 +57,11 @@ async function PermintaanContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Permintaan Saya
+            Order Kapal Saya
           </h1>
           <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-            Pantau status pengajuan dan konfirmasi penerimaan barang Anda.
+            Semua order kapal ini ke Gudang Pusat beserta status pengiriman
+            dan penerimaan.
           </p>
         </div>
         <Link
@@ -67,7 +69,7 @@ async function PermintaanContent() {
           className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Buat Permintaan
+          Order Barang
         </Link>
       </div>
 
@@ -76,15 +78,15 @@ async function PermintaanContent() {
           <CardContent className="p-6">
             <EmptyState
               icon={ClipboardList}
-              title="Belum ada permintaan"
-              description="Ajukan permintaan barang pertama Anda untuk kebutuhan operasional kapal."
+              title="Belum ada order"
+              description="Buat order pertama kapal ini ke Gudang Pusat dari katalog barang."
               action={
                 <Link
                   href="/permintaan/tambah"
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  Buat Permintaan
+                  Order Barang
                 </Link>
               }
             />

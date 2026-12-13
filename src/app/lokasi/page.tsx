@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 import LocationForm from "@/components/LocationForm";
 import LocationDeleteButton from "@/components/LocationDeleteButton";
 import Alert from "@/components/ui/Alert";
@@ -47,10 +48,10 @@ async function LokasiContent({ searchParams }: PageProps) {
   const user = await requireRole("ADMIN", "GUDANG");
   const { error, sukses } = await searchParams;
 
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const pusat = await getPusatKapal(db);
   const [locations, kapals] = await Promise.all([
     db.location.findMany({
-      where: kapalScope,
+      where: { kapalId: pusat.id },
       orderBy: { kode: "asc" },
       take: 500,
       select: {
@@ -63,11 +64,7 @@ async function LokasiContent({ searchParams }: PageProps) {
     }),
     user.kapalId
       ? Promise.resolve([])
-      : db.kapal.findMany({
-          where: { aktif: true },
-          orderBy: { kode: "asc" },
-          select: { id: true, kode: true, nama: true },
-        }),
+      : Promise.resolve([{ id: pusat.id, kode: pusat.kode, nama: pusat.nama }]),
   ]);
 
   const errorMessage =

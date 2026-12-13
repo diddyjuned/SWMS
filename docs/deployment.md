@@ -35,7 +35,7 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 ## 3. Setup Supabase (per project)
 
 1. Buat project di region yang dekat dengan region Vercel (`syd1` untuk Sydney).
-2. Jalankan `scripts/setup-storage.sql` sekali melalui Dashboard → SQL Editor (membuat bucket publik `goods-receipts` + policy read publik dan insert anon/authenticated). Bucket saat ini bersifat **publik** — URL objek acak (UUID) tidak mudah ditebak, tetapi siapa pun yang memiliki tautan dapat melihat foto surat. Rekomendasi lanjutan: jadikan privat + signed URL (lihat `docs/architecture-audit.md` temuan MEDIUM).
+2. Jalankan `scripts/setup-storage.sql` sekali melalui Dashboard → SQL Editor (membuat bucket publik `goods-receipts` untuk foto surat + bucket publik `item-photos` untuk foto produk katalog, masing-masing dengan policy read publik dan insert anon/authenticated). Bucket saat ini bersifat **publik** — URL objek acak (UUID) tidak mudah ditebak, tetapi siapa pun yang memiliki tautan dapat melihat foto surat. Rekomendasi lanjutan: jadikan privat + signed URL (lihat `docs/architecture-audit.md` temuan MEDIUM).
 3. Ambil connection string: runtime dari **Session pooler** (atau Transaction pooler + `pgbouncer=true`), migrasi dari **Direct connection** (bila jaringan CI lokal Anda hanya IPv6, session pooler juga dapat dipakai sebagai `DIRECT_URL` untuk migrasi).
 4. Untuk production baru: `prisma migrate deploy` (lihat §4), lalu buat akun asli (lihat §5). Seed awal (`npm run db:seed`) hanya untuk development/preview — jangan jalankan di production kecuali untuk bootstrap sesaat lalu ganti seluruh akun awal.
 
@@ -53,9 +53,9 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 ## 5. Akun asli (pengganti akun awal)
 
 1. Deploy dengan seed awal hanya sebagai bootstrap bila project benar-benar baru, atau buat admin pertama langsung di database dengan hash bcrypt yang dibuat aman (jangan menaruh kata sandi di chat/dokumen).
-2. Login sebagai admin awal, buat kapal-kapal lewat **Admin → Kapal**, lalu buat akun asli per orang **per kapal** (per kapal: 2 peminta/koordinator, 1 gudang; approver darat dan admin boleh global "Semua Kapal" atau terikat satu kapal) melalui **Admin → Pengguna** dengan kata sandi kuat yang unik. Lihat `docs/multi-kapal.md`.
+2. Login sebagai admin awal, buat kapal-kapal lewat **Admin → Kapal**, lalu buat akun asli sesuai Model B (`docs/model-b.md`): PEMINTA per kapal operasional, GUDANG hanya terikat **Gudang Pusat (GDG-PUSAT)**, APPROVER/ADMIN hanya global — melalui **Admin → Pengguna** dengan kata sandi kuat yang unik. Gudang Pusat dibuat oleh seed/SQL (tidak lewat UI) dan tidak dapat dinonaktifkan.
 3. Login sebagai tiap akun asli untuk memastikan sesi, menu, dan label kapal benar.
-4. Nonaktifkan seluruh akun awal (`peminta1`, `peminta2`, `peminta3`, `gudang`, `gudang2`, `approver`, `admin`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
+4. Nonaktifkan seluruh akun awal seed Model B (`gudang`, `approver`, `admin`, `kapal-a`, `peminta1`, `kapal-b`, `peminta3`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
 5. Tidak ada fitur ganti kata sandi mandiri saat ini: perubahan kata sandi pengguna dilakukan admin dengan menonaktifkan lalu membuat akun baru, atau rotasi hash terencana oleh administrator database. Catat sebagai keterbatasan.
 
 ## 6. Backup & restore

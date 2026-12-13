@@ -1,17 +1,20 @@
-import { randomUUID } from "node:crypto";
 import { Suspense } from "react";
 import Link from "next/link";
-import { io } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
+import { getPusatKapal } from "@/lib/kapal";
 import { requireRole } from "@/lib/auth/dal";
 import { ArrowLeft } from "lucide-react";
-import RequestForm from "@/components/RequestForm";
+import CatalogOrderForm from "@/components/CatalogOrderForm";
 import Alert from "@/components/ui/Alert";
-import Card, { CardContent } from "@/components/ui/Card";
 
 type PageProps = {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{
+    error?: string | string[];
+    q?: string | string[];
+    kategori?: string | string[];
+  }>;
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -29,65 +32,109 @@ export default function TambahPermintaanPage(props: PageProps) {
 
 async function TambahPermintaanContent({ searchParams }: PageProps) {
   const user = await requireRole("PEMINTA");
-  await io();
-  const clientUuid = randomUUID();
-  const { error } = await searchParams;
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+  const kategori =
+    typeof params.kategori === "string" ? params.kategori.trim() : "";
+  const errorMessage =
+    typeof params.error === "string"
+      ? ERROR_MESSAGES[params.error]
+      : undefined;
 
-  const masterItems = await db.item.findMany({
-    where: {
-      aktif: true,
-      ...(user.kapalId ? { kapalId: user.kapalId } : {}),
-    },
-    orderBy: [{ nama: "asc" }, { kode: "asc" }],
-    select: {
-      id: true,
-      kode: true,
-      nama: true,
-      satuan: true,
-      kapal: { select: { kode: true } },
-      location: { select: { kode: true } },
-    },
-  });
-  const stocks = await getStockMap(masterItems.map((item) => item.id));
-  const items = masterItems.map((item) => ({
+  const pusat = await getPusatKapal(db);
+
+  const where: Prisma.ItemWhereInput = {
+    aktif: true,
+    kapalId: pusat.id,
+    ...(kategori ? { kategori } : {}),
+  };
+  if (q) {
+    where.OR = [
+      { nama: { contains: q, mode: "insensitive" } },
+      { kode: { contains: q, mode: "insensitive" } },
+      { spesifikasi: { contains: q, mode: "insensitive" } },
+      { kodeImpa: { contains: q, mode: "insensitive" } },
+      { partNumber: { contains: q, mode: "insensitive" } },
+    ];
+  }
+
+  const [masterItems, categoryRows] = await Promise.all([
+    db.item.findMany({
+      where,
+      orderBy: [{ nama: "asc" }, { kode: "asc" }],
+      select: {
+        id: true,
+        kode: true,
+        nama: true,
+        spesifikasi: true,
+        satuan: true,
+        kategori: true,
+        kodeImpa: true,
+        partNumber: true,
+        fotoUrl: true,
+      },
+    }),
+    db.item.findMany({
+      where: { aktif: true, kapalId: pusat.id, kategori: { not: null } },
+      distinct: ["kategori"],
+      orderBy: { kategori: "asc" },
+      take: 100,
+      select: { kategori: true },
+    }),
+  ]);
+
+  const itemIds = masterItems.map((item) => item.id);
+  const [pusatStocks, shipStocks] = await Promise.all([
+    getStockMap(itemIds, pusat.id),
+    user.kapalId
+      ? getStockMap(itemIds, user.kapalId)
+      : Promise.resolve(new Map<string, number>()),
+  ]);
+
+  const products = masterItems.map((item) => ({
     id: item.id,
-    label: `${item.kode} — ${item.nama} (${item.location?.kode ?? "Tanpa lokasi"}, stok ${stocks.get(item.id) ?? 0} ${item.satuan}${!user.kapalId ? `, ${item.kapal.kode}` : ""})`,
+    kode: item.kode,
+    nama: item.nama,
+    spesifikasi: item.spesifikasi,
+    satuan: item.satuan,
+    kategori: item.kategori,
+    kodeImpa: item.kodeImpa,
+    partNumber: item.partNumber,
+    fotoUrl: item.fotoUrl,
+    stokPusat: pusatStocks.get(item.id) ?? 0,
+    stokKapalSaya: shipStocks.get(item.id) ?? 0,
   }));
 
-  const errorMessage =
-    typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
-
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <Link
           href="/permintaan"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Permintaan Saya
+          Riwayat Order Saya
         </Link>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-          Buat Permintaan
+          Order Barang ke Gudang Pusat
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-          Pilih barang yang dibutuhkan beserta keperluan dan mesin/aset tujuan.
+          Pilih barang dari katalog Gudang Pusat beserta jumlahnya. Gudang
+          akan mengecek stok, lalu kantor menyetujui sebelum pengiriman.
         </p>
       </div>
 
       {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
 
-      <Card>
-        <CardContent className="p-6">
-          {items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-secondary dark:text-slate-400">
-              Belum ada barang aktif di master. Hubungi petugas gudang/admin.
-            </p>
-          ) : (
-            <RequestForm userId={user.id} items={items} clientUuid={clientUuid} />
-          )}
-        </CardContent>
-      </Card>
+      <CatalogOrderForm
+        userId={user.id}
+        products={products}
+        categories={categoryRows
+          .map((row) => row.kategori)
+          .filter((value): value is string => Boolean(value))}
+        initialQuery={q}
+        initialCategory={kategori}
+      />
     </main>
   );
 }

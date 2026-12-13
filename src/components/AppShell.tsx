@@ -49,7 +49,8 @@ interface MenuItem {
 const MENUS: Record<Role, MenuItem[]> = {
   PEMINTA: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/permintaan", label: "Permintaan Saya", icon: ClipboardList },
+    { href: "/permintaan", label: "Order Saya", icon: ClipboardList },
+    { href: "/stok-kapal", label: "Stok Kapal Saya", icon: Package },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
   ],
   GUDANG: [
@@ -85,6 +86,7 @@ const BREADCRUMB_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
   barang: "Inventaris",
   permintaan: "Permintaan",
+  "stok-kapal": "Stok Kapal Saya",
   "permintaan-gudang": "Permintaan Gudang",
   persetujuan: "Persetujuan",
   "perlu-ditinjau": "Perlu Ditinjau",

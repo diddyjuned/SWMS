@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getStockMap } from "@/lib/stock";
+import { getPusatKapal } from "@/lib/kapal";
 import { getCurrentUser } from "@/lib/auth/dal";
 
 /**
- * GET /api/offline-data — snapshot resmi untuk cache lokal Dexie:
- * master barang, lokasi, stok ledger, dan permintaan sesuai role & kapal.
- * Pengguna terikat kapal hanya menerima data kapalnya; pengguna global
- * menerima semua kapal. Response tidak boleh di-cache oleh service worker.
+ * GET /api/offline-data — snapshot resmi untuk cache lokal Dexie (Model B):
+ * katalog selalu milik Gudang Pusat; saldo yang dikirim adalah saldo
+ * Gudang Pusat untuk petugas/gudang pusat, dan untuk PEMINTA kapal adalah
+ * saldo kapalnya (`stocks`) ditambah referensi saldo pusat (`pusatStock`).
+ * Response tidak boleh di-cache oleh service worker (private).
  */
 export async function GET() {
   const user = await getCurrentUser();
@@ -18,12 +20,22 @@ export async function GET() {
     );
   }
 
+  let pusat;
+  try {
+    pusat = await getPusatKapal(db);
+  } catch {
+    return NextResponse.json(
+      { error: "Gudang Pusat (GDG-PUSAT) belum dibuat." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const serverTime = new Date().toISOString();
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  const isPemintaKapal = user.role === "PEMINTA" && user.kapalId !== pusat.id;
 
   const [items, locations] = await Promise.all([
     db.item.findMany({
-      where: kapalScope,
+      where: { kapalId: pusat.id },
       orderBy: [{ nama: "asc" }, { kode: "asc" }],
       take: 1000,
       select: {
@@ -36,31 +48,52 @@ export async function GET() {
         kategori: true,
         kodeImpa: true,
         partNumber: true,
+        fotoUrl: true,
         stokMinimum: true,
         locationId: true,
         aktif: true,
       },
     }),
     db.location.findMany({
-      where: kapalScope,
+      where: { kapalId: pusat.id },
       orderBy: { kode: "asc" },
       take: 500,
       select: { id: true, kapalId: true, kode: true, nama: true },
     }),
   ]);
 
-  const stocksMap = await getStockMap(items.map((item) => item.id));
-  const stocks = items.map((item) => ({
-    itemId: item.id,
-    stock: stocksMap.get(item.id) ?? 0,
-    stokMinimum: item.stokMinimum,
-    updatedAt: serverTime,
-  }));
+  function stockRows(
+    kapalId: string,
+    stocksMap: Map<string, number>,
+  ) {
+    return items.map((item) => ({
+      id: `${kapalId}:${item.id}`,
+      kapalId,
+      itemId: item.id,
+      stock: stocksMap.get(item.id) ?? 0,
+      stokMinimum: item.stokMinimum,
+      updatedAt: serverTime,
+    }));
+  }
 
-  const requestWhere =
-    user.role === "PEMINTA"
-      ? { pemintaId: user.id, ...kapalScope }
-      : { ...kapalScope };
+  const itemIds = items.map((item) => item.id);
+  let stocks: ReturnType<typeof stockRows>;
+  let pusatStock: ReturnType<typeof stockRows> = [];
+  if (isPemintaKapal && user.kapalId) {
+    const [shipStocks, pusatStocks] = await Promise.all([
+      getStockMap(itemIds, user.kapalId),
+      getStockMap(itemIds, pusat.id),
+    ]);
+    stocks = stockRows(user.kapalId, shipStocks);
+    pusatStock = stockRows(pusat.id, pusatStocks);
+  } else {
+    const pusatStocks = await getStockMap(itemIds, pusat.id);
+    stocks = stockRows(pusat.id, pusatStocks);
+  }
+
+  const requestWhere = isPemintaKapal
+    ? { kapalId: user.kapalId as string }
+    : {};
   const requests = await db.goodsRequest.findMany({
     where: requestWhere,
     orderBy: { createdAt: "desc" },
@@ -90,9 +123,11 @@ export async function GET() {
     {
       serverTime,
       kapalId: user.kapalId,
+      pusatKapalId: pusat.id,
       items,
       locations,
       stocks,
+      pusatStock,
       requests: requests.map((request) => ({
         ...request,
         createdAt: request.createdAt.toISOString(),

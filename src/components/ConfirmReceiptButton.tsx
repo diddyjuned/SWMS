@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { enqueueOperation, syncNow } from "@/offline/sync";
 
 interface ConfirmReceiptButtonProps {
@@ -12,6 +13,7 @@ export default function ConfirmReceiptButton({
   userId,
   requestId,
 }: ConfirmReceiptButtonProps) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -24,6 +26,9 @@ export default function ConfirmReceiptButton({
       payload: { request_id: requestId },
     });
     const summary = await syncNow(userId);
+    if (summary.synced > 0) {
+      router.refresh();
+    }
     setMessage(
       summary.synced > 0
         ? "Konfirmasi penerimaan berhasil disinkronkan."
@@ -49,7 +54,9 @@ export default function ConfirmReceiptButton({
         disabled={submitting}
         className="min-h-13 w-full rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white disabled:opacity-60"
       >
-        {submitting ? "Menyimpan…" : "Konfirmasi Terima"}
+        {submitting
+          ? "Menyimpan…"
+          : "Konfirmasi Terima di Kapal (Masuk ke Stok Kapal)"}
       </button>
     </div>
   );

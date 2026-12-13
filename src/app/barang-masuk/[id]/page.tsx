@@ -60,7 +60,10 @@ async function DetailBarangMasukContent({ params, searchParams }: PageProps) {
   }
 
   const { sukses } = await searchParams;
-  const stocks = await getStockMap(receipt.items.map((row) => row.item.id));
+  const stocks = await getStockMap(
+    receipt.items.map((row) => row.item.id),
+    receipt.kapalId,
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">

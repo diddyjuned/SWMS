@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { clientUuidSchema } from "@/lib/validators";
 import { getCurrentUser } from "@/lib/auth/dal";
+import { getPusatKapal } from "@/lib/kapal";
 
 export const maxDuration = 60;
 
@@ -43,10 +44,44 @@ export async function GET(request: NextRequest) {
     itemId = parsed.data;
   }
 
-  // Pengguna terikat hanya mengekspor mutasi kapalnya sendiri.
-  const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
+  // Cakupan ekspor: pengguna terikat hanya kapalnya sendiri, kecuali
+  // GUDANG Gudang Pusat yang boleh mengekspor kapal mana pun lewat
+  // filter ?kapalId= (Model B). Pengguna global bebas.
+  const pusat = await getPusatKapal(db).catch(() => null);
+  const isPusatGudang = Boolean(
+    pusat && user.kapalId === pusat.id && user.role === "GUDANG",
+  );
+  let effectiveKapalId: string | undefined = user.kapalId ?? undefined;
+  const kapalIdParam = request.nextUrl.searchParams.get("kapalId");
+  if (kapalIdParam) {
+    const parsedKapal = clientUuidSchema.safeParse(kapalIdParam);
+    if (!parsedKapal.success) {
+      return NextResponse.json({ error: "kapalId tidak valid." }, { status: 400 });
+    }
+    const allowed =
+      !user.kapalId ||
+      isPusatGudang ||
+      parsedKapal.data === user.kapalId;
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "Tidak berhak mengekspor mutasi kapal lain." },
+        { status: 403 },
+      );
+    }
+    const target = await db.kapal.findUnique({
+      where: { id: parsedKapal.data },
+      select: { id: true },
+    });
+    if (!target) {
+      return NextResponse.json({ error: "kapalId tidak ditemukan." }, { status: 400 });
+    }
+    effectiveKapalId = parsedKapal.data;
+  }
   const movements = await db.stockMovement.findMany({
-    where: { ...kapalScope, ...(itemId ? { itemId } : {}) },
+    where: {
+      ...(effectiveKapalId ? { kapalId: effectiveKapalId } : {}),
+      ...(itemId ? { itemId } : {}),
+    },
     orderBy: { waktu: "desc" },
     take: 5000,
     select: {
@@ -55,6 +90,7 @@ export async function GET(request: NextRequest) {
       jumlah: true,
       refType: true,
       refId: true,
+      catatan: true,
       clientUuid: true,
       waktu: true,
       item: {
@@ -111,6 +147,7 @@ export async function GET(request: NextRequest) {
     "Tipe",
     "Jumlah",
     "Satuan",
+    "Catatan",
     "Referensi Tipe",
     "Referensi ID",
     "Nomor Dokumen",
@@ -131,6 +168,7 @@ export async function GET(request: NextRequest) {
       movement.tipe,
       movement.jumlah,
       movement.item.satuan,
+      movement.catatan ?? "",
       movement.refType ?? "",
       movement.refId ?? "",
       movement.refId ? (refNomor.get(movement.refId) ?? "") : "",

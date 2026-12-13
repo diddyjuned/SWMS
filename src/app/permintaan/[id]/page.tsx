@@ -42,11 +42,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
   }
 
   const detail = await getRequestDetail(parsedId.data);
-  if (
-    !detail ||
-    detail.request.peminta.id !== user.id ||
-    !canAccessKapal(user, detail.request.kapalId)
-  ) {
+  if (!detail || !canAccessKapal(user, detail.request.kapalId)) {
     redirect("/permintaan");
   }
   const { request, timeline } = detail;
@@ -61,7 +57,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Permintaan Saya
+          Order Kapal Saya
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
@@ -82,7 +78,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
 
       {sukses === "ditambah" ? (
         <Alert variant="success">
-          Permintaan berhasil diajukan dan menunggu pengecekan gudang.
+          Order berhasil diajukan dan menunggu pengecekan Gudang Pusat.
         </Alert>
       ) : null}
       {sukses === "diterima" ? (
@@ -92,7 +88,24 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
       ) : null}
       {error === "status" ? (
         <Alert variant="error">
-          Permintaan ini belum dikeluarkan gudang, jadi belum dapat dikonfirmasi.
+          Order ini belum dikirim Gudang Pusat, jadi belum dapat dikonfirmasi
+          terima.
+        </Alert>
+      ) : null}
+
+      {request.dikirimPada ? (
+        <Alert variant="info">
+          Dikirim dari Gudang Pusat pada{" "}
+          {request.dikirimPada.toISOString().slice(0, 16).replace("T", " ")}
+          {request.nomorPengiriman
+            ? ` · Surat pengantar ${request.nomorPengiriman}`
+            : ""}
+          {request.catatanPengiriman
+            ? ` · ${request.catatanPengiriman}`
+            : ""}
+          {request.diterimaPada
+            ? ` · Diterima ${request.diterimaPada.toISOString().slice(0, 16).replace("T", " ")} oleh ${request.diterimaOleh?.nama ?? "-"}`
+            : ""}
         </Alert>
       ) : null}
 
@@ -136,15 +149,17 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
           </CardHeader>
           <CardContent className="space-y-4 p-5">
             <p className="text-sm text-secondary dark:text-slate-400">
-              Barang sudah dikeluarkan gudang. Periksa barang yang diterima,
-              lalu konfirmasi di bawah ini.
+              Barang sudah dikirim Gudang Pusat. Periksa barang yang diterima
+              di kapal, lalu konfirmasi di bawah ini — stok kapal akan
+              bertambah otomatis.
             </p>
             <ConfirmReceiptButton userId={user.id} requestId={request.id} />
           </CardContent>
         </Card>
       ) : request.status === "DISETUJUI" ? (
         <Alert variant="info">
-          Permintaan sudah disetujui dan menunggu gudang mengeluarkan barang.
+          Order sudah disetujui kantor dan menunggu Gudang Pusat mengirim
+          barang ke kapal.
         </Alert>
       ) : null}
 

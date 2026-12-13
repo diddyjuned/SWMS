@@ -58,13 +58,15 @@ enum StocktakeStatus {
   CANCELLED
 }
 
-/// Kapal/gudang tenant. Satu instalasi aplikasi melayani banyak kapal;
-/// pengguna PEMINTA & GUDANG selalu terikat ke satu kapal, sedangkan
-/// APPROVER/ADMIN dapat global (kapalId null) atau terikat satu kapal.
+/// Tenant kapal/gudang. Model B: tepat satu kapal ber-isPusat = Gudang Pusat
+/// (darat, pemilik katalog); kapal operasional lain adalah pemesan + lokasi
+/// saldo stok konsumsi. PEMINTA terikat kapal operasional, GUDANG terikat
+/// pusat, APPROVER/ADMIN global (kapalId null).
 model Kapal {
   id        String   @id @default(uuid()) @db.Uuid
   kode      String   @unique
   nama      String
+  isPusat   Boolean  @default(false) @map("is_pusat")
   aktif     Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -104,6 +106,7 @@ model User {
   auditLogs           AuditLog[]
   syncLogs            SyncLog[]
   reviewedEmergencies GoodsRequest[]     @relation("EmergencyReviewer")
+  receivedRequests    GoodsRequest[]     @relation("RequestReceiver")
   syncOperations      SyncOperation[]
   stocktakeSessions   StocktakeSession[] @relation("StocktakeCreator")
   stocktakeApproved   StocktakeSession[] @relation("StocktakeApprover")
@@ -141,6 +144,8 @@ model Item {
   kodeImpa    String?  @map("kode_impa")
   /// Maker part number untuk spare teknis mesin (opsional, teks bebas).
   partNumber  String?  @map("part_number")
+  /// URL publik foto produk di Supabase Storage bucket item-photos (opsional).
+  fotoUrl     String?  @map("foto_url")
   stokMinimum Int      @default(0) @map("stok_minimum")
   locationId  String?  @map("location_id") @db.Uuid
   aktif       Boolean  @default(true)
@@ -218,6 +223,12 @@ model GoodsRequest {
   dipakaiOleh    String?       @map("dipakai_oleh")
   ditinjauPada   DateTime?     @map("ditinjau_pada")
   ditinjauOlehId String?       @map("ditinjau_oleh") @db.Uuid
+  /// Pengiriman Gudang Pusat → kapal (Model B, diisi saat REQUEST_ISSUE).
+  nomorPengiriman    String?   @map("nomor_pengiriman")
+  catatanPengiriman  String?   @map("catatan_pengiriman")
+  dikirimPada        DateTime? @map("dikirim_pada")
+  diterimaPada       DateTime? @map("diterima_pada")
+  diterimaOlehId     String?   @map("diterima_oleh") @db.Uuid
   clientUuid     String        @unique @map("client_uuid") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
@@ -225,6 +236,7 @@ model GoodsRequest {
   kapal        Kapal         @relation(fields: [kapalId], references: [id], onDelete: Restrict)
   peminta      User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
   ditinjauOleh User?         @relation("EmergencyReviewer", fields: [ditinjauOlehId], references: [id], onDelete: SetNull)
+  diterimaOleh User?         @relation("RequestReceiver", fields: [diterimaOlehId], references: [id], onDelete: SetNull)
   items        RequestItem[]
   approvals    Approval[]
 
@@ -273,6 +285,7 @@ model StockMovement {
   jumlah     Int
   refType    String?      @map("ref_type")
   refId      String?      @map("ref_id") @db.Uuid
+  catatan    String?
   userId     String       @map("user_id") @db.Uuid
   waktu      DateTime     @default(now())
   clientUuid String       @unique @map("client_uuid") @db.Uuid
@@ -282,6 +295,7 @@ model StockMovement {
   user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([kapalId, waktu])
+  @@index([itemId, kapalId, tipe])
   @@index([itemId, waktu])
   @@index([waktu])
   @@index([refType, refId])

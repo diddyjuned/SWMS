@@ -44,45 +44,20 @@ export default function PersetujuanPage(props: PageProps) {
 
 async function PersetujuanContent({ searchParams }: PageProps) {
   const user = await requireRole("APPROVER");
-  const { error, tampilan } = await searchParams;
+  const { error } = await searchParams;
   const isGlobal = !user.kapalId;
-  const showAll = isGlobal && tampilan === "semua";
 
-  let where: Prisma.GoodsRequestWhereInput = {
+  // Model B: semua order yang sudah dicek Gudang Pusat adalah urusan
+  // approver kantor (global). Akun approver terikat hanya akun legacy —
+  // ia dibatasi kapalnya sendiri dan tidak dapat memutuskan Perlu
+  // Pengadaan (ditegakkan juga di server).
+  const where: Prisma.GoodsRequestWhereInput = {
     status: "DIAJUKAN",
     gudangCheckedAt: { not: null },
+    ...(user.kapalId
+      ? { kapalId: user.kapalId, perluPengadaan: false }
+      : {}),
   };
-
-  if (user.kapalId) {
-    where = {
-      ...where,
-      kapalId: user.kapalId,
-      perluPengadaan: false,
-    };
-  } else if (!showAll) {
-    const onboardApproverKapals = await db.user.findMany({
-      where: {
-        role: "APPROVER",
-        aktif: true,
-        kapalId: { not: null },
-      },
-      distinct: ["kapalId"],
-      select: { kapalId: true },
-    });
-    const kapalIdsWithOnboard = onboardApproverKapals
-      .map((row) => row.kapalId)
-      .filter((id): id is string => Boolean(id));
-
-    where = {
-      ...where,
-      OR: [
-        { perluPengadaan: true },
-        ...(kapalIdsWithOnboard.length > 0
-          ? [{ kapalId: { notIn: kapalIdsWithOnboard } }]
-          : [{}]),
-      ],
-    };
-  }
 
   const requests = await db.goodsRequest.findMany({
     where,
@@ -115,36 +90,9 @@ async function PersetujuanContent({ searchParams }: PageProps) {
             Menunggu Persetujuan
           </h1>
           <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-            {isGlobal && !showAll
-              ? "Menampilkan permintaan yang sudah dicek gudang dengan tanda Perlu Pengadaan atau dari kapal tanpa approver onboard."
-              : "Daftar permintaan yang sudah diperiksa stoknya oleh gudang kapal."}
+            Order kapal yang sudah dicek stoknya oleh Gudang Pusat.
           </p>
         </div>
-
-        {isGlobal ? (
-          <div className="inline-flex rounded-lg border border-border bg-surface p-1 text-xs font-semibold shadow-xs">
-            <Link
-              href="/persetujuan"
-              className={`rounded-md px-3 py-1.5 transition-colors ${
-                !showAll
-                  ? "bg-primary text-primary-foreground"
-                  : "text-secondary hover:text-foreground"
-              }`}
-            >
-              Prioritas Darat
-            </Link>
-            <Link
-              href="/persetujuan?tampilan=semua"
-              className={`rounded-md px-3 py-1.5 transition-colors ${
-                showAll
-                  ? "bg-primary text-primary-foreground"
-                  : "text-secondary hover:text-foreground"
-              }`}
-            >
-              Semua Kapal
-            </Link>
-          </div>
-        ) : null}
       </div>
 
       {errorMessage ? <Alert variant="error">{errorMessage}</Alert> : null}
