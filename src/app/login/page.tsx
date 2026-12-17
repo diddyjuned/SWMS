@@ -145,6 +145,7 @@ async function LoginSection({ searchParams }: LoginPageProps) {
   }
 
   const { error } = await searchParams;
+  const showDemoAccounts = process.env.NODE_ENV !== "production";
 
   return (
     <div className="flex flex-col gap-5">
@@ -161,7 +162,7 @@ async function LoginSection({ searchParams }: LoginPageProps) {
             name="username"
             type="text"
             autoComplete="username"
-            placeholder="Contoh: gudang, pemohon1, approver"
+            placeholder="Masukkan username"
             required
           />
         </Field>
@@ -180,30 +181,33 @@ async function LoginSection({ searchParams }: LoginPageProps) {
         </Button>
       </form>
 
-      <details className="rounded-xl border border-border bg-background/70 px-3.5 py-2.5 text-xs text-secondary dark:text-slate-400">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground select-none">
-          Daftar akun uji coba (sandi: <code>swmskapal1</code>)
-        </summary>
-        <div className="mt-2.5 grid grid-cols-1 gap-x-3 gap-y-1.5 border-t border-border pt-2.5 sm:grid-cols-2">
-          <div>
-            <span className="font-semibold text-foreground">Kapal A:</span>{" "}
-            <code>kapal-a</code> (koordinator), <code>pemohon1</code> (kru
-            engine)
+      {showDemoAccounts ? (
+        <details className="rounded-xl border border-border bg-background/70 px-3.5 py-2.5 text-xs text-secondary dark:text-slate-400">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground select-none">
+            Daftar akun uji coba (sandi: <code>swmskapal1</code>)
+          </summary>
+          <div className="mt-2.5 grid grid-cols-1 gap-x-3 gap-y-1.5 border-t border-border pt-2.5 sm:grid-cols-2">
+            <div>
+              <span className="font-semibold text-foreground">Kapal A:</span>{" "}
+              <code>kapal-a</code> (koordinator), <code>pemohon1</code> (kru
+              engine)
+            </div>
+            <div>
+              <span className="font-semibold text-foreground">Kapal B:</span>{" "}
+              <code>kapal-b</code> (koordinator), <code>pemohon3</code> (kru
+              deck)
+            </div>
+            <div className="sm:col-span-2">
+              <span className="font-semibold text-foreground">
+                Gudang Pusat:
+              </span>{" "}
+              <code>gudang</code> ·{" "}
+              <span className="font-semibold text-foreground">Kantor:</span>{" "}
+              <code>approver</code>, <code>admin</code>
+            </div>
           </div>
-          <div>
-            <span className="font-semibold text-foreground">Kapal B:</span>{" "}
-            <code>kapal-b</code> (koordinator), <code>pemohon3</code> (kru deck)
-          </div>
-          <div className="sm:col-span-2">
-            <span className="font-semibold text-foreground">
-              Gudang Pusat:
-            </span>{" "}
-            <code>gudang</code> ·{" "}
-            <span className="font-semibold text-foreground">Kantor:</span>{" "}
-            <code>approver</code>, <code>admin</code>
-          </div>
-        </div>
-      </details>
+        </details>
+      ) : null}
     </div>
   );
 }
