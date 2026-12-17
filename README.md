@@ -195,7 +195,7 @@ Hasil rinci, temuan keamanan, dan pengukuran performa ada di `docs/qa-report.md`
 
 ## Deployment, backup & troubleshooting
 
-Ringkasan; prosedur lengkap ada di `docs/deployment.md`, skrip presentasi 5 menit di `docs/skrip-demo.md`, hasil QA di `docs/qa-report.md`, audit di `docs/architecture-audit.md`, design system di `docs/design-system.md`, dan opname di `docs/stock-opname.md`.
+Ringkasan; prosedur lengkap ada di `docs/deployment.md`, tutorial langkah demi langkah GitHub → Vercel + Supabase + subdomain sendiri di `docs/tutorial-deploy-vercel-supabase.md`, skrip presentasi 5 menit di `docs/skrip-demo.md`, hasil QA di `docs/qa-report.md`, audit di `docs/architecture-audit.md`, design system di `docs/design-system.md`, dan opname di `docs/stock-opname.md`.
 
 - **Target production**: Next.js di Vercel (`vercel.json`: region `syd1`, fungsi sync/ekspor maks. 60 detik) + Supabase PostgreSQL (pooler) + Supabase Storage. Backend stateless; file tidak disimpan di filesystem server.
 - **Urutan deploy aman**: (1) CI hijau (`.github/workflows/ci.yml`: lint → typecheck → unit → integration PostgreSQL service → build), (2) `npx prisma migrate deploy` dengan `DIRECT_URL` production, (3) deploy aplikasi, (4) smoke test (`GET /api/health`, login tiap role, PWA/offline, foto, CSV). Jangan memakai `prisma migrate dev` di production.

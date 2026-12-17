@@ -1,5 +1,7 @@
 # SWMS Kapal — Deployment Production (Vercel + Supabase)
 
+> Untuk panduan langkah demi langkah pemula (GitHub → Supabase → Vercel + pemasangan subdomain sendiri), lihat [docs/tutorial-deploy-vercel-supabase.md](tutorial-deploy-vercel-supabase.md).
+
 ## Status saat ini
 
 Kode siap deployment dan seluruh gate lulus, **tetapi aplikasi belum terdeploy ke URL publik** karena repo ini belum memiliki remote Git/Vercel account yang dapat diakses dari lingkungan pengembangan. Dokumen ini adalah checklist pemilik akun untuk menyelesaikan deployment. Jangan mengklaim production-ready sebelum langkah verifikasi di §7 dan backup/restore fisik (§6) dijalankan di lingkungan production yang sebenarnya.
