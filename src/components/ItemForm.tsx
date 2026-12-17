@@ -289,6 +289,7 @@ export default function ItemForm({
             defaultValue={values?.departemen ?? "UMUM"}
           >
             <option value="UMUM">Umum (semua)</option>
+            <option value="PEMBORAN">Pemboran</option>
             <option value="ENGINE">Engine</option>
             <option value="DECK">Deck</option>
           </Select>

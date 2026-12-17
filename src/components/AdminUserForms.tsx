@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { ROLES } from "@/lib/auth";
 import { enqueueOperation, syncNow } from "@/offline/sync";
 import { inputClass, labelClass } from "./uiClasses";
 
@@ -29,14 +28,25 @@ export function CreateUserForm({
 }: {
   userId: string;
   /** Daftar kapal aktif — diisi untuk ADMIN global. */
-  kapals?: { id: string; kode: string; nama: string }[];
+  kapals?: { id: string; kode: string; nama: string; isPusat: boolean }[];
   /** Kapal admin terikat: pengguna baru selalu dibuat di kapal ini. */
   fixedKapalId?: string | null;
   fixedKapalLabel?: string;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [jenisPengguna, setJenisPengguna] = useState("KRU_KAPAL");
   const formRef = useRef<HTMLFormElement>(null);
+
+  const role = jenisPengguna === "GUDANG_PUSAT"
+    ? "GUDANG"
+    : jenisPengguna === "APPROVER_KANTOR"
+      ? "APPROVER"
+      : jenisPengguna === "ADMIN"
+        ? "ADMIN"
+        : "PEMOHON";
+  const isPenggunaKapal = jenisPengguna === "KRU_KAPAL" || jenisPengguna === "KOORDINATOR_KAPAL";
+  const isKoordinator = jenisPengguna === "KOORDINATOR_KAPAL";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,13 +61,18 @@ export function CreateUserForm({
         nama: String(formData.get("nama") ?? ""),
         username: String(formData.get("username") ?? ""),
         password: String(formData.get("password") ?? ""),
-        role: String(formData.get("role") ?? "PEMOHON"),
-        departemen: String(formData.get("departemen") ?? ""),
-        isKoordinator: formData.get("isKoordinator") === "true",
-        kapalId: fixedKapalId ?? String(formData.get("kapalId") ?? ""),
+        role,
+        departemen: isPenggunaKapal ? String(formData.get("departemen") ?? "") : "",
+        isKoordinator,
+        kapalId: jenisPengguna === "GUDANG_PUSAT"
+          ? String(formData.get("pusatKapalId") ?? "")
+          : isPenggunaKapal
+            ? String(formData.get("kapalId") ?? fixedKapalId ?? "")
+            : "",
       },
     });
     formRef.current?.reset();
+    setJenisPengguna("KRU_KAPAL");
     const summary = await syncNow(userId);
     setMessage(resultMessage(summary));
     setSubmitting(false);
@@ -89,64 +104,63 @@ export function CreateUserForm({
         <input id="password" name="password" type="password" required minLength={6} autoComplete="new-password" className={inputClass} />
       </div>
       <div>
-        <label htmlFor="role" className={labelClass}>
-          Role
-        </label>
-        <select id="role" name="role" defaultValue="PEMOHON" className={inputClass}>
-          {ROLES.map((role) => (
-            <option key={role} value={role}>
-              {role}
-            </option>
-          ))}
+        <label htmlFor="jenisPengguna" className={labelClass}>Jenis Pengguna</label>
+        <select id="jenisPengguna" name="jenisPengguna" value={jenisPengguna} onChange={(event) => setJenisPengguna(event.target.value)} className={inputClass}>
+          <option value="KRU_KAPAL">Kru Kapal</option>
+          <option value="KOORDINATOR_KAPAL">Koordinator Kapal</option>
+          <option value="GUDANG_PUSAT">Petugas Gudang Pusat (Darat)</option>
+          <option value="APPROVER_KANTOR">Approver Kantor</option>
+          <option value="ADMIN">Admin</option>
         </select>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Sistem menentukan hak akses berdasarkan tugas yang dipilih.</p>
       </div>
-      <div>
-        <label htmlFor="departemen" className={labelClass}>
-          Departemen (PEMOHON)
-        </label>
-        <select id="departemen" name="departemen" defaultValue="" className={inputClass}>
-          <option value="">Semua departemen</option>
-          <option value="ENGINE">Engine</option>
-          <option value="DECK">Deck</option>
-        </select>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Kosong = tampilan katalog semua departemen. Departemen hanya
-          filter tampilan — bukan batas izin order/usulan.
-        </p>
-      </div>
-      <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 text-sm font-medium text-foreground">
-        <input
-          type="checkbox"
-          name="isKoordinator"
-          value="true"
-          className="h-5 w-5 shrink-0"
-        />
-        Koordinator kapal (PEMOHON) — boleh memfinalkan order &amp; menerima
-        barang
-      </label>
-      {fixedKapalLabel ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          Kapal: <strong>{fixedKapalLabel}</strong> (pengguna baru terikat ke
-          kapal ini)
-        </p>
-      ) : kapals ? (
+      {isPenggunaKapal ? (
         <div>
-          <label htmlFor="kapalId" className={labelClass}>
-            Kapal
-          </label>
-          <select id="kapalId" name="kapalId" defaultValue="" className={inputClass}>
-            <option value="">Semua kapal (global — hanya APPROVER/ADMIN)</option>
-            {kapals.map((kapal) => (
-              <option key={kapal.id} value={kapal.id}>
-                {kapal.kode} — {kapal.nama}
-              </option>
-            ))}
+          <label htmlFor="departemen" className={labelClass}>Jenis Kru</label>
+          <select id="departemen" name="departemen" defaultValue="" required={!isKoordinator} className={inputClass}>
+            {isKoordinator ? (
+              <option value="">Lintas departemen</option>
+            ) : (
+              <option value="" disabled>Pilih jenis kru</option>
+            )}
+            <option value="PEMBORAN">Pemboran</option>
+            <option value="ENGINE">Engine</option>
+            <option value="DECK">Deck</option>
           </select>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            PEMOHON wajib kapal operasional, GUDANG hanya Gudang Pusat
-            (GDG-PUSAT), APPROVER/ADMIN harus global (Semua Kapal).
+            {isKoordinator
+              ? "Koordinator tidak harus terikat ke satu departemen."
+              : "Pilih jenis kru untuk menyesuaikan tampilan awal katalog."}
           </p>
         </div>
+      ) : null}
+      {fixedKapalLabel && isPenggunaKapal ? (
+        <p className="text-sm text-slate-600 dark:text-slate-300">Kapal: <strong>{fixedKapalLabel}</strong> (pengguna baru terikat ke kapal ini)</p>
+      ) : kapals && isPenggunaKapal ? (
+        <div>
+          <label htmlFor="kapalId" className={labelClass}>Kapal</label>
+          <select id="kapalId" name="kapalId" defaultValue="" required className={inputClass}>
+            <option value="" disabled>Pilih kapal operasional</option>
+            {kapals.filter((kapal) => !kapal.isPusat).map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>{kapal.kode} — {kapal.nama}</option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      {jenisPengguna === "GUDANG_PUSAT" ? (
+        <div>
+          <label htmlFor="pusatKapalId" className={labelClass}>Lokasi Gudang</label>
+          <select id="pusatKapalId" name="pusatKapalId" defaultValue="" required className={inputClass}>
+            <option value="" disabled>Pilih Gudang Pusat</option>
+            {kapals?.filter((kapal) => kapal.isPusat).map((kapal) => (
+              <option key={kapal.id} value={kapal.id}>{kapal.kode} — {kapal.nama}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Petugas ini mengelola penerimaan dan pengiriman dari Gudang Pusat di darat.</p>
+        </div>
+      ) : null}
+      {isKoordinator ? (
+        <p className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-100">Koordinator bertanggung jawab mencatat stok dan aktivitas barang di kapal, memfinalkan usulan menjadi order, serta mengonfirmasi penerimaan barang.</p>
       ) : null}
       <button
         type="submit"

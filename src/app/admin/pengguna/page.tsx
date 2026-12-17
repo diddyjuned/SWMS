@@ -46,8 +46,9 @@ async function AdminUsersContent() {
     admin.kapalId
       ? Promise.resolve([])
       : db.kapal.findMany({
+          where: { aktif: true },
           orderBy: { kode: "asc" },
-          select: { id: true, kode: true, nama: true },
+          select: { id: true, kode: true, nama: true, isPusat: true },
         }),
   ]);
 
@@ -58,7 +59,7 @@ async function AdminUsersContent() {
           Kelola Pengguna
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
-          Buat akun per kru kapal atau akun darat (global) untuk APPROVER dan ADMIN.
+          Pilih tugas pengguna; sistem akan menetapkan akses dan cakupan kapalnya.
         </p>
       </div>
 
@@ -99,10 +100,12 @@ async function AdminUsersContent() {
                       <span className="font-semibold text-foreground">
                         {user.nama}
                       </span>
-                      <Badge variant="outline">{user.role}</Badge>
-                      {user.isKoordinator ? (
-                        <Badge variant="primary">Koordinator</Badge>
-                      ) : null}
+                      <Badge variant="outline">
+                        {user.role === "PEMOHON"
+                          ? user.isKoordinator ? "Koordinator Kapal" : "Kru Kapal"
+                          : user.role === "GUDANG" ? "Gudang Pusat"
+                            : user.role === "APPROVER" ? "Approver Kantor" : "Admin"}
+                      </Badge>
                       <Badge variant={user.aktif ? "success" : "secondary"}>
                         {user.aktif ? "Aktif" : "Nonaktif"}
                       </Badge>
@@ -115,7 +118,7 @@ async function AdminUsersContent() {
                       {user.kapal
                         ? `${user.kapal.kode} — ${user.kapal.nama}`
                         : "Semua Kapal (Global)"}
-                      {user.departemen ? ` · Departemen ${user.departemen}` : ""}{" "}
+                      {user.departemen ? ` · ${user.departemen === "PEMBORAN" ? "Pemboran" : user.departemen === "ENGINE" ? "Engine" : user.departemen === "DECK" ? "Deck" : user.departemen}` : ""}{" "}
                       · dibuat {user.createdAt.toISOString().slice(0, 10)}
                     </p>
                   </div>

@@ -112,7 +112,7 @@ model User {
   role         Role
   /// Null = global (lintas kapal), hanya untuk APPROVER/ADMIN.
   kapalId      String?  @map("kapal_id") @db.Uuid
-  /// Departemen pengguna PEMOHON: "ENGINE" | "DECK" | null (= semua).
+  /// Jenis kru PEMOHON: "PEMBORAN" | "ENGINE" | "DECK" | null (= semua).
   /// Fase 4: hanya filter tampilan default katalog, bukan batas izin.
   departemen   String?  @map("departemen")
   /// Fase 4: PEMOHON penanggung jawab kapal (finalisasi order, terima,
@@ -173,7 +173,7 @@ model Item {
   partNumber  String?  @map("part_number")
   /// URL publik foto produk di Supabase Storage bucket item-photos (opsional).
   fotoUrl     String?  @map("foto_url")
-  /// Departemen pemilik barang: "ENGINE" | "DECK" | "UMUM" (Fase 3).
+  /// Departemen pemilik barang: "PEMBORAN" | "ENGINE" | "DECK" | "UMUM".
   departemen  String   @default("UMUM") @map("departemen")
   /// Tanggal kedaluwarsa stok terkini menurut penerimaan terakhir (opsional).
   tanggalKedaluwarsa DateTime? @db.Date @map("tanggal_kedaluwarsa")

@@ -3345,6 +3345,11 @@ async function dispatchOperation(
           "Penanda koordinator hanya untuk pengguna PEMOHON kapal operasional.",
         );
       }
+      if (parsed.role === "PEMOHON" && !parsed.isKoordinator && !parsed.departemen) {
+        throw new BusinessConflict(
+          "Jenis kru wajib dipilih untuk akun Kru Kapal.",
+        );
+      }
       const passwordHash = await bcrypt.hash(parsed.password, 10);
       const created = await tx.user.create({
         data: {

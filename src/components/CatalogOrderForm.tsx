@@ -324,6 +324,7 @@ export default function CatalogOrderForm({
   const deptChips = [
     ...(userDepartemen ? [{ value: "SAYA", label: `Untuk saya (${userDepartemen})` }] : []),
     { value: "SEMUA", label: "Semua departemen" },
+    { value: "PEMBORAN", label: "Pemboran" },
     { value: "ENGINE", label: "Engine" },
     { value: "DECK", label: "Deck" },
     { value: "UMUM", label: "Umum" },
