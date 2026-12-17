@@ -38,7 +38,7 @@ Selisih selalu dihitung: **selisih = jumlah fisik − stok sistem**, dan rumus l
 
 ## Otorisasi
 
-| Aksi | GUDANG (pemilik sesi) | APPROVER | ADMIN | PEMINTA |
+| Aksi | GUDANG (pemilik sesi) | APPROVER | ADMIN | PEMOHON |
 |---|---|---|---|---|
 | Buat sesi, isi hitung, simpan draft, ajukan, posting, batalkan (draft/counting) | ✔ | — | batalkan saja | — |
 | Lihat sesi | miliknya | yang sudah SUBMITTED ke atas | semua | — |

@@ -18,7 +18,7 @@ const seedKapals: { kode: string; nama: string; isPusat: boolean }[] = [
 ];
 
 // kapalKode: kode kapal tempat pengguna terikat; null = global (semua kapal).
-// Model B: PEMINTA → kapal operasional, GUDANG → GDG-PUSAT, APPROVER/ADMIN → global.
+// Model B: PEMOHON → kapal operasional, GUDANG → GDG-PUSAT, APPROVER/ADMIN → global.
 const seedUsers: {
   nama: string;
   username: string;
@@ -30,10 +30,10 @@ const seedUsers: {
   { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT", departemen: null, isKoordinator: false },
   { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null, departemen: null, isKoordinator: false },
   { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null, departemen: null, isKoordinator: false },
-  { nama: "Koordinator Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: null, isKoordinator: true },
-  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: "ENGINE", isKoordinator: false },
-  { nama: "Koordinator Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null, isKoordinator: true },
-  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: "DECK", isKoordinator: false },
+  { nama: "Koordinator Kapal A", username: "kapal-a", role: Role.PEMOHON, kapalKode: "KPL-A", departemen: null, isKoordinator: true },
+  { nama: "Andi Pratama", username: "pemohon1", role: Role.PEMOHON, kapalKode: "KPL-A", departemen: "ENGINE", isKoordinator: false },
+  { nama: "Koordinator Kapal B", username: "kapal-b", role: Role.PEMOHON, kapalKode: "KPL-B", departemen: null, isKoordinator: true },
+  { nama: "Citra Lestari", username: "pemohon3", role: Role.PEMOHON, kapalKode: "KPL-B", departemen: "DECK", isKoordinator: false },
 ];
 
 // Kedaluwarsa contoh (hari dari hari seed) untuk item yang mudah basi.
@@ -258,17 +258,17 @@ async function main() {
 
   const gudangId = users.get("gudang");
   const approverId = users.get("approver");
-  const pemintaAId = users.get("peminta1");
+  const pemohonAId = users.get("pemohon1");
   const kapalAUserId = users.get("kapal-a");
   const kapalBUserId = users.get("kapal-b");
-  const pemintaBId = users.get("peminta3");
+  const pemohonBId = users.get("pemohon3");
   if (
     !gudangId ||
     !approverId ||
-    !pemintaAId ||
+    !pemohonAId ||
     !kapalAUserId ||
     !kapalBUserId ||
-    !pemintaBId
+    !pemohonBId
   ) {
     throw new Error("User seed tidak ditemukan setelah upsert");
   }
@@ -377,7 +377,7 @@ async function main() {
     }
   }
 
-  // --- Riwayat demo Model B (idempotent per clientUuid order) ---
+  // --- Riwayat awal Model B (idempotent per clientUuid order) ---
   const now = new Date();
   const yyyymm = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}`;
 
@@ -391,7 +391,7 @@ async function main() {
   async function seedOrder(params: {
     clientUuid: string;
     kapalId: string;
-    pemintaId: string;
+    pemohonId: string;
     keperluan: string;
     namaMesin?: string;
     status: "DIAJUKAN" | "DIKELUARKAN" | "SELESAI";
@@ -423,19 +423,19 @@ async function main() {
       data: {
         kapalId: params.kapalId,
         nomor,
-        pemintaId: params.pemintaId,
+        pemohonId: params.pemohonId,
         keperluan: params.keperluan,
         namaMesin: params.namaMesin ?? null,
         status: params.status,
         isEmergency: false,
         perluPengadaan: false,
-        catatanGudang: isShipped ? "Stok pusat cukup (seed demo)" : null,
+        catatanGudang: isShipped ? "Stok pusat cukup" : null,
         gudangCheckedAt: isShipped ? now : null,
         nomorPengiriman: isShipped ? `SPG-SEED-${nomor.slice(-4)}` : null,
-        catatanPengiriman: isShipped ? "Seed demo — via agen pelabuhan" : null,
+        catatanPengiriman: isShipped ? "via agen pelabuhan" : null,
         dikirimPada: isShipped ? now : null,
         diterimaPada: isFinished ? now : null,
-        diterimaOlehId: isFinished ? params.pemintaId : null,
+        diterimaOlehId: isFinished ? params.pemohonId : null,
         clientUuid: params.clientUuid,
       },
       select: { id: true },
@@ -466,23 +466,23 @@ async function main() {
         },
       });
     };
-    await audit("REQUEST_CREATED", params.pemintaId, { nomor });
+    await audit("REQUEST_CREATED", params.pemohonId, { nomor });
     if (isShipped) {
       await audit("REQUEST_GUDANG_CHECKED", gudangId!, {
         perluPengadaan: false,
-        catatanGudang: "Stok pusat cukup (seed demo)",
+        catatanGudang: "Stok pusat cukup",
       });
       await prisma.approval.create({
         data: {
           requestId: request.id,
           approverId: approverId!,
           keputusan: "DISETUJUI",
-          catatan: "Disetujui (seed demo)",
+          catatan: "Disetujui",
         },
       });
       await audit("REQUEST_APPROVED", approverId!, {
         keputusan: "DISETUJUI",
-        catatan: "Disetujui (seed demo)",
+        catatan: "Disetujui",
       });
       // KELUAR dari Gudang Pusat sebesar yang dikirim.
       for (const [i, item] of params.items.entries()) {
@@ -519,11 +519,11 @@ async function main() {
             jumlah: item.jumlahDikirim,
             refType: "REQUEST_RECEIVE",
             refId: request.id,
-            userId: params.pemintaId,
+            userId: params.pemohonId,
           },
         });
       }
-      await audit("REQUEST_RECEIPT_CONFIRMED", params.pemintaId, {
+      await audit("REQUEST_RECEIPT_CONFIRMED", params.pemohonId, {
         nomor,
       });
     }
@@ -540,8 +540,8 @@ async function main() {
   const orderA1Id = await seedOrder({
     clientUuid: seedMovementUuid(5001),
     kapalId: kapalAId,
-    pemintaId: kapalAUserId,
-    keperluan: "Perawatan rutin mesin (seed demo)",
+    pemohonId: kapalAUserId,
+    keperluan: "Perawatan rutin mesin",
     namaMesin: "Main Engine No. 1",
     status: "SELESAI",
     items: [
@@ -565,16 +565,16 @@ async function main() {
       refType: "PEMAKAIAN_KAPAL",
       refId: orderA1Id,
       catatan:
-        "[Main Engine No. 1] Perawatan rutin (seed) · Dipakai oleh Masinis Jaga",
-      userId: pemintaAId,
+        "[Main Engine No. 1] Perawatan rutin · Dipakai oleh Masinis Jaga",
+      userId: pemohonAId,
     },
   });
 
   await seedOrder({
     clientUuid: seedMovementUuid(5002),
     kapalId: kapalAId,
-    pemintaId: kapalAUserId,
-    keperluan: "Suku cadang jaga (seed demo)",
+    pemohonId: kapalAUserId,
+    keperluan: "Suku cadang jaga",
     namaMesin: "Aux Gen 2",
     status: "DIKELUARKAN",
     items: [
@@ -587,8 +587,8 @@ async function main() {
   await seedOrder({
     clientUuid: seedMovementUuid(5003),
     kapalId: kapalBId,
-    pemintaId: kapalBUserId,
-    keperluan: "Perawatan rutin (seed demo)",
+    pemohonId: kapalBUserId,
+    keperluan: "Perawatan rutin",
     namaMesin: "Pompa Air Laut",
     status: "SELESAI",
     items: [
@@ -602,8 +602,8 @@ async function main() {
   await seedOrder({
     clientUuid: seedMovementUuid(5004),
     kapalId: kapalBId,
-    pemintaId: kapalBUserId,
-    keperluan: "Cadangan perbaikan (seed demo)",
+    pemohonId: kapalBUserId,
+    keperluan: "Cadangan perbaikan",
     status: "DIAJUKAN",
     items: [
       { itemId: ballValve38, kode: "BRG-0008", jumlahDiminta: 2, jumlahDikirim: 0 },

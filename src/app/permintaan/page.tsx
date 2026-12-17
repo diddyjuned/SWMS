@@ -29,15 +29,15 @@ export default function PermintaanPage() {
 }
 
 async function PermintaanContent() {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
 
-  // Akun PEMINTA tanpa kapal (tidak seharusnya terjadi — ditegakkan di
+  // Akun PEMOHON tanpa kapal (tidak seharusnya terjadi — ditegakkan di
   // USER_CREATE) tidak mengquery order sama sekali; jangan pakai filter
   // id mustahil karena Prisma menolak nilai UUID tidak valid.
   const requests = user.kapalId
     ? await db.goodsRequest.findMany({
         where: {
-          // Level kapal: seluruh akun PEMINTA satu kapal melihat riwayat
+          // Level kapal: seluruh akun PEMOHON satu kapal melihat riwayat
           // order kapalnya bersama (Model B).
           kapalId: user.kapalId,
         },
@@ -101,7 +101,7 @@ async function PermintaanContent() {
                   href={
                     user.isKoordinator ? "/permintaan/tambah" : "/usulan/tambah"
                   }
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   {user.isKoordinator ? "Order Barang" : "Buat Usulan"}
@@ -131,11 +131,11 @@ async function PermintaanContent() {
                   <TableCell>
                     <Link
                       href={`/permintaan/${request.id}`}
-                      className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      className="inline-flex min-h-11 items-center font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                     >
                       {request.nomor}
                     </Link>
-                    <p className="mt-0.5 text-sm text-foreground">
+                    <p className="mt-0.5 text-sm break-words text-foreground">
                       {request.keperluan}
                     </p>
                     {request.namaMesin ? (

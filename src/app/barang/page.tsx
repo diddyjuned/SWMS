@@ -42,7 +42,7 @@ const SUCCESS_MESSAGES: Record<string, string> = {
 
 export default function BarangPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <BarangContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -134,7 +134,7 @@ async function BarangContent({ searchParams }: PageProps) {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             Inventaris Barang
           </h1>
-          <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+          <p className="mt-0.5 text-sm break-words text-secondary dark:text-slate-400">
             Menampilkan {items.length} barang
             {q ? (
               <>
@@ -179,88 +179,159 @@ async function BarangContent({ searchParams }: PageProps) {
           </CardContent>
         </Card>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Barang</TableHead>
-              <TableHead className="hidden md:table-cell">Rak Gudang Pusat</TableHead>
-              <TableHead className="hidden lg:table-cell">Kategori</TableHead>
-              <TableHead className="text-right">Stok</TableHead>
-              <TableHead className="text-right">Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <>
+          {/* Mobile: kartu daftar barang tanpa scroll horizontal */}
+          <ul className="flex flex-col gap-3 md:hidden">
             {items.map((item) => {
               const stock = calculateStock(movementsByItem.get(item.id) ?? []);
               const belowMinimum = stock < item.stokMinimum;
               return (
-                <TableRow key={item.id}>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ProductImage
-                        fotoUrl={item.fotoUrl}
-                        alt={item.nama}
-                        kode={item.kode}
-                        className="h-12 w-12 shrink-0 rounded-lg"
-                      />
-                      <Link
-                        href={`/barang/${item.id}`}
-                        className="font-semibold text-foreground hover:text-accent hover:underline"
-                      >
-                        {item.nama}
-                      </Link>
-                      {!user.kapalId ? (
-                        <Badge variant="outline">{item.kapal.kode}</Badge>
-                      ) : null}
-                      {!item.aktif ? (
-                        <Badge variant="secondary">Nonaktif</Badge>
-                      ) : null}
+                <li
+                  key={item.id}
+                  className="rounded-xl border border-border bg-surface p-3.5 shadow-card"
+                >
+                  <div className="flex items-start gap-3">
+                    <ProductImage
+                      fotoUrl={item.fotoUrl}
+                      alt={item.nama}
+                      kode={item.kode}
+                      className="h-14 w-14 shrink-0 rounded-lg"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/barang/${item.id}`}
+                          className="-my-1 inline-flex min-h-11 items-center text-sm font-semibold break-words text-foreground hover:text-accent hover:underline"
+                        >
+                          {item.nama}
+                        </Link>
+                        {!user.kapalId ? (
+                          <Badge variant="outline">{item.kapal.kode}</Badge>
+                        ) : null}
+                        {!item.aktif ? (
+                          <Badge variant="secondary">Nonaktif</Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs break-words text-secondary dark:text-slate-400">
+                        <span className="font-mono">{item.kode}</span>
+                        {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
+                        {item.partNumber ? ` · PN ${item.partNumber}` : ""}
+                        {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
+                      </p>
+                      <p className="mt-0.5 text-xs break-words text-secondary dark:text-slate-400">
+                        Departemen: {item.departemen}
+                        {item.tanggalKedaluwarsa
+                          ? ` · Kedaluwarsa ${item.tanggalKedaluwarsa.toISOString().slice(0, 10)}`
+                          : ""}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
-                      <span className="font-mono">{item.kode}</span>
-                      {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
-                      {item.partNumber ? ` · PN ${item.partNumber}` : ""}
-                      {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
-                    </p>
-                    <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
-                      Departemen: {item.departemen}
-                      {item.tanggalKedaluwarsa
-                        ? ` · Kedaluwarsa ${item.tanggalKedaluwarsa.toISOString().slice(0, 10)}`
-                        : ""}
-                    </p>
-                    <div className="mt-1 md:hidden">
-                      <ItemLocation location={item.location} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
                     <ItemLocation location={item.location} />
-                  </TableCell>
-                  <TableCell className="hidden text-xs text-secondary lg:table-cell dark:text-slate-400">
-                    {item.kategori ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    <span className="font-bold tabular-nums text-foreground">
-                      {stock} {item.satuan}
-                    </span>
-                    <span className="block text-xs tabular-nums text-secondary dark:text-slate-400">
-                      min {item.stokMinimum}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    {belowMinimum ? (
-                      <StockStatusBadge
-                        stock={stock}
-                        stokMinimum={item.stokMinimum}
-                      />
-                    ) : (
-                      <Badge variant="success">Stok cukup</Badge>
-                    )}
-                  </TableCell>
-                </TableRow>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-bold tabular-nums whitespace-nowrap text-foreground">
+                        {stock} {item.satuan}
+                      </span>
+                      {belowMinimum ? (
+                        <StockStatusBadge
+                          stock={stock}
+                          stokMinimum={item.stokMinimum}
+                        />
+                      ) : (
+                        <Badge variant="success">Stok cukup</Badge>
+                      )}
+                    </div>
+                  </div>
+                </li>
               );
             })}
-          </TableBody>
-        </Table>
+          </ul>
+
+          {/* Tablet/desktop: tabel */}
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Barang</TableHead>
+                  <TableHead>Rak Gudang Pusat</TableHead>
+                  <TableHead className="hidden lg:table-cell">Kategori</TableHead>
+                  <TableHead className="text-right">Stok</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => {
+                  const stock = calculateStock(
+                    movementsByItem.get(item.id) ?? [],
+                  );
+                  const belowMinimum = stock < item.stokMinimum;
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ProductImage
+                            fotoUrl={item.fotoUrl}
+                            alt={item.nama}
+                            kode={item.kode}
+                            className="h-12 w-12 shrink-0 rounded-lg"
+                          />
+                          <Link
+                            href={`/barang/${item.id}`}
+                            className="font-semibold break-words text-foreground hover:text-accent hover:underline"
+                          >
+                            {item.nama}
+                          </Link>
+                          {!user.kapalId ? (
+                            <Badge variant="outline">{item.kapal.kode}</Badge>
+                          ) : null}
+                          {!item.aktif ? (
+                            <Badge variant="secondary">Nonaktif</Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs break-words text-secondary dark:text-slate-400">
+                          <span className="font-mono">{item.kode}</span>
+                          {item.kodeImpa ? ` · IMPA ${item.kodeImpa}` : ""}
+                          {item.partNumber ? ` · PN ${item.partNumber}` : ""}
+                          {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
+                        </p>
+                        <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
+                          Departemen: {item.departemen}
+                          {item.tanggalKedaluwarsa
+                            ? ` · Kedaluwarsa ${item.tanggalKedaluwarsa.toISOString().slice(0, 10)}`
+                            : ""}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <ItemLocation location={item.location} />
+                      </TableCell>
+                      <TableCell className="hidden text-xs text-secondary lg:table-cell dark:text-slate-400">
+                        {item.kategori ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <span className="font-bold tabular-nums text-foreground">
+                          {stock} {item.satuan}
+                        </span>
+                        <span className="block text-xs tabular-nums text-secondary dark:text-slate-400">
+                          min {item.stokMinimum}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {belowMinimum ? (
+                          <StockStatusBadge
+                            stock={stock}
+                            stokMinimum={item.stokMinimum}
+                          />
+                        ) : (
+                          <Badge variant="success">Stok cukup</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
     </main>
   );

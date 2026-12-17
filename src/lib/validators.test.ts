@@ -160,12 +160,12 @@ describe("field standar maritim (poin 2 ringan)", () => {
     ).toThrow();
   });
 
-  test("Fase 3: departemen pengguna PEMINTA kosong menjadi null, ENGINE/DECK diterima", () => {
+  test("Fase 3: departemen pengguna PEMOHON kosong menjadi null, ENGINE/DECK diterima", () => {
     const baseUser = {
       nama: "Crew Uji",
       username: "crewuji",
       password: "rahasia1",
-      role: "PEMINTA" as const,
+      role: "PEMOHON" as const,
       kapalId: "11111111-1111-4111-8111-111111111111",
     };
     expect(createUserSchema.parse({ ...baseUser, departemen: "" }).departemen).toBeNull();
@@ -182,7 +182,7 @@ describe("field standar maritim (poin 2 ringan)", () => {
       nama: "Koordinator Uji",
       username: "koorduji",
       password: "rahasia1",
-      role: "PEMINTA" as const,
+      role: "PEMOHON" as const,
       kapalId: "11111111-1111-4111-8111-111111111111",
     };
     expect(

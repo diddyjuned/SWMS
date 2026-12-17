@@ -67,7 +67,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
       pengadaanStatus: true,
       createdAt: true,
       kapal: { select: { kode: true, nama: true } },
-      peminta: { select: { nama: true, username: true } },
+      pemohon: { select: { nama: true, username: true } },
       items: { select: { jumlahDiminta: true } },
     },
   });
@@ -109,7 +109,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
           <TableHeader>
             <TableRow>
               <TableHead>Nomor & Keperluan</TableHead>
-              <TableHead className="hidden md:table-cell">Peminta</TableHead>
+              <TableHead className="hidden md:table-cell">Pemohon</TableHead>
               <TableHead className="hidden sm:table-cell">Item</TableHead>
               <TableHead className="text-right">Status</TableHead>
             </TableRow>
@@ -126,13 +126,13 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
                     <span className="flex flex-wrap items-center gap-1.5">
                       <Link
                         href={`/permintaan-gudang/${request.id}`}
-                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                        className="inline-flex min-h-11 items-center font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                       >
                         {request.nomor}
                       </Link>
                       <Badge variant="outline">{request.kapal.kode}</Badge>
                     </span>
-                    <p className="mt-0.5 text-sm text-foreground">
+                    <p className="mt-0.5 text-sm break-words text-foreground">
                       {request.keperluan}
                     </p>
                     <p className="text-xs text-secondary dark:text-slate-400">
@@ -142,10 +142,10 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
                   </TableCell>
                   <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
                     <span className="font-medium text-foreground">
-                      {request.peminta.nama}
+                      {request.pemohon.nama}
                     </span>
                     <span className="block text-xs">
-                      @{request.peminta.username}
+                      @{request.pemohon.username}
                     </span>
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap text-sm text-secondary sm:table-cell dark:text-slate-400">

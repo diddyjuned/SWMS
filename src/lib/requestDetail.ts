@@ -34,7 +34,7 @@ export async function getRequestDetail(requestId: string) {
       ditinjauPada: true,
       ditinjauOleh: { select: { nama: true, username: true } },
       createdAt: true,
-      peminta: { select: { id: true, nama: true, username: true } },
+      pemohon: { select: { id: true, nama: true, username: true } },
       items: {
         orderBy: { item: { nama: "asc" } },
         select: {
@@ -81,7 +81,7 @@ export async function getRequestDetail(requestId: string) {
 
   const timeline: RequestTimelineEvent[] = buildRequestTimeline(logs, {
     createdAt: request.createdAt,
-    pemintaNama: request.peminta.nama,
+    pemohonNama: request.pemohon.nama,
   });
 
   return { request, timeline };

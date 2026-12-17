@@ -38,7 +38,7 @@ export interface FieldProps {
 /** Label + kontrol + hint/error yang konsisten untuk semua form. */
 export function Field({ label, htmlFor, hint, error, children }: FieldProps) {
   return (
-    <div>
+    <div className="min-w-0">
       <label
         htmlFor={htmlFor}
         className="mb-1 block font-medium text-slate-800 dark:text-slate-100"

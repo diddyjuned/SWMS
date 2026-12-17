@@ -154,13 +154,13 @@ async function DetailPermintaanGudangContent({
       <div>
         <Link
           href="/permintaan-gudang"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Order Masuk dari Kapal
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <h1 className="font-mono text-2xl font-bold break-all tracking-tight text-foreground">
             {request.nomor}
           </h1>
           <Badge variant="outline">
@@ -173,16 +173,16 @@ async function DetailPermintaanGudangContent({
             pengadaanStatus={request.pengadaanStatus}
           />
         </div>
-        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
-          Peminta: <strong className="text-foreground">{request.peminta.nama}</strong> ({request.peminta.username}) ·{" "}
+        <p className="mt-1 text-sm break-words text-secondary dark:text-slate-400">
+          Pemohon: <strong className="text-foreground">{request.pemohon.nama}</strong> ({request.pemohon.username}) ·{" "}
           {request.createdAt.toISOString().slice(0, 10)}
           {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
-        <p className="mt-1 text-sm text-foreground">
+        <p className="mt-1 text-sm break-words text-foreground">
           Keperluan: {request.keperluan}
         </p>
         {request.dikirimPada ? (
-          <p className="mt-1 text-sm text-secondary dark:text-slate-400">
+          <p className="mt-1 text-sm break-words text-secondary dark:text-slate-400">
             Dikirim {request.dikirimPada.toISOString().slice(0, 16).replace("T", " ")}
             {request.nomorPengiriman
               ? ` · Surat pengantar ${request.nomorPengiriman}`

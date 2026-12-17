@@ -79,9 +79,9 @@ export function recipientKapalWhere(kapalId: string): {
   return { OR: [{ kapalId }, { kapalId: null }] };
 }
 
-/** PEMINTA dan GUDANG wajib terikat ke satu kapal; APPROVER/ADMIN boleh global. */
+/** PEMOHON dan GUDANG wajib terikat ke satu kapal; APPROVER/ADMIN boleh global. */
 export function roleRequiresKapal(role: Role): boolean {
-  return role === "PEMINTA" || role === "GUDANG";
+  return role === "PEMOHON" || role === "GUDANG";
 }
 
 export interface PusatKapal {

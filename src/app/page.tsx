@@ -6,9 +6,9 @@ import Card, { CardContent } from "@/components/ui/Card";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-6 py-12">
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
       <Card className="w-full text-center">
-        <CardContent className="flex flex-col items-center gap-5 p-8">
+        <CardContent className="flex flex-col items-center gap-5 p-5 sm:p-8">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-teal-400 shadow-sm">
             <Warehouse className="h-7 w-7" aria-hidden="true" />
           </span>

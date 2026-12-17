@@ -9,7 +9,7 @@ datasource db {
 }
 
 enum Role {
-  PEMINTA
+  PEMOHON
   GUDANG
   APPROVER
   ADMIN
@@ -77,7 +77,7 @@ enum StocktakeStatus {
 
 /// Tenant kapal/gudang. Model B: tepat satu kapal ber-isPusat = Gudang Pusat
 /// (darat, pemilik katalog); kapal operasional lain adalah pemesan + lokasi
-/// saldo stok konsumsi. PEMINTA terikat kapal operasional, GUDANG terikat
+/// saldo stok konsumsi. PEMOHON terikat kapal operasional, GUDANG terikat
 /// pusat, APPROVER/ADMIN global (kapalId null).
 model Kapal {
   id        String   @id @default(uuid()) @db.Uuid
@@ -112,11 +112,11 @@ model User {
   role         Role
   /// Null = global (lintas kapal), hanya untuk APPROVER/ADMIN.
   kapalId      String?  @map("kapal_id") @db.Uuid
-  /// Departemen pengguna PEMINTA: "ENGINE" | "DECK" | null (= semua).
+  /// Departemen pengguna PEMOHON: "ENGINE" | "DECK" | null (= semua).
   /// Fase 4: hanya filter tampilan default katalog, bukan batas izin.
   departemen   String?  @map("departemen")
-  /// Fase 4: PEMINTA penanggung jawab kapal (finalisasi order, terima,
-  /// opname/transfer kapal, stok awal). Hanya bermakna untuk PEMINTA.
+  /// Fase 4: PEMOHON penanggung jawab kapal (finalisasi order, terima,
+  /// opname/transfer kapal, stok awal). Hanya bermakna untuk PEMOHON.
   isKoordinator Boolean @default(false) @map("is_koordinator")
   aktif        Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
@@ -247,7 +247,7 @@ model GoodsRequest {
   id             String        @id @default(uuid()) @db.Uuid
   kapalId        String        @map("kapal_id") @db.Uuid
   nomor          String
-  pemintaId      String        @map("peminta_id") @db.Uuid
+  pemohonId      String        @map("pemohon_id") @db.Uuid
   keperluan      String
   /// Mesin/aset tujuan pemakaian (opsional, teks bebas — belum PMS).
   namaMesin      String?       @map("nama_mesin")
@@ -284,7 +284,7 @@ model GoodsRequest {
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
   kapal        Kapal         @relation(fields: [kapalId], references: [id], onDelete: Restrict)
-  peminta      User          @relation("Requester", fields: [pemintaId], references: [id], onDelete: Restrict)
+  pemohon      User          @relation("Requester", fields: [pemohonId], references: [id], onDelete: Restrict)
   ditinjauOleh User?         @relation("EmergencyReviewer", fields: [ditinjauOlehId], references: [id], onDelete: SetNull)
   diterimaOleh User?         @relation("RequestReceiver", fields: [diterimaOlehId], references: [id], onDelete: SetNull)
   items        RequestItem[]
@@ -294,7 +294,7 @@ model GoodsRequest {
   @@unique([kapalId, nomor])
   @@index([kapalId, status])
   @@index([kapalId, status, gudangCheckedAt])
-  @@index([pemintaId, status])
+  @@index([pemohonId, status])
   @@index([status, createdAt])
   @@map("requests")
 }

@@ -130,10 +130,10 @@ async function LokasiContent({ searchParams }: PageProps) {
                         Dipakai {location._count.items} barang
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
                       <Link
                         href={`/lokasi/${location.id}/edit`}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                        className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
                         Ubah
                       </Link>

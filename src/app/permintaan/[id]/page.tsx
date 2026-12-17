@@ -37,7 +37,7 @@ export default function DetailPermintaanPage(props: PageProps) {
 }
 
 async function DetailPermintaanContent({ params, searchParams }: PageProps) {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
 
   const { id } = await params;
   const parsedId = clientUuidSchema.safeParse(id);
@@ -58,13 +58,13 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
       <div>
         <Link
           href="/permintaan"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Order Kapal Saya
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <h1 className="font-mono text-2xl font-bold break-all tracking-tight text-foreground">
             {request.nomor}
           </h1>
           <RequestStatusBadge
@@ -74,9 +74,9 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
             pengadaanStatus={request.pengadaanStatus}
           />
         </div>
-        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
+        <p className="mt-1 text-sm break-words text-secondary dark:text-slate-400">
           Diajukan {request.createdAt.toISOString().slice(0, 16).replace("T", " ")} oleh{" "}
-          <strong className="text-foreground">{request.peminta.nama}</strong>
+          <strong className="text-foreground">{request.pemohon.nama}</strong>
           {request.namaMesin ? ` · Mesin/aset: ${request.namaMesin}` : ""}
         </p>
       </div>
@@ -119,7 +119,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
           <CardTitle className="text-base">Keperluan & Catatan</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 p-5">
-          <p className="text-sm text-foreground">{request.keperluan}</p>
+          <p className="text-sm break-words text-foreground">{request.keperluan}</p>
           {request.catatanGudang ? (
             <Alert variant="warning">
               Catatan gudang

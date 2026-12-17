@@ -23,7 +23,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function TambahDaruratPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <TambahDaruratContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -67,11 +67,11 @@ async function TambahDaruratContent({ searchParams }: PageProps) {
       : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <div>
         <Link
           href="/barang-keluar-darurat"
-          className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
+          className="-ml-1 inline-flex min-h-11 items-center px-1 text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
         >
           ← Barang Keluar Darurat
         </Link>

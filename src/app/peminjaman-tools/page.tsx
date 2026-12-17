@@ -30,7 +30,7 @@ export default function PeminjamanToolsPage() {
 }
 
 async function PeminjamanToolsContent() {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
   const kapalId = user.kapalId ?? "";
 
   const [loans, stockList] = await Promise.all([
@@ -93,64 +93,144 @@ async function PeminjamanToolsContent() {
           </CardContent>
         </Card>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tool</TableHead>
-              <TableHead>Peminjam</TableHead>
-              <TableHead className="hidden sm:table-cell">Sejak</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <>
+          {/* Mobile: kartu supaya tombol Kembalikan tidak terdorong keluar layar */}
+          <ul className="flex flex-col gap-3 sm:hidden">
             {loans.map((loan) => {
               const returned = Boolean(loan.tanggalKembali);
               return (
-                <TableRow key={loan.id}>
-                  <TableCell>
-                    <span className="font-semibold text-foreground">
-                      {loan.item.nama}
-                    </span>
-                    <span className="block font-mono text-xs text-secondary dark:text-slate-400">
-                      {loan.item.kode}
-                    </span>
-                    {loan.keperluan ? (
-                      <span className="block text-xs text-secondary dark:text-slate-400">
-                        {loan.keperluan}
-                      </span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-sm text-foreground">
-                    {loan.dipinjamOleh}
-                  </TableCell>
-                  <TableCell className="hidden text-xs whitespace-nowrap text-secondary sm:table-cell dark:text-slate-400">
-                    {loan.tanggalPinjam.toISOString().slice(0, 10)}
-                  </TableCell>
-                  <TableCell>
+                <li
+                  key={loan.id}
+                  className="rounded-xl border border-border bg-surface p-4 shadow-card"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold break-words text-foreground">
+                        {loan.item.nama}
+                      </p>
+                      <p className="font-mono text-xs text-secondary dark:text-slate-400">
+                        {loan.item.kode}
+                      </p>
+                    </div>
                     {returned ? (
-                      <Badge variant="success">
-                        Dikembalikan{" "}
-                        {loan.tanggalKembali?.toISOString().slice(0, 10)}
+                      <Badge variant="success" className="shrink-0">
+                        Dikembalikan
                       </Badge>
                     ) : (
-                      <Badge variant="warning">Sedang dipinjam</Badge>
+                      <Badge variant="warning" className="shrink-0">
+                        Dipinjam
+                      </Badge>
                     )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {!returned ? (
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                    <div>
+                      <dt className="text-secondary dark:text-slate-400">
+                        Peminjam
+                      </dt>
+                      <dd className="font-medium break-words text-foreground">
+                        {loan.dipinjamOleh}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-secondary dark:text-slate-400">
+                        Tanggal pinjam
+                      </dt>
+                      <dd className="font-medium tabular-nums text-foreground">
+                        {loan.tanggalPinjam.toISOString().slice(0, 10)}
+                      </dd>
+                    </div>
+                    {returned ? (
+                      <div className="col-span-2">
+                        <dt className="text-secondary dark:text-slate-400">
+                          Tanggal kembali
+                        </dt>
+                        <dd className="font-medium tabular-nums text-foreground">
+                          {loan.tanggalKembali?.toISOString().slice(0, 10)}
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  {loan.keperluan ? (
+                    <p className="mt-2 text-xs break-words text-secondary dark:text-slate-400">
+                      Keperluan: {loan.keperluan}
+                    </p>
+                  ) : null}
+                  {!returned ? (
+                    <div className="mt-3">
                       <ReturnToolButton
                         userId={user.id}
                         loanId={loan.id}
                         itemLabel={loan.item.kode}
                       />
-                    ) : null}
-                  </TableCell>
-                </TableRow>
+                    </div>
+                  ) : null}
+                </li>
               );
             })}
-          </TableBody>
-        </Table>
+          </ul>
+
+          {/* Tablet/desktop: tabel */}
+          <div className="hidden sm:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tool</TableHead>
+                  <TableHead>Peminjam</TableHead>
+                  <TableHead>Sejak</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loans.map((loan) => {
+                  const returned = Boolean(loan.tanggalKembali);
+                  return (
+                    <TableRow key={loan.id}>
+                      <TableCell>
+                        <span className="font-semibold text-foreground">
+                          {loan.item.nama}
+                        </span>
+                        <span className="block font-mono text-xs text-secondary dark:text-slate-400">
+                          {loan.item.kode}
+                        </span>
+                        {loan.keperluan ? (
+                          <span className="block text-xs break-words text-secondary dark:text-slate-400">
+                            {loan.keperluan}
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-sm text-foreground">
+                        {loan.dipinjamOleh}
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap text-secondary dark:text-slate-400">
+                        {loan.tanggalPinjam.toISOString().slice(0, 10)}
+                      </TableCell>
+                      <TableCell>
+                        {returned ? (
+                          <Badge variant="success">
+                            Dikembalikan{" "}
+                            {loan.tanggalKembali?.toISOString().slice(0, 10)}
+                          </Badge>
+                        ) : (
+                          <Badge variant="warning">Sedang dipinjam</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {!returned ? (
+                          <ReturnToolButton
+                            userId={user.id}
+                            loanId={loan.id}
+                            itemLabel={loan.item.kode}
+                          />
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
     </main>
   );

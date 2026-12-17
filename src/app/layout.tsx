@@ -40,13 +40,31 @@ async function ShellLoader({ children }: { children: ReactNode }) {
     );
   }
 
-  const unreadCount = await withDbRetry(
-    () =>
-      db.notification.count({
-        where: { userId: user.id, dibaca: false },
-      }),
-    "unreadCount",
+  const { unreadCount, recentNotifications } = await withDbRetry(
+    async () => {
+      const [unread, recent] = await Promise.all([
+        db.notification.count({
+          where: { userId: user.id, dibaca: false },
+        }),
+        db.notification.findMany({
+          where: { userId: user.id },
+          orderBy: { waktu: "desc" },
+          take: 8,
+          select: { id: true, pesan: true, dibaca: true, waktu: true },
+        }),
+      ]);
+      return { unreadCount: unread, recentNotifications: recent };
+    },
+    "shellNotifications",
   );
+
+  const timeFormatter = new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  });
 
   return (
     <AppShell
@@ -62,6 +80,12 @@ async function ShellLoader({ children }: { children: ReactNode }) {
           : "Semua Kapal",
       }}
       unreadCount={unreadCount}
+      notifications={recentNotifications.map((notification) => ({
+        id: notification.id,
+        pesan: notification.pesan,
+        dibaca: notification.dibaca,
+        waktuLabel: timeFormatter.format(notification.waktu),
+      }))}
     >
       {children}
     </AppShell>

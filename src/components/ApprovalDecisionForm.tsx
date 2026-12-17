@@ -75,7 +75,7 @@ export default function ApprovalDecisionForm({
           name="catatan"
           required
           rows={2}
-          placeholder="Catatan untuk peminta dan gudang"
+          placeholder="Catatan untuk pemohon dan gudang"
           className={textareaClass}
         />
       </div>

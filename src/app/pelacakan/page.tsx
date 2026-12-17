@@ -36,7 +36,7 @@ function signedAmount(tipe: MovementType, jumlah: number): string {
 
 function requestHref(role: Role, id: string): string | null {
   switch (role) {
-    case "PEMINTA":
+    case "PEMOHON":
       return `/permintaan/${id}`;
     case "GUDANG":
       return `/permintaan-gudang/${id}`;
@@ -66,16 +66,16 @@ async function PelacakanContent({ searchParams }: PageProps) {
     typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
 
   // Model B: katalog selalu milik Gudang Pusat; saldo & mutasi yang
-  // ditampilkan mengikuti konteks actor (kapal peminta / pusat lainnya).
-  // Surat barang masuk disembunyikan dari PEMINTA.
+  // ditampilkan mengikuti konteks actor (kapal pemohon / pusat lainnya).
+  // Surat barang masuk disembunyikan dari PEMOHON.
   const pusat = await getPusatKapal(db);
-  const isPeminta = user.role === "PEMINTA";
-  const stockKapalId = isPeminta ? (user.kapalId as string) : pusat.id;
+  const isPemohon = user.role === "PEMOHON";
+  const stockKapalId = isPemohon ? (user.kapalId as string) : pusat.id;
   const requestWhere: Prisma.GoodsRequestWhereInput = {
     nomor: { contains: q, mode: "insensitive" },
-    ...(isPeminta ? { kapalId: user.kapalId as string } : {}),
+    ...(isPemohon ? { kapalId: user.kapalId as string } : {}),
   };
-  // PEMINTA tidak mengquery surat masuk sama sekali (disembunyikan);
+  // PEMOHON tidak mengquery surat masuk sama sekali (disembunyikan);
   // jangan pakai filter id mustahil — Prisma menolak UUID tidak valid.
 
   const [itemResults, requestResults, receiptResults] = q
@@ -123,7 +123,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
             pengadaanStatus: true,
             createdAt: true,
             kapal: { select: { kode: true } },
-            peminta: { select: { nama: true, username: true } },
+            pemohon: { select: { nama: true, username: true } },
             items: {
               select: {
                 id: true,
@@ -139,7 +139,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
             },
           },
         }),
-        isPeminta
+        isPemohon
           ? Promise.resolve([])
           : db.goodsReceipt.findMany({
           where: {
@@ -359,7 +359,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
           </CardContent>
         </Card>
       ) : nothingFound ? (
-        <Alert variant="warning">
+        <Alert variant="warning" className="break-words">
           Tidak ditemukan dokumen atau barang untuk “{q}”.
         </Alert>
       ) : (
@@ -402,7 +402,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                   return (
                     <li
                       key={request.id}
-                      className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                      className="rounded-xl border border-slate-200 px-4 py-3 break-words dark:border-slate-800"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         {href ? (
@@ -427,8 +427,8 @@ async function PelacakanContent({ searchParams }: PageProps) {
                       </p>
                       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                         {formatWaktu(request.createdAt)}
-                        {!user.kapalId ? ` · ${request.kapal.kode}` : ""} · Peminta:{" "}
-                        {request.peminta.nama} ({request.peminta.username}) ·{" "}
+                        {!user.kapalId ? ` · ${request.kapal.kode}` : ""} · Pemohon:{" "}
+                        {request.pemohon.nama} ({request.pemohon.username}) ·{" "}
                         {request.items
                           .map((row) => {
                             const display = requestItemDisplay(row);
@@ -452,7 +452,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                 {receiptResults.map((receipt) => (
                   <li
                     key={receipt.id}
-                    className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                    className="rounded-xl border border-slate-200 px-4 py-3 break-words dark:border-slate-800"
                   >
                     {user.role === "GUDANG" ? (
                       <Link
@@ -498,7 +498,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                   return (
                     <li
                       key={item.id}
-                      className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                      className="rounded-xl border border-slate-200 px-4 py-3 break-words dark:border-slate-800"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-slate-900 dark:text-slate-50">

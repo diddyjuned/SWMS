@@ -60,7 +60,7 @@ async function PerluDitinjauContent({ searchParams }: PageProps) {
       ditinjauOleh: { select: { nama: true, username: true } },
       createdAt: true,
       kapal: { select: { kode: true } },
-      peminta: { select: { nama: true, username: true } },
+      pemohon: { select: { nama: true, username: true } },
       items: {
         select: {
           jumlahDikeluarkan: true,
@@ -105,10 +105,13 @@ async function PerluDitinjauContent({ searchParams }: PageProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nomor & Barang</TableHead>
-              <TableHead className="hidden md:table-cell">Alasan & Pelaksana</TableHead>
+              <TableHead>Nomor &amp; Barang</TableHead>
+              <TableHead className="hidden md:table-cell">Alasan &amp; Pelaksana</TableHead>
               <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
-              <TableHead className="text-right">Status Tinjauan</TableHead>
+              <TableHead className="text-right">
+                <span className="sm:hidden">Status</span>
+                <span className="hidden sm:inline">Status Tinjauan</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -118,7 +121,7 @@ async function PerluDitinjauContent({ searchParams }: PageProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/perlu-ditinjau/${record.id}`}
-                      className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      className="inline-flex min-h-11 items-center font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                     >
                       {record.nomor}
                     </Link>
@@ -130,7 +133,7 @@ async function PerluDitinjauContent({ searchParams }: PageProps) {
                       isEmergency={record.isEmergency}
                     />
                   </div>
-                  <p className="mt-1 text-sm text-foreground">
+                  <p className="mt-1 text-sm break-words text-foreground">
                     {record.items
                       .map(
                         (row) =>
@@ -138,23 +141,31 @@ async function PerluDitinjauContent({ searchParams }: PageProps) {
                       )
                       .join(", ")}
                   </p>
+                  <p className="mt-1 text-xs text-secondary sm:hidden dark:text-slate-400">
+                    {record.createdAt.toISOString().slice(0, 10)}
+                  </p>
+                  <p className="mt-1 text-xs break-words text-secondary md:hidden dark:text-slate-400">
+                    {record.alasanDarurat ? `Alasan: ${record.alasanDarurat} · ` : ""}
+                    Dicatat: {record.pemohon.nama} · Dipakai:{" "}
+                    {record.dipakaiOleh ?? "—"}
+                  </p>
                 </TableCell>
                 <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
-                  <p className="text-foreground">{record.alasanDarurat ?? "—"}</p>
+                  <p className="break-words text-foreground">{record.alasanDarurat ?? "—"}</p>
                   <p className="text-xs">
-                    Dicatat: {record.peminta.nama} · Dipakai:{" "}
+                    Dicatat: {record.pemohon.nama} · Dipakai:{" "}
                     {record.dipakaiOleh ?? "—"}
                   </p>
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap text-xs tabular-nums text-secondary sm:table-cell dark:text-slate-400">
                   {record.createdAt.toISOString().slice(0, 10)}
                 </TableCell>
-                <TableCell className="text-right whitespace-nowrap">
+                <TableCell className="text-right align-top">
                   <Badge variant={record.ditinjauPada ? "success" : "warning"}>
                     {record.ditinjauPada ? "Sudah ditinjau" : "Belum ditinjau"}
                   </Badge>
                   {record.ditinjauPada ? (
-                    <span className="mt-1 block text-xs text-secondary dark:text-slate-400">
+                    <span className="mt-1 block max-w-32 truncate text-xs text-secondary dark:text-slate-400">
                       {record.ditinjauOleh?.nama ?? "—"}
                     </span>
                   ) : null}

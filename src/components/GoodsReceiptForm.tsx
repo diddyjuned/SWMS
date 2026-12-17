@@ -255,7 +255,7 @@ export default function GoodsReceiptForm({
         />
       </div>
 
-      <fieldset className="flex flex-col gap-3 rounded-xl border border-slate-200 px-4 py-4 dark:border-slate-800">
+      <fieldset className="flex flex-col gap-3 rounded-xl border border-slate-200 px-3 py-4 sm:px-4 dark:border-slate-800">
         <legend className="px-1 font-semibold text-slate-900 dark:text-slate-50">
           Daftar item masuk
         </legend>
@@ -269,8 +269,8 @@ export default function GoodsReceiptForm({
           );
           return (
           <div key={index} className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1 basis-56">
+          <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+            <div className="col-span-2 min-w-0 sm:flex-1 sm:basis-56">
               <label htmlFor={`itemSearch-${index}`} className={labelClass}>
                 Cari barang {index + 1}
               </label>
@@ -312,12 +312,12 @@ export default function GoodsReceiptForm({
                     nama: draft.nama || (rowSearch[index] ?? ""),
                   }));
                 }}
-                className="mt-1 text-sm font-medium text-accent hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-left text-sm font-medium text-accent hover:underline"
               >
                 Belum ada di katalog? Buat master baru
               </button>
             </div>
-            <div className="w-24">
+            <div className="min-w-0 sm:w-24">
               <label htmlFor={`jumlah-${index}`} className={labelClass}>
                 Jumlah
               </label>
@@ -332,7 +332,7 @@ export default function GoodsReceiptForm({
                 className={inputClass}
               />
             </div>
-            <div className="w-36">
+            <div className="min-w-0 sm:w-36">
               <label htmlFor={`nomorBatch-${index}`} className={labelClass}>
                 No. batch (ops.)
               </label>
@@ -345,7 +345,7 @@ export default function GoodsReceiptForm({
                 className={inputClass}
               />
             </div>
-            <div className="w-40">
+            <div className="col-span-2 min-w-0 sm:w-40">
               <label htmlFor={`tanggalKedaluwarsa-${index}`} className={labelClass}>
                 Kedaluwarsa (ops.)
               </label>
@@ -360,7 +360,7 @@ export default function GoodsReceiptForm({
               type="button"
               onClick={() => removeRow(index)}
               disabled={rows.length === 1}
-              className="min-h-12 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              className="col-span-2 min-h-12 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 disabled:opacity-40 sm:col-span-1 dark:border-slate-700 dark:text-slate-200"
             >
               Hapus
             </button>

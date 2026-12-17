@@ -187,7 +187,7 @@ export default function ItemForm({
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Satuan" htmlFor="satuan" hint="Satuan baku agar barang yang sama tidak terbelah.">
           <Select
             id="satuan"
@@ -229,7 +229,7 @@ export default function ItemForm({
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Kode IMPA" htmlFor="kodeImpa" hint="6 digit untuk stores (opsional)">
           <Input
             id="kodeImpa"
@@ -281,7 +281,7 @@ export default function ItemForm({
         </div>
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Departemen" htmlFor="departemen" hint="Hanya filter tampilan katalog kapal — bukan batas izin order.">
           <Select
             id="departemen"

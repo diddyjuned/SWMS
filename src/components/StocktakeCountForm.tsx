@@ -167,8 +167,8 @@ export default function StocktakeCountForm({
         ))}
       </ul>
 
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" size="lg" loading={submitting} className="flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button type="submit" size="lg" loading={submitting} className="w-full sm:flex-1">
           Simpan Draft Hitungan
         </Button>
         <Button
@@ -177,7 +177,7 @@ export default function StocktakeCountForm({
           size="lg"
           disabled={submitting}
           onClick={() => void handleSubmitForReview()}
-          className="flex-1"
+          className="w-full sm:flex-1"
         >
           Ajukan untuk Ditinjau
         </Button>

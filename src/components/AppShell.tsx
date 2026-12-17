@@ -4,7 +4,6 @@ import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -30,7 +29,7 @@ import {
 } from "lucide-react";
 import type { Role } from "@/lib/auth";
 import { logoutAction } from "@/lib/auth/actions";
-import SyncStatusBar from "./SyncStatusBar";
+import TopbarMenus, { type TopbarNotification } from "./TopbarMenus";
 import { cn } from "./ui/utils";
 import { useFocusTrap } from "./ui/useFocusTrap";
 
@@ -42,7 +41,7 @@ export interface ShellUser {
   /** Kapal terikat pengguna; null = global "Semua Kapal". */
   kapalId?: string | null;
   kapalLabel?: string;
-  /** PEMINTA penanggung jawab kapal (Fase 4). */
+  /** PEMOHON penanggung jawab kapal (Fase 4). */
   isKoordinator?: boolean;
 }
 
@@ -59,7 +58,7 @@ const GANTI_SANDI_MENU: MenuItem = {
 };
 
 const MENUS: Record<Role, MenuItem[]> = {
-  PEMINTA: [
+  PEMOHON: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/permintaan", label: "Order Saya", icon: ClipboardList },
     { href: "/usulan", label: "Usulan", icon: ClipboardCheck },
@@ -126,7 +125,7 @@ const KRU_BOTTOM: MenuItem[] = [
  */
 function menusForUser(user: ShellUser): MenuItem[] {
   const menus = MENUS[user.role];
-  if (user.role !== "PEMINTA") return menus;
+  if (user.role !== "PEMOHON") return menus;
   return menus.flatMap((item) => {
     if (item.href === "/permintaan/tambah") {
       return user.isKoordinator ? [item] : [];
@@ -172,7 +171,7 @@ const BREADCRUMB_LABELS: Record<string, string> = {
   admin: "Admin",
   kapal: "Kapal",
   pengguna: "Pengguna",
-  peminta: "Beranda Peminta",
+  pemohon: "Beranda Pemohon",
   gudang: "Beranda Gudang",
   approver: "Beranda Approver",
   tambah: "Tambah",
@@ -180,7 +179,7 @@ const BREADCRUMB_LABELS: Record<string, string> = {
 };
 
 const ROLE_LABELS: Record<Role, string> = {
-  PEMINTA: "Peminta",
+  PEMOHON: "Pemohon",
   GUDANG: "Gudang",
   APPROVER: "Approver",
   ADMIN: "Admin",
@@ -260,15 +259,19 @@ function Breadcrumb() {
   );
 }
 
+const NO_NOTIFICATIONS: TopbarNotification[] = [];
+
 export interface AppShellProps {
   user: ShellUser | null;
   unreadCount?: number;
+  notifications?: TopbarNotification[];
   children: ReactNode;
 }
 
 export default function AppShell({
   user,
   unreadCount = 0,
+  notifications = NO_NOTIFICATIONS,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -288,7 +291,7 @@ export default function AppShell({
 
   const menus = menusForUser(user);
   const bottomItems =
-    user.role === "PEMINTA"
+    user.role === "PEMOHON"
       ? user.isKoordinator
         ? KOORDINATOR_BOTTOM
         : KRU_BOTTOM
@@ -427,44 +430,16 @@ export default function AppShell({
               <Breadcrumb />
             </div>
 
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-              <SyncStatusBar userId={user.id} />
-
-              <Link
-                href="/notifikasi"
-                aria-label={
-                  unreadCount > 0
-                    ? `Notifikasi, ${unreadCount} belum dibaca`
-                    : "Notifikasi"
-                }
-                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-slate-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <Bell className="h-5 w-5" aria-hidden="true" />
-                {unreadCount > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-1 right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white ring-2 ring-surface"
-                  >
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                ) : null}
-              </Link>
-
-              <div className="hidden items-center gap-2 border-l border-border pl-3 lg:flex">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {initials}
-                </span>
-                <div className="leading-tight">
-                  <p className="text-xs font-semibold text-foreground">
-                    {user.nama}
-                  </p>
-                  <p className="text-[11px] text-secondary dark:text-slate-400">
-                    {ROLE_LABELS[user.role]}
-                    {user.kapalLabel ? ` · ${user.kapalLabel}` : ""}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <TopbarMenus
+              userId={user.id}
+              userName={user.nama}
+              username={user.username}
+              roleLabel={ROLE_LABELS[user.role]}
+              kapalLabel={user.kapalLabel ?? "Semua Kapal"}
+              initials={initials}
+              unreadCount={unreadCount}
+              notifications={notifications}
+            />
           </div>
         </header>
 

@@ -24,7 +24,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function TambahBarangMasukPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <TambahBarangMasukContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -77,7 +77,7 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
       <div>
         <Link
           href="/barang-masuk"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Riwayat Barang Masuk

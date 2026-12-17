@@ -27,7 +27,7 @@ describe("buildRequestTimeline", () => {
           action: "REQUEST_CREATED",
           createdAt: new Date("2026-12-12T01:00:00Z"),
           metadata: null,
-          user: { nama: "Peminta Satu" },
+          user: { nama: "Pemohon Satu" },
         },
         {
           id: "2",
@@ -55,12 +55,12 @@ describe("buildRequestTimeline", () => {
           action: "REQUEST_RECEIPT_CONFIRMED",
           createdAt: new Date("2026-12-12T05:00:00Z"),
           metadata: null,
-          user: { nama: "Peminta Satu" },
+          user: { nama: "Pemohon Satu" },
         },
       ],
       {
         createdAt: new Date("2026-12-12T01:00:00Z"),
-        pemintaNama: "Peminta Satu",
+        pemohonNama: "Pemohon Satu",
       },
     );
 
@@ -69,7 +69,7 @@ describe("buildRequestTimeline", () => {
       "Dicek gudang — Perlu Pengadaan",
       "Disetujui approver",
       "Barang dikeluarkan gudang",
-      "Diterima peminta",
+      "Diterima pemohon",
     ]);
     expect(events[1].detail).toBe("Stok kurang");
   });
@@ -105,7 +105,7 @@ describe("buildRequestTimeline", () => {
       ],
       {
         createdAt: new Date("2026-12-14T01:00:00Z"),
-        pemintaNama: "Koordinator",
+        pemohonNama: "Koordinator",
       },
     );
 
@@ -120,7 +120,7 @@ describe("buildRequestTimeline", () => {
   test("tanpa audit log memakai event diajukan sebagai fallback", () => {
     const events = buildRequestTimeline([], {
       createdAt: new Date("2026-12-12T01:00:00Z"),
-      pemintaNama: "Peminta Satu",
+      pemohonNama: "Pemohon Satu",
     });
 
     expect(events).toHaveLength(1);

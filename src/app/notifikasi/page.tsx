@@ -72,15 +72,15 @@ async function NotifikasiContent() {
               {notifications.map((notification) => (
                 <div
                   key={notification.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors ${
+                  className={`flex flex-col gap-2.5 px-4 py-4 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-5 ${
                     notification.dibaca
                       ? "bg-surface"
                       : "bg-teal-50/50 dark:bg-teal-950/30"
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 sm:flex-1">
                     <p
-                      className={`text-sm ${
+                      className={`text-sm break-words ${
                         notification.dibaca
                           ? "text-secondary dark:text-slate-300"
                           : "font-medium text-foreground"

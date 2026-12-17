@@ -12,7 +12,7 @@ describe("token sesi", () => {
   });
 
   test("token yang diubah isinya ditolak", () => {
-    const token = createSessionToken({ userId: "user-1", role: "PEMINTA" });
+    const token = createSessionToken({ userId: "user-1", role: "PEMOHON" });
     const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
 
     expect(verifySessionToken(tampered)).toBeNull();

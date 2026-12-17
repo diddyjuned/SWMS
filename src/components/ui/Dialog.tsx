@@ -37,7 +37,7 @@ export default function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onOpenChange(false);
@@ -52,11 +52,11 @@ export default function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-surface p-6 text-foreground shadow-popover",
+          "flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border bg-surface px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground shadow-popover sm:max-h-[85dvh] sm:rounded-xl sm:px-6 sm:pt-6 sm:pb-6",
           className,
         )}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex shrink-0 items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-lg font-semibold">
               {title}
@@ -77,9 +77,15 @@ export default function Dialog({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
-        {children ? <div className="mt-4">{children}</div> : null}
+        {children ? (
+          <div className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {children}
+          </div>
+        ) : null}
         {footer ? (
-          <div className="mt-6 flex flex-wrap justify-end gap-3">{footer}</div>
+          <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-3 border-t border-border pt-4">
+            {footer}
+          </div>
         ) : null}
       </div>
     </div>

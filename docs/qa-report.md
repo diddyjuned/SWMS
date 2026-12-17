@@ -60,10 +60,10 @@ Script sementara terhadap server dev (dibersihkan setelah jalan), hasil 9/9:
 - Tanpa sesi: `POST /api/sync` → 401 dengan hasil per-operasi `AUTH_REQUIRED`.
 - Token sesi yang diubah dan yang kedaluwarsa: `GET /api/offline-data` → 401.
 - Payload dengan `user_id`/`role` palsu diabaikan — request tetap tercatat atas nama akun sesi (pemalsuan identitas tidak berpengaruh).
-- Pull offline-data peminta2 tidak memuat request peminta1.
+- Pull offline-data pemohon2 tidak memuat request pemohon1.
 - Konfirmasi penerimaan milik orang lain → CONFLICT “bukan milik Anda”.
 - Payload tidak valid → CONFLICT berpesan jelas (bukan HTTP 500); envelope tidak valid → HTTP 400.
-- PEMINTA menjalankan `REQUEST_ISSUE` → CONFLICT role.
+- PEMOHON menjalankan `REQUEST_ISSUE` → CONFLICT role.
 
 Cookie sesi terverifikasi dari kode: `httpOnly`, `SameSite=Lax`, `Secure` di production, `Max-Age` 7 hari, signature HMAC + cek expiry, dan DAL memeriksa akun aktif/role dari database pada setiap request terproteksi. File `.env` tidak terlacak git (`git ls-files .env` kosong) dan pencarian di `src/`/`docs/` tidak menemukan kredensial tertanam. Upload foto dibatasi MIME + magic bytes + ukuran (unit test), nama objek adalah UUID acak di bucket `goods-receipts`.
 

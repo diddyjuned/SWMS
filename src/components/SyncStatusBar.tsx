@@ -160,12 +160,23 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
   const authExpired = state.lastError?.includes("Sesi berakhir") ?? false;
   const hasProblems = state.failed > 0 || state.conflict > 0;
   const needsBanner = authExpired || hasProblems || !state.online || state.pending > 0;
+  const statusLabel = state.syncing
+    ? "Menyinkronkan…"
+    : authExpired
+      ? "Sesi berakhir"
+      : !state.online
+        ? "Offline"
+        : hasProblems
+          ? `${state.failed + state.conflict} konflik/gagal`
+          : state.pending > 0
+            ? `${state.pending} antrean`
+            : "Online";
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       {/* Compact inline status pill (selalu terlihat di topbar) */}
       <div
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors sm:gap-2 sm:px-2.5 ${
+        className={`inline-flex min-w-0 items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors sm:gap-2 sm:px-2.5 ${
           authExpired || hasProblems
             ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
             : !state.online
@@ -183,23 +194,16 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
         ) : (
           <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span className="whitespace-nowrap">
-          {state.syncing
-            ? "Menyinkronkan…"
-            : authExpired
-              ? "Sesi berakhir"
-              : !state.online
-                ? "Offline"
-                : hasProblems
-                  ? `${state.failed + state.conflict} konflik/gagal`
-                  : state.pending > 0
-                    ? `${state.pending} antrean`
-                    : "Online"}
+        {/* Label disembunyikan di layar sangat sempit (<360px); status tetap
+            terbaca lewat ikon + aria-label, dan Detail muncul di >=sm. */}
+        <span className="hidden max-w-24 truncate whitespace-nowrap xs:inline">
+          {statusLabel}
         </span>
+        <span className="sr-only xs:hidden">{statusLabel}</span>
         {needsBanner && (hasProblems || state.pending > 0) ? (
           <Link
             href="/sinkronisasi"
-            className="-my-2.5 inline-flex min-h-11 items-center underline decoration-current/60 underline-offset-2 hover:opacity-80"
+            className="-my-2.5 hidden min-h-11 items-center underline decoration-current/60 underline-offset-2 hover:opacity-80 sm:inline-flex"
           >
             Detail
           </Link>

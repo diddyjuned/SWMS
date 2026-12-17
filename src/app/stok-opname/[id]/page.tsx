@@ -73,7 +73,7 @@ function differenceBadge(difference: number | null, needsRecount: boolean) {
 
 export default function DetailStokOpnamePage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <DetailStokOpnameContent
         params={props.params}
         searchParams={props.searchParams}
@@ -138,7 +138,7 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
   }
 
   const isOwnerGudang =
-    (user.role === "GUDANG" || user.role === "PEMINTA") &&
+    (user.role === "GUDANG" || user.role === "PEMOHON") &&
     session.creator.id === user.id;
   const isAdmin = user.role === "ADMIN";
   const isApprover = user.role === "APPROVER";
@@ -216,16 +216,16 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
     (session.status === "DRAFT" || session.status === "COUNTING");
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <div>
         <Link
           href="/stok-opname"
-          className="text-sm font-medium text-secondary hover:underline dark:text-slate-300"
+          className="-ml-1 inline-flex min-h-11 items-center px-1 text-sm font-medium text-secondary hover:underline dark:text-slate-300"
         >
           ← Stok Opname
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold break-all text-slate-900 dark:text-slate-50">
             {session.nomor}
           </h1>
           <Badge variant={STATUS_VARIANTS[session.status]}>
@@ -235,7 +235,7 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
             <Badge variant="purple">{`${recountCount} perlu hitung ulang`}</Badge>
           ) : null}
         </div>
-        <p className="text-sm text-secondary dark:text-slate-400">
+        <p className="text-sm break-words text-secondary dark:text-slate-400">
           Dibuat {session.creator.nama} ({session.creator.username}) ·{" "}
           {formatWaktu(session.createdAt)} ·{" "}
           {session.location
@@ -277,50 +277,110 @@ async function DetailStokOpnameContent({ params, searchParams }: PageProps) {
         <h2 id="ringkasan-opname" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
           Ringkasan Selisih
         </h2>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Barang</TableHead>
-              <TableHead>Lokasi</TableHead>
-              <TableHead>Stok sistem</TableHead>
-              <TableHead>Jumlah fisik</TableHead>
-              <TableHead>Selisih</TableHead>
-              <TableHead>Catatan</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {session.items.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell>
-                  <span className="font-medium text-foreground">
+        {/* Mobile: kartu ringkasan per barang */}
+        <ul className="flex flex-col gap-3 md:hidden">
+          {session.items.map((item) => (
+            <li
+              key={item.id}
+              className="rounded-xl border border-border bg-surface p-4 shadow-card"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium break-words text-foreground">
                     {item.item.nama}
-                  </span>
-                  <span className="block text-xs">{item.item.kode}</span>
-                </TableCell>
-                <TableCell>
-                  <ItemLocation location={item.item.location} prefix="" />
-                </TableCell>
-                <TableCell>
-                  {item.systemQtySnapshot} {item.item.satuan}
-                </TableCell>
-                <TableCell>
-                  {item.countedQty === null
-                    ? "Belum dihitung"
-                    : `${item.countedQty} ${item.item.satuan}`}
-                </TableCell>
-                <TableCell>
-                  {differenceBadge(item.difference, item.needsRecount)}
-                </TableCell>
-                <TableCell>
-                  {item.countNotes ??
-                    (item.countedBy
-                      ? `oleh ${item.countedBy.nama}`
-                      : "-")}
-                </TableCell>
+                  </p>
+                  <p className="font-mono text-xs text-secondary dark:text-slate-400">
+                    {item.item.kode}
+                  </p>
+                </div>
+                {differenceBadge(item.difference, item.needsRecount)}
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                <div>
+                  <dt className="text-secondary dark:text-slate-400">
+                    Stok sistem
+                  </dt>
+                  <dd className="font-medium tabular-nums text-foreground">
+                    {item.systemQtySnapshot} {item.item.satuan}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-secondary dark:text-slate-400">
+                    Jumlah fisik
+                  </dt>
+                  <dd className="font-medium tabular-nums text-foreground">
+                    {item.countedQty === null
+                      ? "Belum dihitung"
+                      : `${item.countedQty} ${item.item.satuan}`}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-secondary dark:text-slate-400">Lokasi</dt>
+                  <dd className="text-foreground">
+                    <ItemLocation location={item.item.location} prefix="" />
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-secondary dark:text-slate-400">
+                    Catatan
+                  </dt>
+                  <dd className="break-words text-foreground">
+                    {item.countNotes ??
+                      (item.countedBy ? `oleh ${item.countedBy.nama}` : "-")}
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+
+        {/* Desktop: tabel lengkap */}
+        <div className="hidden md:block">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[24%]">Barang</TableHead>
+                <TableHead className="w-[16%]">Lokasi</TableHead>
+                <TableHead className="w-[11%]">Stok sistem</TableHead>
+                <TableHead className="w-[12%]">Jumlah fisik</TableHead>
+                <TableHead className="w-[15%]">Selisih</TableHead>
+                <TableHead className="w-[22%]">Catatan</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {session.items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="break-words">
+                    <span className="font-medium text-foreground">
+                      {item.item.nama}
+                    </span>
+                    <span className="block text-xs">{item.item.kode}</span>
+                  </TableCell>
+                  <TableCell>
+                    <ItemLocation location={item.item.location} prefix="" />
+                  </TableCell>
+                  <TableCell>
+                    {item.systemQtySnapshot} {item.item.satuan}
+                  </TableCell>
+                  <TableCell>
+                    {item.countedQty === null
+                      ? "Belum dihitung"
+                      : `${item.countedQty} ${item.item.satuan}`}
+                  </TableCell>
+                  <TableCell>
+                    {differenceBadge(item.difference, item.needsRecount)}
+                  </TableCell>
+                  <TableCell className="break-words">
+                    {item.countNotes ??
+                      (item.countedBy
+                        ? `oleh ${item.countedBy.nama}`
+                        : "-")}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </section>
 
       {canCount ? (

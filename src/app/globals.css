@@ -75,3 +75,9 @@ body {
   background: var(--color-accent);
   color: var(--color-accent-foreground);
 }
+
+/*
+ * Catatan pengembangan: Tailwind v4 memindai seluruh src/ secara otomatis.
+ * Bila kelas utilitas baru belum terbaca saat `npm run dev`, restart dev
+ * server — cache loader CSS Turbopack dapat menahan hasil pindai lama.
+ */

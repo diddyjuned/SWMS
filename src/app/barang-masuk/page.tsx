@@ -79,7 +79,7 @@ async function BarangMasukContent() {
               action={
                 <Link
                   href="/barang-masuk/tambah"
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Input Barang Masuk
@@ -92,7 +92,10 @@ async function BarangMasukContent() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nomor Surat & Pengirim</TableHead>
+              <TableHead>
+                <span className="sm:hidden">Surat</span>
+                <span className="hidden sm:inline">Nomor Surat &amp; Pengirim</span>
+              </TableHead>
               <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
               <TableHead className="hidden md:table-cell">Dicatat Oleh</TableHead>
               <TableHead className="text-right">Jumlah</TableHead>
@@ -110,7 +113,7 @@ async function BarangMasukContent() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/barang-masuk/${receipt.id}`}
-                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                        className="font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                       >
                         {receipt.nomorSurat}
                       </Link>
@@ -121,8 +124,12 @@ async function BarangMasukContent() {
                         </Badge>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+                    <p className="mt-0.5 text-sm break-words text-secondary dark:text-slate-400">
                       Pengirim: {receipt.pengirim}
+                    </p>
+                    <p className="mt-0.5 text-xs text-secondary sm:hidden dark:text-slate-400">
+                      {receipt.tanggal.toISOString().slice(0, 10)} ·{" "}
+                      {receipt.creator.nama}
                     </p>
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap text-xs tabular-nums text-secondary sm:table-cell dark:text-slate-400">
@@ -131,11 +138,11 @@ async function BarangMasukContent() {
                   <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
                     {receipt.creator.nama}
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    <span className="font-semibold tabular-nums text-foreground">
+                  <TableCell className="text-right">
+                    <span className="font-semibold whitespace-nowrap tabular-nums text-foreground">
                       {receipt.items.length} jenis
                     </span>
-                    <span className="block text-xs tabular-nums text-secondary dark:text-slate-400">
+                    <span className="block text-xs whitespace-nowrap tabular-nums text-secondary dark:text-slate-400">
                       total {totalQty} unit
                     </span>
                   </TableCell>

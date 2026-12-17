@@ -180,17 +180,18 @@ export function ReturnToolButton({
   }
 
   return (
-    <span className="flex flex-col items-end gap-1">
+    <span className="flex w-full flex-col items-stretch gap-1 sm:w-auto sm:items-end">
       <button
         type="button"
         onClick={handleClick}
         disabled={submitting}
-        className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground hover:bg-slate-50 disabled:opacity-40 dark:hover:bg-slate-800"
+        aria-label={`Kembalikan ${itemLabel}`}
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-surface px-3 text-sm font-medium whitespace-nowrap text-foreground hover:bg-slate-50 disabled:opacity-40 sm:w-auto dark:hover:bg-slate-800"
       >
-        {submitting ? "Menyimpan…" : `Kembalikan ${itemLabel}`}
+        {submitting ? "Menyimpan…" : "Kembalikan"}
       </button>
       {message ? (
-        <span className="max-w-56 text-right text-xs text-secondary dark:text-slate-400">
+        <span className="text-left text-xs text-secondary sm:max-w-56 sm:text-right dark:text-slate-400">
           {message}
         </span>
       ) : null}

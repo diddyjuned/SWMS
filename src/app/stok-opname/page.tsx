@@ -54,7 +54,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
 
   const kapalScope = user.kapalId ? { kapalId: user.kapalId } : {};
   const where: Prisma.StocktakeSessionWhereInput =
-    user.role === "GUDANG" || user.role === "PEMINTA"
+    user.role === "GUDANG" || user.role === "PEMOHON"
       ? { createdBy: user.id, ...kapalScope }
       : user.role === "APPROVER"
         ? {
@@ -93,7 +93,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
           </p>
         </div>
         {user.role === "GUDANG" ||
-        (user.role === "PEMINTA" && user.isKoordinator) ? (
+        (user.role === "PEMOHON" && user.isKoordinator) ? (
           <Link
             href="/stok-opname/tambah"
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
@@ -117,7 +117,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
               icon={ListChecks}
               title="Belum ada sesi stok opname"
               description={
-                user.role === "GUDANG" || user.role === "PEMINTA"
+                user.role === "GUDANG" || user.role === "PEMOHON"
                   ? "Buat sesi baru untuk mulai menghitung barang fisik (rak pusat / seluruh stok kapal)."
                   : "Belum ada sesi yang menunggu atau sudah diputuskan."
               }
@@ -128,7 +128,10 @@ async function StokOpnameContent({ searchParams }: PageProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nomor Sesi & Lokasi</TableHead>
+              <TableHead>
+                <span className="sm:hidden">Sesi &amp; Lokasi</span>
+                <span className="hidden sm:inline">Nomor Sesi &amp; Lokasi</span>
+              </TableHead>
               <TableHead className="hidden md:table-cell">Pelaksana</TableHead>
               <TableHead className="hidden sm:table-cell">Progres</TableHead>
               <TableHead className="text-right">Status</TableHead>
@@ -148,7 +151,7 @@ async function StokOpnameContent({ searchParams }: PageProps) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/stok-opname/${session.id}`}
-                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                        className="font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                       >
                         {session.nomor}
                       </Link>
@@ -156,10 +159,17 @@ async function StokOpnameContent({ searchParams }: PageProps) {
                         <Badge variant="outline">{session.kapal.kode}</Badge>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
+                    <p className="mt-0.5 text-sm break-words text-secondary dark:text-slate-400">
                       {session.location
                         ? `${session.location.kode} (${session.location.nama})`
                         : "Seluruh lokasi"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-secondary md:hidden dark:text-slate-400">
+                      <span className="sm:hidden">
+                        {countedCount}/{session.items.length} barang ·{" "}
+                      </span>
+                      {session.creator.nama} ·{" "}
+                      {session.createdAt.toISOString().slice(0, 10)}
                     </p>
                   </TableCell>
                   <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">

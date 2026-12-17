@@ -114,13 +114,13 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         <div>
           <Link
             href="/barang"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+            className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Daftar Barang
           </Link>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold break-words tracking-tight text-foreground">
               {item.nama}
             </h1>
             {!item.aktif ? <Badge variant="secondary">Nonaktif</Badge> : null}
@@ -138,14 +138,14 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/barang/${item.id}/edit`}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Ubah Barang
           </Link>
           <a
             href={`/api/ekspor-mutasi?itemId=${item.id}`}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             Ekspor CSV

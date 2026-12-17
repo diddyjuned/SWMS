@@ -101,9 +101,9 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
   const successMessage =
     sukses === "disetujui"
-      ? "Permintaan berhasil disetujui. Peminta dan gudang telah diberi notifikasi."
+      ? "Permintaan berhasil disetujui. Pemohon dan gudang telah diberi notifikasi."
       : sukses === "ditolak"
-        ? "Permintaan berhasil ditolak. Peminta dan gudang telah diberi notifikasi."
+        ? "Permintaan berhasil ditolak. Pemohon dan gudang telah diberi notifikasi."
         : undefined;
 
   return (
@@ -111,13 +111,13 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
       <div>
         <Link
           href="/persetujuan"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Menunggu Persetujuan
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <h1 className="font-mono text-2xl font-bold break-all tracking-tight text-foreground">
             {request.nomor}
           </h1>
           <RequestStatusBadge
@@ -127,12 +127,12 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
             pengadaanStatus={request.pengadaanStatus}
           />
         </div>
-        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
-          Peminta: <strong className="text-foreground">{request.peminta.nama}</strong> ({request.peminta.username}) ·{" "}
+        <p className="mt-1 text-sm break-words text-secondary dark:text-slate-400">
+          Pemohon: <strong className="text-foreground">{request.pemohon.nama}</strong> ({request.pemohon.username}) ·{" "}
           {request.createdAt.toISOString().slice(0, 10)}
           {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
-        <p className="mt-1 text-sm text-foreground">
+        <p className="mt-1 text-sm break-words text-foreground">
           Keperluan: {request.keperluan}
         </p>
       </div>

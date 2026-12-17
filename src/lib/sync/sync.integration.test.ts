@@ -47,9 +47,9 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     isKoordinator?: boolean;
     departemen?: string | null;
   };
-  let pemintaA1!: QaUser;
-  let pemintaA2!: QaUser;
-  let pemintaB!: QaUser;
+  let pemohonA1!: QaUser;
+  let pemohonA2!: QaUser;
+  let pemohonB!: QaUser;
   let gudangPusat!: QaUser;
   let approver!: QaUser;
   let approverBound!: QaUser;
@@ -131,7 +131,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     const mkUser = async (
       username: string,
       nama: string,
-      role: "PEMINTA" | "GUDANG" | "APPROVER" | "ADMIN",
+      role: "PEMOHON" | "GUDANG" | "APPROVER" | "ADMIN",
       kapalId: string | null,
       opts: { isKoordinator?: boolean; departemen?: string | null } = {},
     ) =>
@@ -157,9 +157,9 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         },
       });
 
-    pemintaA1 = (await mkUser(`qa9pa1_${suffix}`, "QA Koordinator A1", "PEMINTA", kapalAId, { isKoordinator: true })) as QaUser;
-    pemintaA2 = (await mkUser(`qa9pa2_${suffix}`, "QA Kru A2", "PEMINTA", kapalAId, { departemen: "ENGINE" })) as QaUser;
-    pemintaB = (await mkUser(`qa9pb_${suffix}`, "QA Koordinator B", "PEMINTA", kapalBId, { isKoordinator: true })) as QaUser;
+    pemohonA1 = (await mkUser(`qa9pa1_${suffix}`, "QA Koordinator A1", "PEMOHON", kapalAId, { isKoordinator: true })) as QaUser;
+    pemohonA2 = (await mkUser(`qa9pa2_${suffix}`, "QA Kru A2", "PEMOHON", kapalAId, { departemen: "ENGINE" })) as QaUser;
+    pemohonB = (await mkUser(`qa9pb_${suffix}`, "QA Koordinator B", "PEMOHON", kapalBId, { isKoordinator: true })) as QaUser;
     gudangPusat = (await mkUser(`qa9gp_${suffix}`, "QA Gudang Pusat", "GUDANG", pusatId)) as QaUser;
     approver = (await mkUser(`qa9ap_${suffix}`, "QA Approver Kantor", "APPROVER", null)) as QaUser;
     approverBound = (await mkUser(`qa9ao_${suffix}`, "QA Approver Terikat", "APPROVER", kapalAId)) as QaUser;
@@ -258,7 +258,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
   test("role map operasi sesuai kewenangan Model B", () => {
     expect(handlers.OPERATION_ROLES.REQUEST_APPROVE).toEqual(["APPROVER"]);
     expect(handlers.OPERATION_ROLES.REQUEST_ISSUE).toEqual(["GUDANG"]);
-    expect(handlers.OPERATION_ROLES.REQUEST_CREATE).toEqual(["PEMINTA"]);
+    expect(handlers.OPERATION_ROLES.REQUEST_CREATE).toEqual(["PEMOHON"]);
     expect(handlers.OPERATION_ROLES.USER_CREATE).toEqual(["ADMIN"]);
     expect(handlers.OPERATION_ROLES.KAPAL_CREATE).toEqual(["ADMIN"]);
     expect(handlers.OPERATION_ROLES.ITEM_CREATE).toEqual([
@@ -267,14 +267,14 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     ]);
     expect(handlers.OPERATION_ROLES.STOCKTAKE_POST).toEqual([
       "GUDANG",
-      "PEMINTA",
+      "PEMOHON",
     ]);
-    expect(handlers.OPERATION_ROLES.TOOL_LOAN_CREATE).toEqual(["PEMINTA"]);
-    expect(handlers.OPERATION_ROLES.TOOL_LOAN_RETURN).toEqual(["PEMINTA"]);
-    expect(handlers.OPERATION_ROLES.STOCK_TRANSFER).toEqual(["PEMINTA"]);
+    expect(handlers.OPERATION_ROLES.TOOL_LOAN_CREATE).toEqual(["PEMOHON"]);
+    expect(handlers.OPERATION_ROLES.TOOL_LOAN_RETURN).toEqual(["PEMOHON"]);
+    expect(handlers.OPERATION_ROLES.STOCK_TRANSFER).toEqual(["PEMOHON"]);
     expect(handlers.OPERATION_ROLES.STOCKTAKE_CREATE).toEqual([
       "GUDANG",
-      "PEMINTA",
+      "PEMOHON",
     ]);
   });
 
@@ -311,7 +311,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         nama_mesin: "Main Engine No. 1",
         items: [{ item_id: itemId, jumlah: 2 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(create.status).toBe("SUCCESS");
     trackRequest(create);
@@ -376,7 +376,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     // Fase 4: kru bukan koordinator tidak boleh konfirmasi terima.
     const kruConfirm = await runOp(
       makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: create.entity_id }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(kruConfirm.status).toBe("CONFLICT");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore);
@@ -385,7 +385,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     const confirmOp = makeOp("REQUEST_CONFIRM_RECEIPT", {
       request_id: create.entity_id,
     });
-    const confirmed = await runOp(confirmOp, pemintaA1);
+    const confirmed = await runOp(confirmOp, pemohonA1);
     expect(confirmed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
     expect(await stockLib.getStock(itemId, pusatId)).toBe(pusatBefore - 2);
@@ -394,7 +394,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       select: { status: true, diterimaPada: true, diterimaOlehId: true },
     });
     expect(afterReceive?.status).toBe("SELESAI");
-    expect(afterReceive?.diterimaOlehId).toBe(pemintaA1.id);
+    expect(afterReceive?.diterimaOlehId).toBe(pemohonA1.id);
     expect(afterReceive?.diterimaPada).not.toBeNull();
     expect(
       await db.stockMovement.count({
@@ -405,13 +405,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     // Konfirmasi kedua (operasi baru) ditolak tanpa MASUK ganda.
     const confirmAgain = await runOp(
       makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: create.entity_id }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(confirmAgain.status).toBe("CONFLICT");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
 
     // Replay operasi konfirmasi yang sama persis: hasil registry, tanpa ganda.
-    const replayed = await runOp(confirmOp, pemintaA1);
+    const replayed = await runOp(confirmOp, pemohonA1);
     expect(replayed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
 
@@ -435,7 +435,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Suku cadang perlu pesan QA9",
         items: [{ item_id: itemId, jumlah: 1 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(req.status).toBe("SUCCESS");
     trackRequest(req);
@@ -497,7 +497,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Order besar QA9",
         items: [{ item_id: itemId, jumlah: 9999 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(req.status).toBe("SUCCESS");
     trackRequest(req);
@@ -556,7 +556,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Keperluan QA kapal B",
         items: [{ item_id: itemId, jumlah: 1 }],
       }),
-      pemintaB,
+      pemohonB,
     );
     expect(reqB.status).toBe("SUCCESS");
     trackRequest(reqB);
@@ -599,7 +599,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: reqB.entity_id }),
-          pemintaB,
+          pemohonB,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -612,7 +612,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Isolasi konfirmasi QA9",
         items: [{ item_id: itemId, jumlah: 1 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(reqA.status).toBe("SUCCESS");
     trackRequest(reqA);
@@ -654,7 +654,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
 
     const crossConfirm = await runOp(
       makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: reqA.entity_id }),
-      pemintaB,
+      pemohonB,
     );
     expect(crossConfirm.status).toBe("CONFLICT");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(stockA0);
@@ -663,7 +663,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: reqA.entity_id }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -683,7 +683,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         nama_mesin: "Main Engine No. 1",
         dipakai_oleh: "Masinis Jaga QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(consumed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(stockA0 - 1);
@@ -709,12 +709,12 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Coba melebihi stok QA9",
         dipakai_oleh: "Masinis Jaga QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(over.status).toBe("CONFLICT");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(stockA0 - 1);
 
-    // Gudang pusat bukan pemakai kapal: handler menolak role selain PEMINTA.
+    // Gudang pusat bukan pemakai kapal: handler menolak role selain PEMOHON.
     const wrongRole = await runOp(
       makeOp("VESSEL_CONSUME", {
         item_id: itemId,
@@ -735,7 +735,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           keperluan: "Pemakaian QA kapal B",
           dipakai_oleh: "Kru B QA9",
         }),
-        pemintaB,
+        pemohonB,
       );
       expect(consumedB.status).toBe("SUCCESS");
       expect(await stockLib.getStock(itemId, kapalBId)).toBe(stockB0 - 1);
@@ -743,40 +743,40 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     }
   });
 
-  test("USER_CREATE Model B: peminta kapal operasional, gudang hanya pusat, approver/admin hanya global", async () => {
+  test("USER_CREATE Model B: pemohon kapal operasional, gudang hanya pusat, approver/admin hanya global", async () => {
     const base = { nama: "QA User Baru", password: "qa-pass-123" };
 
-    const pemintaNoKapal = await runOp(
+    const pemohonNoKapal = await runOp(
       makeOp("USER_CREATE", {
         ...base,
         username: `qa9un1_${suffix}`,
-        role: "PEMINTA",
+        role: "PEMOHON",
       }),
       admin,
     );
-    expect(pemintaNoKapal.status).toBe("CONFLICT");
+    expect(pemohonNoKapal.status).toBe("CONFLICT");
 
-    const pemintaPusat = await runOp(
+    const pemohonPusat = await runOp(
       makeOp("USER_CREATE", {
         ...base,
         username: `qa9un2_${suffix}`,
-        role: "PEMINTA",
+        role: "PEMOHON",
         kapalId: pusatId,
       }),
       admin,
     );
-    expect(pemintaPusat.status).toBe("CONFLICT");
+    expect(pemohonPusat.status).toBe("CONFLICT");
 
-    const pemintaOk = await runOp(
+    const pemohonOk = await runOp(
       makeOp("USER_CREATE", {
         ...base,
         username: `qa9un3_${suffix}`,
-        role: "PEMINTA",
+        role: "PEMOHON",
         kapalId: kapalAId,
       }),
       admin,
     );
-    expect(pemintaOk.status).toBe("SUCCESS");
+    expect(pemohonOk.status).toBe("SUCCESS");
 
     const gudangKapal = await runOp(
       makeOp("USER_CREATE", {
@@ -1041,7 +1041,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           tipe: "MASUK",
           jumlah: stokKapalA,
           refType: "TEST-SEED",
-          userId: pemintaA1.id,
+          userId: pemohonA1.id,
           clientUuid: randomUUID(),
         },
       });
@@ -1057,7 +1057,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Pengiriman bertahap QA9",
         items: [{ item_id: partialItemId, jumlah: 10 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(create.status).toBe("SUCCESS");
     trackRequest(create);
@@ -1146,7 +1146,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         request_id: requestId,
         items: [{ item_id: partialItemId, jumlah_diterima: 3 }],
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(kruRecv.status).toBe("CONFLICT");
 
@@ -1156,7 +1156,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         request_id: requestId,
         items: [{ item_id: partialItemId, jumlah_diterima: 3 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(recv1.status).toBe("SUCCESS");
     expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(3);
@@ -1178,7 +1178,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         request_id: requestId,
         items: [{ item_id: partialItemId, jumlah_diterima: 8 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(overRecv.status).toBe("CONFLICT");
     expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(3);
@@ -1190,7 +1190,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         items: [{ item_id: partialItemId, jumlah_diterima: 5 }],
         selesaikan_dengan_selisih: true,
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(recv2.status).toBe("SUCCESS");
     expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(8);
@@ -1235,14 +1235,14 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       stokPusat: 5,
       stokKapalA: 3,
     });
-    const pemintaEngine = { ...pemintaA1, departemen: "ENGINE" };
+    const pemohonEngine = { ...pemohonA1, departemen: "ENGINE" };
 
     const deckOrder = await runOp(
       makeOp("REQUEST_CREATE", {
         keperluan: "Order deck oleh engine QA9 (Fase 4 boleh)",
         items: [{ item_id: deckItemId, jumlah: 1 }],
       }),
-      pemintaEngine,
+      pemohonEngine,
     );
     expect(deckOrder.status).toBe("SUCCESS");
     trackRequest(deckOrder);
@@ -1252,7 +1252,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Order engine QA9",
         items: [{ item_id: engineItemId, jumlah: 1 }],
       }),
-      pemintaEngine,
+      pemohonEngine,
     );
     expect(engineOrder.status).toBe("SUCCESS");
     trackRequest(engineOrder);
@@ -1264,7 +1264,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Pakai deck oleh engine QA9 (Fase 4 boleh)",
         dipakai_oleh: "Kru Engine QA9",
       }),
-      pemintaEngine,
+      pemohonEngine,
     );
     expect(deckConsume.status).toBe("SUCCESS");
     expect(await stockLib.getStock(deckItemId, kapalAId)).toBe(2);
@@ -1276,11 +1276,11 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Pakai engine QA9",
         dipakai_oleh: "Masinis QA9",
       }),
-      pemintaEngine,
+      pemohonEngine,
     );
     expect(engineConsume.status).toBe("SUCCESS");
 
-    // Peminta tanpa departemen (semua) tetap boleh memakai barang deck.
+    // Pemohon tanpa departemen (semua) tetap boleh memakai barang deck.
     const deckConsumeAny = await runOp(
       makeOp("VESSEL_CONSUME", {
         item_id: deckItemId,
@@ -1288,7 +1288,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Pakai deck QA9",
         dipakai_oleh: "ABK Deck QA9",
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(deckConsumeAny.status).toBe("SUCCESS");
   });
@@ -1344,7 +1344,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         dipinjam_oleh: "Masinis Jaga QA9",
         keperluan: "Perbaikan pompa QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(loan1.status).toBe("SUCCESS");
     const loan1Id = loan1.entity_id ?? "";
@@ -1354,7 +1354,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         item_id: toolItemId,
         dipinjam_oleh: "ABK Deck QA9",
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(loan2.status).toBe("SUCCESS");
 
@@ -1364,7 +1364,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         item_id: toolItemId,
         dipinjam_oleh: "Kru Ketiga QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(loan3.status).toBe("CONFLICT");
 
@@ -1384,13 +1384,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     // Kapal lain tidak dapat mengembalikan pinjaman Kapal A.
     const wrongShipReturn = await runOp(
       makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
-      pemintaB,
+      pemohonB,
     );
     expect(wrongShipReturn.status).toBe("CONFLICT");
 
     const returned = await runOp(
       makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(returned.status).toBe("SUCCESS");
     const loanRow = await db.toolLoan.findUnique({
@@ -1402,7 +1402,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     // Kembali lagi -> CONFLICT (sudah kembali).
     const returnedAgain = await runOp(
       makeOp("TOOL_LOAN_RETURN", { loan_id: loan1Id }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(returnedAgain.status).toBe("CONFLICT");
 
@@ -1412,7 +1412,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         item_id: toolItemId,
         dipinjam_oleh: "Masinis Jaga QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(loanAgain.status).toBe("SUCCESS");
   });
@@ -1430,7 +1430,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         tujuan_kapal_id: kapalBId,
         keperluan: "Pinjam antar kapal QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(toB.status).toBe("SUCCESS");
     expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(4);
@@ -1451,7 +1451,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         tujuan_kapal_id: pusatId,
         keperluan: "Retur kelebihan QA9",
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(toPusat.status).toBe("SUCCESS");
     expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(3);
@@ -1464,7 +1464,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         jumlah: 99,
         tujuan_kapal_id: kapalBId,
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(over.status).toBe("CONFLICT");
     const selfDest = await runOp(
@@ -1473,13 +1473,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         jumlah: 1,
         tujuan_kapal_id: kapalAId,
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(selfDest.status).toBe("CONFLICT");
     expect(await stockLib.getStock(transferItemId, kapalAId)).toBe(3);
   });
 
-  test("Fase 3: opname kapal oleh peminta — hitung stok kapalnya, posting oleh pembuat sesi", async () => {
+  test("Fase 3: opname kapal oleh pemohon — hitung stok kapalnya, posting oleh pembuat sesi", async () => {
     const shipItemId = await mkPusatItem("SOP", {
       stokPusat: 5,
       stokKapalA: 7,
@@ -1487,7 +1487,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
 
     const created = await runOp(
       makeOp("STOCKTAKE_CREATE", { notes: "Opname kapal QA9" }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(created.status).toBe("SUCCESS");
     const sessionId = created.entity_id ?? "";
@@ -1517,7 +1517,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
                 row.itemId === shipItemId ? 5 : row.systemQtySnapshot,
             })),
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -1525,7 +1525,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("STOCKTAKE_SUBMIT", { session_id: sessionId }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -1545,13 +1545,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     // Kru kapal lain (bukan pembuat) tidak boleh memposting sesi ini.
     const wrongPoster = await runOp(
       makeOp("STOCKTAKE_POST", { session_id: sessionId }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(wrongPoster.status).toBe("CONFLICT");
 
     const posted = await runOp(
       makeOp("STOCKTAKE_POST", { session_id: sessionId }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(posted.status).toBe("SUCCESS");
     expect(await stockLib.getStock(shipItemId, kapalAId)).toBe(5);
@@ -1575,7 +1575,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Kru coba order langsung QA9",
         items: [{ item_id: fItemId, jumlah: 1 }],
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(kruDirect.status).toBe("CONFLICT");
 
@@ -1594,7 +1594,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           },
         ],
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(proposal.status).toBe("SUCCESS");
     const proposalId = proposal.entity_id ?? "";
@@ -1609,7 +1609,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("PROPOSAL_FINALIZE", { proposal_id: proposalId }),
-          pemintaA2,
+          pemohonA2,
         )
       ).status,
     ).toBe("CONFLICT");
@@ -1617,7 +1617,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("PROPOSAL_FINALIZE", { proposal_id: proposalId }),
-          pemintaB,
+          pemohonB,
         )
       ).status,
     ).toBe("CONFLICT");
@@ -1629,7 +1629,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           { proposal_item_id: freeLine.id, jumlah_final: 4 },
         ],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(finalized.status).toBe("SUCCESS");
     const proposalRow = await db.shipProposal.findUniqueOrThrow({
@@ -1719,7 +1719,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           makeOp("REQUEST_CONFIRM_RECEIPT", {
             request_id: finalRequestId,
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -1764,7 +1764,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           makeOp("VESSEL_STOCK_INITIAL", {
             items: [{ item_id: initItemId, jumlah: 3 }],
           }),
-          pemintaA2,
+          pemohonA2,
         )
       ).status,
     ).toBe("CONFLICT");
@@ -1774,7 +1774,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           makeOp("VESSEL_STOCK_INITIAL", {
             items: [{ item_id: initItemId, jumlah: 3 }],
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -1785,7 +1785,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           makeOp("VESSEL_STOCK_INITIAL", {
             items: [{ item_id: initItemId, jumlah: 1 }],
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("CONFLICT");
@@ -1796,7 +1796,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Usulan yang ditolak QA9",
         items: [{ item_id: fItemId, jumlah: 1 }],
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(proposal2.status).toBe("SUCCESS");
     const proposal2Id = proposal2.entity_id ?? "";
@@ -1808,7 +1808,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
             proposal_id: proposal2Id,
             catatan: "Stok kapal masih ada QA9",
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
@@ -1816,7 +1816,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       (
         await runOp(
           makeOp("PROPOSAL_FINALIZE", { proposal_id: proposal2Id }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("CONFLICT");
@@ -1835,14 +1835,14 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           },
         ],
       }),
-      pemintaA2,
+      pemohonA2,
     );
     expect(proposal3.status).toBe("SUCCESS");
     const proposal3Id = proposal3.entity_id ?? "";
     proposalIds.push(proposal3Id);
     const finalized3 = await runOp(
       makeOp("PROPOSAL_FINALIZE", { proposal_id: proposal3Id }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(finalized3.status).toBe("SUCCESS");
     const proposal3Row = await db.shipProposal.findUniqueOrThrow({
@@ -1913,7 +1913,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Barang habis di pusat QA5",
         items: [{ item_id: item5.id, jumlah: 3 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(req.status).toBe("SUCCESS");
     trackRequest(req);
@@ -2013,7 +2013,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     ).toBe("TERSEDIA_DI_GUDANG");
     const tersediaNotif = await db.notification.findFirst({
       where: {
-        userId: pemintaA1.id,
+        userId: pemohonA1.id,
         pesan: { contains: "tersedia di Gudang Pusat" },
       },
       select: { id: true },
@@ -2051,7 +2051,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
 
     const confirmed = await runOp(
       makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: req.entity_id }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(confirmed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(item5.id, kapalAId)).toBe(3);
@@ -2075,7 +2075,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
         keperluan: "Order kedua QA5",
         items: [{ item_id: item5.id, jumlah: 2 }],
       }),
-      pemintaA1,
+      pemohonA1,
     );
     expect(req2.status).toBe("SUCCESS");
     trackRequest(req2);
@@ -2120,14 +2120,14 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
           makeOp("REQUEST_CONFIRM_RECEIPT", {
             request_id: req2.entity_id,
           }),
-          pemintaA1,
+          pemohonA1,
         )
       ).status,
     ).toBe("SUCCESS");
     expect(await stockLib.getStock(item5.id, kapalAId)).toBe(5);
     const numpukNotif = await db.notification.findFirst({
       where: {
-        userId: pemintaA1.id,
+        userId: pemohonA1.id,
         pesan: { contains: "menumpuk" },
       },
       select: { id: true },

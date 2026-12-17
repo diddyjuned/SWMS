@@ -28,7 +28,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function TambahBarangPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <TambahBarangContent searchParams={props.searchParams} />
     </Suspense>
   );
@@ -101,12 +101,12 @@ async function TambahBarangContent({ searchParams }: PageProps) {
       <div>
         <Link
           href="/barang"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Inventaris Barang
         </Link>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
           Cek &amp; Tambah Barang Baru
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
@@ -142,14 +142,14 @@ async function TambahBarangContent({ searchParams }: PageProps) {
           </form>
           {cari ? (
             searchResults.length === 0 ? (
-              <p className="text-sm text-secondary dark:text-slate-400">
+              <p className="text-sm break-words text-secondary dark:text-slate-400">
                 Tidak ditemukan yang cocok untuk “{cari}”. Bila yakin barang
                 ini baru, lanjutkan ke formulir di bawah.
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
                 {searchResults.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 py-3">
+                  <li key={item.id} className="flex flex-wrap items-center gap-3 py-3">
                     <ProductImage
                       fotoUrl={item.fotoUrl}
                       alt={item.nama}
@@ -157,19 +157,21 @@ async function TambahBarangContent({ searchParams }: PageProps) {
                       className="h-12 w-12 shrink-0 rounded-lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {item.nama}
-                        {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
-                      </p>
-                      <p className="truncate text-xs text-secondary">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-semibold break-words text-foreground">
+                          {item.nama}
+                          {item.spesifikasi ? ` · ${item.spesifikasi}` : ""}
+                        </p>
+                        {!item.aktif ? (
+                          <Badge variant="outline">Nonaktif</Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs break-words text-secondary">
                         {item.kode} · stok pusat {resultStocks.get(item.id) ?? 0}{" "}
                         {item.satuan} · {item.location?.kode ?? "Tanpa rak"}
                       </p>
                     </div>
-                    {!item.aktif ? (
-                      <Badge variant="outline">Nonaktif</Badge>
-                    ) : null}
-                    <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    <div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-auto sm:flex-row">
                       {item.aktif ? (
                         <Link
                           href={`/barang-masuk/tambah?item=${item.id}`}
@@ -190,7 +192,7 @@ async function TambahBarangContent({ searchParams }: PageProps) {
               </ul>
             )
           ) : (
-            <p className="text-sm text-secondary dark:text-slate-400">
+            <p className="text-sm break-words text-secondary dark:text-slate-400">
               Ketik nama atau ukuran barang. Bila barang yang sama sudah ada,
               pakai yang itu — jangan buat baru.
             </p>
@@ -202,7 +204,7 @@ async function TambahBarangContent({ searchParams }: PageProps) {
         <CardHeader className="border-b border-border p-5">
           <CardTitle className="text-base">2. Barang benar-benar baru</CardTitle>
         </CardHeader>
-        <CardContent className="p-6">
+        <CardContent className="p-4 sm:p-6">
           <ItemForm
             userId={user.id}
             locations={locations.map((location) => ({

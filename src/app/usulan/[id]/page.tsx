@@ -24,7 +24,7 @@ export default function DetailUsulanPage(props: PageProps) {
 }
 
 async function DetailUsulanContent(props: PageProps) {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
   const { id } = await props.params;
   const parsedId = clientUuidSchema.safeParse(id);
   if (!parsedId.success || !user.kapalId) {
@@ -84,7 +84,7 @@ async function DetailUsulanContent(props: PageProps) {
       <div>
         <Link
           href="/usulan"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {user.isKoordinator ? "Usulan Masuk" : "Usulan Saya"}
@@ -95,7 +95,7 @@ async function DetailUsulanContent(props: PageProps) {
           </h1>
           {proposal.mendesak ? <Badge variant="danger">Mendesak</Badge> : null}
         </div>
-        <p className="mt-1 text-sm text-secondary dark:text-slate-400">
+        <p className="mt-1 text-sm break-words text-secondary dark:text-slate-400">
           Pengusul: <strong className="text-foreground">{proposal.pengusul.nama}</strong>{" "}
           ({proposal.pengusul.username})
           {proposal.pengusul.departemen
@@ -104,7 +104,7 @@ async function DetailUsulanContent(props: PageProps) {
           · {proposal.createdAt.toISOString().slice(0, 16).replace("T", " ")}
           {proposal.namaMesin ? ` · Mesin: ${proposal.namaMesin}` : ""}
         </p>
-        <p className="mt-1 text-sm text-foreground">
+        <p className="mt-1 text-sm break-words text-foreground">
           Keperluan: {proposal.keperluan}
         </p>
       </div>
@@ -146,12 +146,12 @@ async function DetailUsulanContent(props: PageProps) {
         <CardContent className="p-0">
           <ul className="divide-y divide-border">
             {proposal.items.map((row) => (
-              <li key={row.id} className="flex flex-wrap justify-between gap-2 px-5 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">
+              <li key={row.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 sm:px-5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium break-words text-foreground">
                     {lineLabel(row)}
                   </p>
-                  <p className="text-xs text-secondary">
+                  <p className="text-xs break-words text-secondary">
                     {row.item
                       ? `Stok di kapal ini: ${shipStocks.get(row.itemId ?? "") ?? 0} ${row.item.satuan}`
                       : "Baris bebas — akan dibuatkan master oleh Gudang Pusat bila difinalkan"}

@@ -16,7 +16,7 @@ notifikasi, dan sesi opname suatu kapal tidak terlihat oleh pengguna kapal lain.
 | Keputusan | Isi |
 |---|---|
 | Tabel baru | `kapals` (`kode` unik global, `nama`, `aktif`). Kapal tidak pernah dihapus; hanya dibuat dan diaktifkan/dinonaktifkan lewat Admin → Kapal. |
-| `users.kapal_id` | Terisi = pengguna terikat ke satu kapal. `NULL` = **global** (semua kapal), hanya sah untuk `APPROVER`/`ADMIN`. `PEMINTA` dan `GUDANG` wajib terikat kapal (divalidasi server di `USER_CREATE`). `username` tetap unik global karena login hanya memakai username. |
+| `users.kapal_id` | Terisi = pengguna terikat ke satu kapal. `NULL` = **global** (semua kapal), hanya sah untuk `APPROVER`/`ADMIN`. `PEMOHON` dan `GUDANG` wajib terikat kapal (divalidasi server di `USER_CREATE`). `username` tetap unik global karena login hanya memakai username. |
 | Entitas per kapal | `locations`, `items`, `goods_receipts`, `requests`, `stock_movements`, `stocktake_sessions` wajib punya `kapal_id`. `notifications`, `audit_logs`, `sync_operations` punya `kapal_id` nullable sebagai jejak. |
 | Keunikan per kapal | Kode/nomor yang sama boleh dipakai kapal berbeda: `items(kapal_id, kode)`, `locations(kapal_id, kode)`, `goods_receipts(kapal_id, nomor_surat)`, `requests(kapal_id, nomor)`, `stocktake_sessions(kapal_id, nomor)`. `client_uuid` tetap unik global. |
 | Generate nomor per kapal | `BRG-####`, `REQ-YYYYMM-####`, `BM-YYYY-####`, `OT-YYYYMM-####` dihitung dari deretan nomor **kapal tujuan saja**. |
@@ -31,7 +31,7 @@ Memindah pengguna ke kapal lain lewat admin langsung mengubah cakupannya.
 
 | Role | Cakupan baca | Cakupan tulis |
 |---|---|---|
-| `PEMINTA` (wajib terikat) | Permintaannya sendiri di kapalnya | Buat permintaan & konfirmasi hanya untuk barang kapalnya |
+| `PEMOHON` (wajib terikat) | Permintaannya sendiri di kapalnya | Buat permintaan & konfirmasi hanya untuk barang kapalnya |
 | `GUDANG` (wajib terikat) | Semua data kapalnya | Semua operasi gudang hanya di kapalnya; payload kapal lain ditolak |
 | `APPROVER` terikat | Data kapalnya | Keputusan hanya untuk dokumen kapalnya |
 | `APPROVER` global (darat) | Semua kapal | Boleh memproses dokumen kapal mana pun; identitas kapal dokumen diambil dari dokumennya |
@@ -62,7 +62,7 @@ Migrasi aditif `20261212140000_multi_kapal` (tidak destruktif):
 - Membuat kapal default **`KPL-UTAMA` ("Kapal Utama")** dan memindahkan
   seluruh data lama (lokasi, barang, surat, permintaan, mutasi, sesi opname)
   ke sana.
-- Pengguna lama `PEMINTA`/`GUDANG` diikat ke `KPL-UTAMA`;
+- Pengguna lama `PEMOHON`/`GUDANG` diikat ke `KPL-UTAMA`;
   pengguna lama `APPROVER`/`ADMIN` menjadi global (`NULL`) — cakupannya
   adalah superset dari sebelumnya, jadi tidak ada akses yang hilang.
 - Organisasi yang sebelumnya memakai 1 kapal dapat memakai `KPL-UTAMA`
@@ -80,9 +80,9 @@ Satu kata sandi untuk semua akun demo: `swmskapal1`.
 
 | Username | Role | Kapal |
 |---|---|---|
-| `peminta1`, `peminta2` | PEMINTA | KPL-A (Kapal A) |
+| `pemohon1`, `pemohon2` | PEMOHON | KPL-A (Kapal A) |
 | `gudang` | GUDANG | KPL-A |
-| `peminta3` | PEMINTA | KPL-B (Kapal B) |
+| `pemohon3` | PEMOHON | KPL-B (Kapal B) |
 | `gudang2` | GUDANG | KPL-B |
 | `approver-a` | APPROVER | KPL-A (onboard) |
 | `approver-b` | APPROVER | KPL-B (onboard) |
@@ -99,7 +99,7 @@ awal `stok Awal − 2`, sehingga perbedaan stok per kapal langsung terlihat:
 
 1. Login sebagai `admin` global → **Admin → Kapal → Tambah Kapal**
    (kode, nama). Kapal langsung aktif.
-2. **Admin → Pengguna**: buat akun kapal itu. `PEMINTA`/`GUDANG` wajib
+2. **Admin → Pengguna**: buat akun kapal itu. `PEMOHON`/`GUDANG` wajib
    memilih kapal tersebut; `APPROVER`/`ADMIN` boleh global atau terikat.
 3. Buat lokasi rak dan master barang kapal itu (form menampilkan pilihan
    kapal untuk pengguna global; gudang kapal langsung terikat kapalnya).
@@ -116,10 +116,10 @@ awal `stok Awal − 2`, sehingga perbedaan stok per kapal langsung terlihat:
    total 12 barang; stok `BRG-0001` (=8). Barang Kapal A tidak muncul.
 3. Sebagai `gudang2`, Input Barang Masuk dengan `BRG-0001` ×5 → Simpan.
    Login `gudang` (A): stok `BRG-0001` tetap 10. Login `gudang2`: menjadi 13.
-4. Sebagai `peminta3` (B) buat permintaan → login `gudang` (A): permintaan
+4. Sebagai `pemohon3` (B) buat permintaan → login `gudang` (A): permintaan
    itu tidak ada di daftar. Login `approver` global: permintaan B muncul
    dan dapat disetujui.
-5. Sebagai `peminta1` (A) buat permintaan → login `gudang2` (B) dan buka
+5. Sebagai `pemohon1` (A) buat permintaan → login `gudang2` (B) dan buka
    URL detail permintaan A secara langsung → ditolak "tidak ditemukan".
 6. Ekspor CSV sebagai `gudang2` → hanya baris `KPL-B`. Sebagai `admin`
    global → semua kapal, kolom `Kode Kapal` membedakan barisnya.

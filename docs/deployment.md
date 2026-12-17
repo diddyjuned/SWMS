@@ -53,9 +53,9 @@ Di Vercel: Project Settings → Environment Variables — isi per environment (P
 ## 5. Akun asli (pengganti akun awal)
 
 1. Deploy dengan seed awal hanya sebagai bootstrap bila project benar-benar baru, atau buat admin pertama langsung di database dengan hash bcrypt yang dibuat aman (jangan menaruh kata sandi di chat/dokumen).
-2. Login sebagai admin awal, buat kapal-kapal lewat **Admin → Kapal**, lalu buat akun asli sesuai Model B (`docs/model-b.md`): PEMINTA per kapal operasional, GUDANG hanya terikat **Gudang Pusat (GDG-PUSAT)**, APPROVER/ADMIN hanya global — melalui **Admin → Pengguna** dengan kata sandi kuat yang unik. Gudang Pusat dibuat oleh seed/SQL (tidak lewat UI) dan tidak dapat dinonaktifkan.
+2. Login sebagai admin awal, buat kapal-kapal lewat **Admin → Kapal**, lalu buat akun asli sesuai Model B (`docs/model-b.md`): PEMOHON per kapal operasional, GUDANG hanya terikat **Gudang Pusat (GDG-PUSAT)**, APPROVER/ADMIN hanya global — melalui **Admin → Pengguna** dengan kata sandi kuat yang unik. Gudang Pusat dibuat oleh seed/SQL (tidak lewat UI) dan tidak dapat dinonaktifkan.
 3. Login sebagai tiap akun asli untuk memastikan sesi, menu, dan label kapal benar.
-4. Nonaktifkan seluruh akun awal seed Model B (`gudang`, `approver`, `admin`, `kapal-a`, `peminta1`, `kapal-b`, `peminta3`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
+4. Nonaktifkan seluruh akun awal seed Model B (`gudang`, `approver`, `admin`, `kapal-a`, `pemohon1`, `kapal-b`, `pemohon3`) — akun sendiri yang sedang login tidak dapat dinonaktifkan, jadi lakukan dari akun admin asli terakhir. Verifikasi akun awal tidak dapat login lagi.
 5. Tidak ada fitur ganti kata sandi mandiri saat ini: perubahan kata sandi pengguna dilakukan admin dengan menonaktifkan lalu membuat akun baru, atau rotasi hash terencana oleh administrator database. Catat sebagai keterbatasan.
 
 ## 6. Backup & restore
@@ -93,7 +93,7 @@ Simpan dump dan arsip storage di lokasi terpisah dari server (bukan di repo), te
 3. Dashboard konsisten dengan Daftar Barang; buat dan selesaikan satu alur permintaan kecil; cek stok tidak negatif.
 4. PWA: install dari browser mobile; matikan jaringan → dashboard terakhir + panel stok lokal tampil; buat permintaan offline → pulihkan jaringan → terkirim otomatis; periksa halaman **Sinkronisasi** dan **Pelacakan**.
 5. Unggah foto surat (kecil) pada barang masuk → foto tampil di detail; file bukan gambar ditolak.
-6. Uji ekspor CSV (admin/gudang) dan penolakan akses untuk peminta.
+6. Uji ekspor CSV (admin/gudang) dan penolakan akses untuk pemohon.
 
 ## 8. Kelayakan biaya Free Tier (diverifikasi 2026-12-12 dari dokumentasi resmi)
 

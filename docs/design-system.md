@@ -85,7 +85,7 @@ Menu mengikuti fitur yang **sudah ada** (menu yang belum diimplementasikan tidak
 
 | Role | Menu sidebar |
 |---|---|
-| PEMINTA | Dashboard, Order Saya, Stok Kapal Saya, Pelacakan |
+| PEMOHON | Dashboard, Order Saya, Stok Kapal Saya, Pelacakan |
 | GUDANG | Dashboard, Inventaris, Barang Masuk, Permintaan, Darurat, Lokasi |
 | APPROVER | Dashboard, Persetujuan, Pelacakan, Peninjauan Darurat |
 | ADMIN | Dashboard, Kapal, Pengguna, Master Barang, Lokasi, Perlu Ditinjau |

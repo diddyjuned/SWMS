@@ -18,9 +18,9 @@ export interface CurrentUser {
   /** Kapal tempat pengguna terikat; null = global (semua kapal, APPROVER/ADMIN). */
   kapalId: string | null;
   kapal: { id: string; kode: string; nama: string } | null;
-  /** Departemen PEMINTA ("ENGINE"/"DECK"); null = semua departemen. */
+  /** Departemen PEMOHON ("ENGINE"/"DECK"); null = semua departemen. */
   departemen: string | null;
-  /** PEMINTA penanggung jawab kapal: finalisasi order, terima, opname/transfer. */
+  /** PEMOHON penanggung jawab kapal: finalisasi order, terima, opname/transfer. */
   isKoordinator: boolean;
 }
 

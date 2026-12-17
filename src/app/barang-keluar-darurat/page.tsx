@@ -41,7 +41,7 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
   const records = await db.goodsRequest.findMany({
     where: {
       isEmergency: true,
-      pemintaId: user.id,
+      pemohonId: user.id,
       ...(user.kapalId ? { kapalId: user.kapalId } : {}),
     },
     orderBy: { createdAt: "desc" },
@@ -107,10 +107,13 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Nomor & Barang</TableHead>
-              <TableHead className="hidden md:table-cell">Alasan & Pemakai</TableHead>
+              <TableHead>Nomor &amp; Barang</TableHead>
+              <TableHead className="hidden md:table-cell">Alasan &amp; Pemakai</TableHead>
               <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
-              <TableHead className="text-right">Status Tinjauan</TableHead>
+              <TableHead className="text-right">
+                <span className="sm:hidden">Status</span>
+                <span className="hidden sm:inline">Status Tinjauan</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -126,7 +129,7 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
                       isEmergency={record.isEmergency}
                     />
                   </div>
-                  <p className="mt-1 text-sm text-foreground">
+                  <p className="mt-1 text-sm break-words text-foreground">
                     {record.items
                       .map(
                         (row) =>
@@ -134,20 +137,34 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
                       )
                       .join(", ")}
                   </p>
+                  <p className="mt-1 text-xs text-secondary sm:hidden dark:text-slate-400">
+                    {record.createdAt.toISOString().slice(0, 10)}
+                  </p>
+                  <p className="mt-1 text-xs break-words text-secondary md:hidden dark:text-slate-400">
+                    {record.alasanDarurat ? `Alasan: ${record.alasanDarurat} · ` : ""}
+                    Dipakai: {record.dipakaiOleh ?? "—"}
+                  </p>
                 </TableCell>
                 <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
-                  <p className="text-foreground">{record.alasanDarurat ?? "—"}</p>
+                  <p className="break-words text-foreground">{record.alasanDarurat ?? "—"}</p>
                   <p className="text-xs">Dipakai: {record.dipakaiOleh ?? "—"}</p>
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap text-xs tabular-nums text-secondary sm:table-cell dark:text-slate-400">
                   {record.createdAt.toISOString().slice(0, 10)}
                 </TableCell>
-                <TableCell className="text-right whitespace-nowrap">
-                  <Badge variant={record.ditinjauPada ? "success" : "warning"}>
-                    {record.ditinjauPada
-                      ? `Ditinjau ${record.ditinjauOleh?.nama ?? ""}`
-                      : "Belum ditinjau"}
-                  </Badge>
+                <TableCell className="text-right align-top">
+                  {record.ditinjauPada ? (
+                    <>
+                      <Badge variant="success">Ditinjau</Badge>
+                      {record.ditinjauOleh?.nama ? (
+                        <span className="mt-0.5 block max-w-32 truncate text-xs text-secondary dark:text-slate-400">
+                          {record.ditinjauOleh.nama}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Badge variant="warning">Belum ditinjau</Badge>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

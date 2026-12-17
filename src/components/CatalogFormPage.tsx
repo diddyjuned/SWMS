@@ -9,7 +9,7 @@ import CatalogOrderForm from "@/components/CatalogOrderForm";
 export default async function CatalogFormPage({
   forcedMode,
 }: { forcedMode?: "order" | "usulan" } = {}) {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
   const mode = forcedMode ?? (user.isKoordinator ? "order" : "usulan");
   const pusat = await getPusatKapal(db);
 
@@ -73,12 +73,12 @@ export default async function CatalogFormPage({
       <div>
         <Link
           href={mode === "usulan" ? "/usulan" : "/permintaan"}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-medium text-secondary hover:text-foreground dark:text-slate-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {mode === "usulan" ? "Usulan Saya" : "Riwayat Order Saya"}
         </Link>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
           {mode === "usulan"
             ? "Buat Usulan untuk Koordinator"
             : "Order Barang ke Gudang Pusat"}

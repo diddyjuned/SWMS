@@ -20,7 +20,7 @@ type PageProps = {
 
 export default function DetailPerluDitinjauPage(props: PageProps) {
   return (
-    <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
+    <Suspense fallback={<main className="px-4 py-8 text-center">Memuat…</main>}>
       <DetailPerluDitinjauContent
         params={props.params}
         searchParams={props.searchParams}
@@ -55,16 +55,16 @@ async function DetailPerluDitinjauContent({
   const alreadyReviewed = Boolean(request.ditinjauPada);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <div>
         <Link
           href="/perlu-ditinjau"
-          className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
+          className="-ml-1 inline-flex min-h-11 items-center px-1 text-sm font-medium text-slate-600 hover:underline dark:text-slate-300"
         >
           ← Perlu Ditinjau
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold break-all text-slate-900 dark:text-slate-50">
             {request.nomor}
           </h1>
           <RequestStatusBadge
@@ -81,8 +81,8 @@ async function DetailPerluDitinjauContent({
             {alreadyReviewed ? "Sudah ditinjau" : "Belum ditinjau"}
           </span>
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Dicatat {request.peminta.nama} ({request.peminta.username}) pada{" "}
+        <p className="text-sm break-words text-slate-500 dark:text-slate-400">
+          Dicatat {request.pemohon.nama} ({request.pemohon.username}) pada{" "}
           {request.createdAt.toISOString().slice(0, 16).replace("T", " ")}
           {request.namaMesin ? ` · Mesin: ${request.namaMesin}` : ""}
         </p>
@@ -101,14 +101,14 @@ async function DetailPerluDitinjauContent({
         </p>
       ) : null}
 
-      <dl className="flex flex-col gap-2 rounded-xl border border-slate-200 px-4 py-4 text-slate-700 dark:border-slate-800 dark:text-slate-200">
-        <div className="flex gap-2">
-          <dt className="w-36 shrink-0 font-medium text-slate-500 dark:text-slate-400">Alasan</dt>
-          <dd>{request.alasanDarurat ?? request.keperluan}</dd>
+      <dl className="flex flex-col gap-3 rounded-xl border border-slate-200 px-4 py-4 text-slate-700 sm:gap-2 dark:border-slate-800 dark:text-slate-200">
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+          <dt className="shrink-0 font-medium text-slate-500 sm:w-36 dark:text-slate-400">Alasan</dt>
+          <dd className="min-w-0 break-words">{request.alasanDarurat ?? request.keperluan}</dd>
         </div>
-        <div className="flex gap-2">
-          <dt className="w-36 shrink-0 font-medium text-slate-500 dark:text-slate-400">Dipakai oleh</dt>
-          <dd>{request.dipakaiOleh ?? "-"}</dd>
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+          <dt className="shrink-0 font-medium text-slate-500 sm:w-36 dark:text-slate-400">Dipakai oleh</dt>
+          <dd className="min-w-0 break-words">{request.dipakaiOleh ?? "-"}</dd>
         </div>
       </dl>
 

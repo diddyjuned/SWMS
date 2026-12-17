@@ -140,7 +140,7 @@ export default function LocalStockSnapshot({
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-slate-50 sm:min-h-9 sm:w-auto dark:hover:bg-slate-800"
         >
           {expanded ? (
             <>
@@ -180,11 +180,11 @@ export default function LocalStockSnapshot({
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   placeholder="Cari nama, kode, atau rak lokal…"
-                  className="min-h-10 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-slate-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  className="min-h-11 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-slate-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
               </div>
 
-              <div className="max-h-96 overflow-y-auto rounded-lg border border-border">
+              <div className="max-h-96 overflow-x-auto overflow-y-auto rounded-lg border border-border">
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 border-b border-border bg-slate-50 text-xs font-semibold text-secondary uppercase dark:bg-slate-900 dark:text-slate-400">
                     <tr>
@@ -200,8 +200,10 @@ export default function LocalStockSnapshot({
                         className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
                         <td className="px-4 py-2.5">
-                          <p className="font-medium text-foreground">{row.nama}</p>
-                          <p className="text-xs text-secondary dark:text-slate-400">
+                          <p className="font-medium break-words text-foreground">
+                            {row.nama}
+                          </p>
+                          <p className="text-xs break-words text-secondary dark:text-slate-400">
                             {row.kode}
                           </p>
                         </td>

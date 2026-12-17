@@ -32,13 +32,13 @@ export const createUserSchema = z.object({
     .transform((value) => value.toLowerCase()),
   password: z.string().min(6, "Kata sandi minimal 6 karakter."),
   role: z.enum(ROLES),
-  // Departemen pengguna PEMINTA (Fase 3): ENGINE/DECK, kosong = semua.
+  // Departemen pengguna PEMOHON (Fase 3): ENGINE/DECK, kosong = semua.
   // Fase 4: hanya filter tampilan default katalog, bukan batas izin.
   departemen: z
     .union([z.literal(""), z.enum(["ENGINE", "DECK"]), z.null()])
     .transform((value) => (value === "" ? null : value))
     .optional(),
-  // Fase 4: penanggung jawab kapal; hanya sah untuk PEMINTA (handler).
+  // Fase 4: penanggung jawab kapal; hanya sah untuk PEMOHON (handler).
   isKoordinator: z.boolean().optional(),
   // Kapal tempat pengguna terikat. Kosong/null = global (hanya sah untuk
   // APPROVER/ADMIN; aturan role ini ditegakkan di handler bisnis).

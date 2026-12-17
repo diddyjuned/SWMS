@@ -44,6 +44,8 @@ export function useFocusTrap(
     const root: HTMLElement = container;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const initial =
       initialFocusRef?.current ??
       focusableIn(root)[0] ??
@@ -82,6 +84,7 @@ export function useFocusTrap(
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
       if (previouslyFocused?.isConnected) {
         previouslyFocused.focus();
       }

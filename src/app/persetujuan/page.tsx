@@ -75,7 +75,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
       catatanGudang: true,
       createdAt: true,
       kapal: { select: { kode: true, nama: true } },
-      peminta: { select: { nama: true, username: true } },
+      pemohon: { select: { nama: true, username: true } },
       items: { select: { jumlahDiminta: true } },
     },
   });
@@ -113,7 +113,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
           <TableHeader>
             <TableRow>
               <TableHead>Nomor & Keperluan</TableHead>
-              <TableHead className="hidden md:table-cell">Peminta</TableHead>
+              <TableHead className="hidden md:table-cell">Pemohon</TableHead>
               <TableHead className="hidden sm:table-cell">Item</TableHead>
               <TableHead className="text-right">Status</TableHead>
             </TableRow>
@@ -130,7 +130,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/persetujuan/${request.id}`}
-                        className="font-mono text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                        className="inline-flex min-h-11 items-center font-mono text-sm font-semibold break-all text-foreground hover:text-accent hover:underline"
                       >
                         {request.nomor}
                       </Link>
@@ -138,18 +138,18 @@ async function PersetujuanContent({ searchParams }: PageProps) {
                         <Badge variant="outline">{request.kapal.kode}</Badge>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-sm text-foreground">
+                    <p className="mt-0.5 text-sm break-words text-foreground">
                       {request.keperluan}
                     </p>
                     {request.catatanGudang ? (
-                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                      <p className="mt-1 text-xs font-medium break-words text-amber-700 dark:text-amber-300">
                         Catatan gudang: {request.catatanGudang}
                       </p>
                     ) : null}
                   </TableCell>
                   <TableCell className="hidden text-sm text-secondary md:table-cell dark:text-slate-400">
                     <span className="font-medium text-foreground">
-                      {request.peminta.nama}
+                      {request.pemohon.nama}
                     </span>
                     <span className="block text-xs">
                       {request.createdAt.toISOString().slice(0, 10)}

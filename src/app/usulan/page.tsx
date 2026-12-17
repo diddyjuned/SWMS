@@ -35,7 +35,7 @@ export default function UsulanPage() {
 }
 
 async function UsulanContent() {
-  const user = await requireRole("PEMINTA");
+  const user = await requireRole("PEMOHON");
   const proposals =
     user.kapalId === null
       ? []
@@ -109,7 +109,7 @@ async function UsulanContent() {
                 className="block rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-foreground">
+                  <span className="min-w-0 text-sm font-semibold break-words text-foreground">
                     {proposal.keperluan}
                   </span>
                   <Badge variant={STATUS_VARIANTS[proposal.status] ?? "outline"}>
@@ -122,7 +122,7 @@ async function UsulanContent() {
                     <Badge variant="danger">Mendesak</Badge>
                   ) : null}
                 </div>
-                <p className="mt-1 truncate text-sm text-secondary dark:text-slate-400">
+                <p className="mt-1 line-clamp-3 text-sm break-words text-secondary dark:text-slate-400">
                   {proposal.items
                     .map((row) =>
                       row.item

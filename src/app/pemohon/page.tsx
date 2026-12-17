@@ -7,21 +7,21 @@ type PageProps = {
   searchParams: Promise<{ akses?: string | string[] }>;
 };
 
-export default function PemintaPage(props: PageProps) {
+export default function PemohonPage(props: PageProps) {
   return (
     <Suspense fallback={<main className="px-6 py-10 text-center">Memuat…</main>}>
-      <PemintaContent searchParams={props.searchParams} />
+      <PemohonContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function PemintaContent({ searchParams }: PageProps) {
+async function PemohonContent({ searchParams }: PageProps) {
   const user = await getCurrentUser();
   const isKoordinator = user?.isKoordinator ?? false;
   return (
     <RoleHomeContent
-      role="PEMINTA"
-      title="Beranda Peminta"
+      role="PEMOHON"
+      title="Beranda Pemohon"
       description="Ajukan permintaan barang dan pantau statusnya sampai disetujui atau ditolak."
       searchParams={searchParams}
     >

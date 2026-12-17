@@ -55,31 +55,31 @@ describe("isolasi kapal", () => {
     });
   });
 
-  test("PEMINTA/GUDANG wajib kapal, APPROVER/ADMIN boleh global", () => {
-    expect(roleRequiresKapal("PEMINTA")).toBe(true);
+  test("PEMOHON/GUDANG wajib kapal, APPROVER/ADMIN boleh global", () => {
+    expect(roleRequiresKapal("PEMOHON")).toBe(true);
     expect(roleRequiresKapal("GUDANG")).toBe(true);
     expect(roleRequiresKapal("APPROVER")).toBe(false);
     expect(roleRequiresKapal("ADMIN")).toBe(false);
   });
 
-  test("akses order Model B: pusat untuk semua kapal, peminta hanya kapalnya", () => {
+  test("akses order Model B: pusat untuk semua kapal, pemohon hanya kapalnya", () => {
     const gudangPusat: KapalScopedUser = {
       id: "u-pusat",
       role: "GUDANG",
       kapalId: "pusat",
     };
-    const pemintaA: KapalScopedUser = {
+    const pemohonA: KapalScopedUser = {
       id: "u-pa",
-      role: "PEMINTA",
+      role: "PEMOHON",
       kapalId: "kapal-a",
     };
     expect(canAccessOrder(gudangPusat, "kapal-a", "pusat")).toBe(true);
     expect(canAccessOrder(gudangPusat, "kapal-b", "pusat")).toBe(true);
-    expect(canAccessOrder(pemintaA, "kapal-a", "pusat")).toBe(true);
-    expect(canAccessOrder(pemintaA, "kapal-b", "pusat")).toBe(false);
+    expect(canAccessOrder(pemohonA, "kapal-a", "pusat")).toBe(true);
+    expect(canAccessOrder(pemohonA, "kapal-b", "pusat")).toBe(false);
     expect(canAccessOrder(globalApprover, "kapal-b", "pusat")).toBe(true);
     expect(isPusatUser(gudangPusat, "pusat")).toBe(true);
-    expect(isPusatUser(pemintaA, "pusat")).toBe(false);
+    expect(isPusatUser(pemohonA, "pusat")).toBe(false);
   });
 
   test("getPusatKapal mengambil yang ber-isPusat dan gagal eksplisit bila belum ada", async () => {

@@ -16,10 +16,30 @@ const OPERATION_LABELS: Record<string, string> = {
   REQUEST_APPROVE: "Keputusan approval",
   REQUEST_ISSUE: "Pengeluaran barang",
   REQUEST_CONFIRM_RECEIPT: "Konfirmasi penerimaan",
+  REQUEST_PENGADAAN_UPDATE: "Update pengadaan",
   EMERGENCY_OUTBOUND: "Barang keluar darurat",
   EMERGENCY_REVIEW: "Tinjau darurat",
   NOTIFICATION_MARK_READ: "Tandai notifikasi dibaca",
   NOTIFICATION_MARK_ALL_READ: "Tandai semua notifikasi dibaca",
+  PROPOSAL_FINALIZE: "Finalkan usulan",
+  VESSEL_CONSUME: "Pemakaian kapal",
+  VESSEL_STOCK_INITIAL: "Stok awal kapal",
+  STOCK_TRANSFER: "Transfer stok",
+  STOCKTAKE_CREATE: "Buat sesi opname",
+  STOCKTAKE_SAVE_COUNTS: "Simpan hitungan opname",
+  STOCKTAKE_SUBMIT: "Ajukan opname",
+  STOCKTAKE_APPROVE: "Keputusan opname",
+  STOCKTAKE_CANCEL: "Batalkan opname",
+  STOCKTAKE_POST: "Posting opname",
+  TOOL_LOAN_CREATE: "Pinjam tool",
+  TOOL_LOAN_RETURN: "Kembalikan tool",
+  ITEM_CREATE: "Buat master barang",
+  ITEM_TOGGLE_ACTIVE: "Ubah status barang",
+  KAPAL_CREATE: "Buat kapal",
+  KAPAL_TOGGLE_ACTIVE: "Ubah status kapal",
+  LOCATION_DELETE: "Hapus lokasi",
+  USER_CREATE: "Buat pengguna",
+  USER_TOGGLE_ACTIVE: "Ubah status pengguna",
 };
 
 const STATUS_STYLES: Record<OutboxStatus, string> = {
@@ -114,7 +134,7 @@ export default function OutboxList({ userId }: { userId: string }) {
               className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-50">
+                <span className="min-w-0 font-semibold break-words text-slate-900 dark:text-slate-50">
                   {OPERATION_LABELS[operation.operationType] ??
                     operation.operationType}
                 </span>

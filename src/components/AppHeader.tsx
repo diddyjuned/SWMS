@@ -8,8 +8,8 @@ import { logoutAction } from "@/lib/auth/actions";
 import { roleHomePath, type Role } from "@/lib/auth";
 
 const ROLE_MENUS: Record<Role, { href: string; label: string }[]> = {
-  PEMINTA: [
-    { href: "/peminta", label: "Beranda Peminta" },
+  PEMOHON: [
+    { href: "/pemohon", label: "Beranda Pemohon" },
     { href: "/permintaan", label: "Permintaan Saya" },
   ],
   GUDANG: [

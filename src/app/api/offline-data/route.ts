@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth/dal";
 /**
  * GET /api/offline-data — snapshot resmi untuk cache lokal Dexie (Model B):
  * katalog selalu milik Gudang Pusat; saldo yang dikirim adalah saldo
- * Gudang Pusat untuk petugas/gudang pusat, dan untuk PEMINTA kapal adalah
+ * Gudang Pusat untuk petugas/gudang pusat, dan untuk PEMOHON kapal adalah
  * saldo kapalnya (`stocks`) ditambah referensi saldo pusat (`pusatStock`).
  * Response tidak boleh di-cache oleh service worker (private).
  */
@@ -31,7 +31,7 @@ export async function GET() {
   }
 
   const serverTime = new Date().toISOString();
-  const isPemintaKapal = user.role === "PEMINTA" && user.kapalId !== pusat.id;
+  const isPemohonKapal = user.role === "PEMOHON" && user.kapalId !== pusat.id;
 
   const [items, locations] = await Promise.all([
     db.item.findMany({
@@ -84,7 +84,7 @@ export async function GET() {
   const itemIds = items.map((item) => item.id);
   let stocks: ReturnType<typeof stockRows>;
   let pusatStock: ReturnType<typeof stockRows> = [];
-  if (isPemintaKapal && user.kapalId) {
+  if (isPemohonKapal && user.kapalId) {
     const [shipStocks, pusatStocks] = await Promise.all([
       getStockMap(itemIds, user.kapalId),
       getStockMap(itemIds, pusat.id),
@@ -96,7 +96,7 @@ export async function GET() {
     stocks = stockRows(pusat.id, pusatStocks);
   }
 
-  const requestWhere = isPemintaKapal
+  const requestWhere = isPemohonKapal
     ? { kapalId: user.kapalId as string }
     : {};
   const requests = await db.goodsRequest.findMany({
@@ -136,7 +136,7 @@ export async function GET() {
   // Fase 4: usulan internal kapal — kru hanya miliknya, koordinator seluruh
   // kapalnya. Role lain tidak menerima usulan.
   const proposals =
-    user.role === "PEMINTA" && user.kapalId
+    user.role === "PEMOHON" && user.kapalId
       ? await db.shipProposal.findMany({
           where: {
             kapalId: user.kapalId,

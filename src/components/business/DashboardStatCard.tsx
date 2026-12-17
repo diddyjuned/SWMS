@@ -33,7 +33,7 @@ export default function DashboardStatCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-semibold tracking-wide text-secondary uppercase dark:text-slate-400">
+        <span className="min-w-0 text-xs leading-tight font-semibold tracking-wide text-secondary uppercase dark:text-slate-400">
           {label}
         </span>
         <span

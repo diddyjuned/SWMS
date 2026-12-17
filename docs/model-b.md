@@ -38,10 +38,10 @@ Konsekuensi penting dari keputusan ini:
 1. **Pengiriman parsial bertahap** *(Fase 3, menggantikan asumsi awal "satu pengiriman per order")*: `REQUEST_ISSUE` boleh berulang selama sisa disetujui masih ada; field pengiriman di `requests` tetap tunggal (nomor/catatan/tanggal pengiriman pertama yang berlaku; audit mencatat tiap tahap via `pengirimanSebagian`). Belum ada entitas "batch pengiriman" terpisah.
 2. **Terima parsial + selisih** *(Fase 3)*: konfirmasi terima membawa `jumlah_diterima` per item (kumulatif di `requestItems.jumlahDiterima`, tidak boleh melebihi `jumlahDikeluarkan`); order hanya `SELESAI` bila semua terkirim & diterima penuh, atau ditutup eksplisit dengan `selesaikan_dengan_selisih` (selisih tercatat di audit + notifikasi GUDANG pusat).
 3. **Saldo kapal tanpa dimensi rak**: stok di kapal adalah saldo per item per kapal dari ledger; rak fisik di kapal belum dimodelkan (lokasi hanya milik Gudang Pusat).
-4. **Opname kapal** *(Fase 3)*: PEMINTA kapal operasional menghitung seluruh saldo kapalnya sendiri (snapshot dari movement saldo kapal itu), approver global menyetujui, pembuat sesi memposting penyesuaian pada saldo kapal. Opname pusat tetap oleh GUDANG pusat per rak.
+4. **Opname kapal** *(Fase 3)*: PEMOHON kapal operasional menghitung seluruh saldo kapalnya sendiri (snapshot dari movement saldo kapal itu), approver global menyetujui, pembuat sesi memposting penyesuaian pada saldo kapal. Opname pusat tetap oleh GUDANG pusat per rak.
 5. **Satu Gudang Pusat**: dijamin partial unique index DB + penolakan di handler (§3.A/C). Pembuatan pusat hanya lewat seed/SQL admin DB, tidak lewat UI.
 6. `stokMinimum` item berlaku **per lokasi saldo** (pusat dan tiap kapal masing-masing dibandingkan ke angka yang sama) — lihat §3.B untuk semantik notifikasinya.
-7. Username tetap unik global (login tanpa pilihan kapal) — akun kapal diberi nama jelas per kapal (`kapal-a`, `peminta1`, dst).
+7. Username tetap unik global (login tanpa pilihan kapal) — akun kapal diberi nama jelas per kapal (`kapal-a`, `pemohon1`, dst).
 8. **Foto produk opsional**: barang tanpa foto menampilkan placeholder ikon (bukan gambar rusak/kosong), dan foto yang belum ter-cache SW saat offline juga jatuh ke placeholder yang sama. **Tidak ada hotlink URL gambar eksternal ke database** — foto selalu salinan di bucket sendiri (upload petugas, atau seed demo terkurasi dari sumber berlisensi bebas §3.F/§3.G).
 
 ---
@@ -51,7 +51,7 @@ Konsekuensi penting dari keputusan ini:
 ```mermaid
 flowchart TD
   SUP["Supplier / Vendor"] -->|"Barang Masuk (+)"| PUSAT["GUDANG PUSAT (DARAT)<br/>kode: GDG-PUSAT (isPusat=true)<br/>Master Katalog + Saldo Stok Pusat"]
-  KAPAL_A["Akun KAPAL A (PEMINTA)<br/>Order kayak Shopee tanpa bayar"] -->|"1. Buat Order (DIAJUKAN)"| CEK["2. GUDANG DARAT Cek Stok Pusat<br/>(Cukup atau Perlu Pengadaan)"]
+  KAPAL_A["Akun KAPAL A (PEMOHON)<br/>Order kayak Shopee tanpa bayar"] -->|"1. Buat Order (DIAJUKAN)"| CEK["2. GUDANG DARAT Cek Stok Pusat<br/>(Cukup atau Perlu Pengadaan)"]
   CEK -->|"Notif otomatis"| APP["3. APPROVER KANTOR<br/>Setujui / Tolak Order"]
   APP -->|"DISETUJUI"| KIRIM["4. GUDANG DARAT Pengiriman<br/>Potong Stok Pusat (-)<br/>Status: Dalam Pengiriman"]
   KIRIM -->|"5. Kapal A klik Terima di Kapal"| STOK_A["STOK KAPAL A (KPL-A)<br/>Otomatis MASUK (+) ke Ledger Kapal A<br/>Status Order: SELESAI"]
@@ -76,7 +76,7 @@ flowchart TD
 
 | Role | Terikat ke | Tanggung Jawab Utama |
 |---|---|---|
-| **`PEMINTA` (Akun Kapal)** | 1 Kapal operasional (`KPL-A`, `KPL-B`, dst, `isPusat=false`) | 1. **Order Barang** dari katalog Gudang Pusat (lihat ketersediaan stok pusat).<br>2. Lacak **Riwayat Order & Pengiriman kapalnya** (seluruh akun kapal yang sama — bukan hanya milik individu).<br>3. Klik **Konfirmasi Terima di Kapal** (otomatis menambah stok kapal).<br>4. Lihat **Stok di Kapal Saya** + **Catat Pemakaian** di kapal (online/offline). |
+| **`PEMOHON` (Akun Kapal)** | 1 Kapal operasional (`KPL-A`, `KPL-B`, dst, `isPusat=false`) | 1. **Order Barang** dari katalog Gudang Pusat (lihat ketersediaan stok pusat).<br>2. Lacak **Riwayat Order & Pengiriman kapalnya** (seluruh akun kapal yang sama — bukan hanya milik individu).<br>3. Klik **Konfirmasi Terima di Kapal** (otomatis menambah stok kapal).<br>4. Lihat **Stok di Kapal Saya** + **Catat Pemakaian** di kapal (online/offline). |
 | **`GUDANG` (Gudang Pusat Darat)** | **Tepat ke `GDG-PUSAT`** (bukan global) | 1. Kelola Master Barang & Lokasi Rak Gudang Pusat.<br>2. Input **Barang Masuk** dari supplier (tambah stok pusat + foto surat).<br>3. Terima & **Cek Stok** order dari **semua kapal operasional**.<br>4. Proses **Pengiriman ke Kapal** setelah disetujui kantor (potong stok pusat).<br>5. **Stok Opname & Barang Keluar Darurat Gudang Pusat** (internal pusat, bukan konsumsi kapal). |
 | **`APPROVER` (Kantor Darat)** | Global (`kapalId = null`) **saja** | 1. Terima notifikasi & **Setujui / Tolak** semua order kapal yang sudah dicek gudang.<br>2. Tinjau Barang Keluar Darurat & setujui Stok Opname Gudang Pusat.<br>3. Pantau stok Gudang Pusat & seluruh kapal. |
 | **`ADMIN` (Kantor Darat)** | Global (`kapalId = null`) | Kelola daftar Kapal (`GDG-PUSAT` ber-badge & dilindungi), Pengguna, Master Barang, Lokasi, dan Ekspor CSV lintas gudang/kapal. |
@@ -85,7 +85,7 @@ flowchart TD
 
 | Role baru | `kapalId` yang sah | Dua kombinasi lain ditolak CONFLICT |
 |---|---|---|
-| `PEMINTA` | Kapal operasional (`isPusat=false`), wajib terisi | Tanpa kapal / kapal ≈ pusat |
+| `PEMOHON` | Kapal operasional (`isPusat=false`), wajib terisi | Tanpa kapal / kapal ≈ pusat |
 | `GUDANG` | `GDG-PUSAT` saja | Kapal operasional / tanpa kapal |
 | `APPROVER` | `null` (global) saja | Terikat kapal mana pun (termasuk pusat) |
 | `ADMIN` | `null` (global) saja | Terikat kapal mana pun |
@@ -134,11 +134,11 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
   | Konteks pemanggil | `kapalId` saldo |
   |---|---|
   | Cek stok & kirim order, barang masuk, darurat pusat, opname pusat | `pusat.id` |
-  | Form order (label ketersediaan untuk peminta) | `pusat.id` |
+  | Form order (label ketersediaan untuk pemohon) | `pusat.id` |
   | Halaman Stok Kapal Saya, Dashboard kapal, `VESSEL_CONSUME` | Kapal pengguna (`user.kapalId`) |
   | Detail barang (katalog pusat) | `item.kapalId` (selalu pusat) — query `movements` wajib difilter `kapalId: item.kapalId` agar tidak tercampur konsumsi kapal |
   | Approver/admin melihat order | `pusat.id` (stok yang akan dikirim) |
-  | Pelacakan (`/pelacakan`) untuk PEMINTA | Pencarian `items` pada katalog `pusat.id`; saldo & `stockMovement` pada `user.kapalId`; `requests` pada `kapalId: user.kapalId` (level kapal); `goodsReceipts` disembunyikan |
+  | Pelacakan (`/pelacakan`) untuk PEMOHON | Pencarian `items` pada katalog `pusat.id`; saldo & `stockMovement` pada `user.kapalId`; `requests` pada `kapalId: user.kapalId` (level kapal); `goodsReceipts` disembunyikan |
 
 - **Penjagaan query inline `stockMovement.groupBy` di luar `stock.ts`**: selain mengubah signature `getStock`/`getStockMap`, seluruh query `stockMovement.groupBy` inline di `src/app/barang/page.tsx` dan `src/lib/sync/handlers.ts` (`REQUEST_ISSUE`, `EMERGENCY_OUTBOUND`, serta 7 titik pada `STOCKTAKE_*` termasuk `snapshotLedgerCount`) wajib menyertakan `kapalId` (`pusat.id` atau `session.kapalId`) agar saldo pusat tidak terjumlah dengan saldo kapal dan opname pusat tidak terkena *false conflict* akibat mutasi di kapal.
 
@@ -151,12 +151,12 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
 #### [MODIFY] [kapal.ts](file:///c:/Projects/SWMS/src/lib/kapal.ts)
 - Tambah helper server `getPusatKapal(client)` (kapal dengan `isPusat=true`; gagal eksplisit bila belum ada — jangan diam-diam fallback).
 - Tambah aturan akses order pusat (dipakai handler **dan** tetap selaras dengan filter halaman):
-  - `PEMINTA` kapal operasional: hanya order `kapalId` miliknya sendiri (**level kapal**, bukan level individu).
-  - `GUDANG` terikat pusat: **semua order kapal operasional** (`kapalId != pusat.id`; order untuk pusat sendiri tidak pernah ada karena peminta tidak bisa dari pusat).
+  - `PEMOHON` kapal operasional: hanya order `kapalId` miliknya sendiri (**level kapal**, bukan level individu).
+  - `GUDANG` terikat pusat: **semua order kapal operasional** (`kapalId != pusat.id`; order untuk pusat sendiri tidak pernah ada karena pemohon tidak bisa dari pusat).
   - `APPROVER`/`ADMIN` global: semua order.
   - Akun terikat lain: hanya kapalnya sendiri (perilaku seperti sebelumnya).
   Helper ini **menambah** pengecualian pusat di atas `assertKapalAccess` lama — jangan pakai `assertKapalAccess` polos untuk aktor pusat, karena ia akan menolak order kapal lain.
-- Perjelas aturan role di `USER_CREATE` sesuai tabel §2 (peminta operasional, gudang hanya pusat, approver/admin hanya global) — ditegakkan di handler dengan pesan CONFLICT yang jelas.
+- Perjelas aturan role di `USER_CREATE` sesuai tabel §2 (pemohon operasional, gudang hanya pusat, approver/admin hanya global) — ditegakkan di handler dengan pesan CONFLICT yang jelas.
 
 ---
 
@@ -176,18 +176,18 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
 
 #### [MODIFY] [handlers.ts](file:///c:/Projects/SWMS/src/lib/sync/handlers.ts)
 1. **`REQUEST_CREATE` (Order dari Kapal ke Gudang Pusat)**:
-   - Hanya `PEMINTA` (akun kapal operasional, `kapalId != null` & bukan pusat).
+   - Hanya `PEMOHON` (akun kapal operasional, `kapalId != null` & bukan pusat).
    - Validasi seluruh `item_id` adalah item aktif dari **katalog Gudang Pusat (`pusat.id`)**. *(Perhatian implementasi: validasi "semua item satu kapal" lama akan menemukan kapal pusat — jangan teruskan ke `assertKapalAccess(user, pusat.id)` karena akan menolak; pakai aturan akses §3.B.)*
    - `request.kapalId` = **`user.kapalId`** (kapal pemesan, mis. `KPL-A`).
    - Kirim notifikasi ke petugas **`GUDANG` terikat pusat** (query eksplisit `kapalId = pusat.id` — **bukan** `findKapalRecipients(..., kapalOrder)`, yang akan menghasilkan nol penerima): `"Order baru [KPL-A] REQ-... dari ... menunggu pengecekan stok Gudang Pusat."`
 2. **`REQUEST_GUDANG_CHECK` (Pihak Gudang Darat Cek Stok Pusat)**:
    - Petugas `GUDANG` (pusat) dapat mengecek order dari **semua kapal** (aturan akses §3.B + row lock `requests` yang sudah ada).
    - Set `gudangCheckedAt = new Date()`, `perluPengadaan`, `catatanGudang`. Perbandingan stok-vs-diminta memakai saldo **pusat**.
-   - Kirim notifikasi otomatis ke **`APPROVER` Kantor (global)** untuk semua order yang sudah dicek (baik stok cukup maupun `Perlu Pengadaan`, dengan label jelas di pesan notifikasi) + ke akun peminta pembuat order.
+   - Kirim notifikasi otomatis ke **`APPROVER` Kantor (global)** untuk semua order yang sudah dicek (baik stok cukup maupun `Perlu Pengadaan`, dengan label jelas di pesan notifikasi) + ke akun pemohon pembuat order.
 3. **`REQUEST_APPROVE` (Approve dari Kantor)**:
    - Hanya `APPROVER` dengan `kapalId = null` (global). Akun approver terikat (bila ada di DB lama) ditolak.
    - Wajib `request.gudangCheckedAt != null` (gudang sudah cek stok).
-   - Kirim notifikasi ke `GUDANG` pusat (siap proses pengiriman) dan ke peminta kapal.
+   - Kirim notifikasi ke `GUDANG` pusat (siap proses pengiriman) dan ke pemohon kapal.
 4. **`REQUEST_ISSUE` (Pengiriman dari Gudang Pusat ke Kapal)**:
    - **Wajib status `DISETUJUI`** (jalur direct-issue tanpa approval **dihapus** untuk alur order — kebutuhan "tanpa approval" pindah ke `VESSEL_CONSUME`).
    - Lock row `requests` lalu `items` (`FOR UPDATE`), hitung stok **Gudang Pusat (`pusat.id`)** pada semua agregasi (`groupBy` wajib menyertakan `kapalId`).
@@ -195,15 +195,15 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
    - Insert `StockMovement` **`KELUAR`** dengan **`kapalId = pusat.id`** (stok Gudang Pusat berkurang!).
    - Simpan `dikirimPada = new Date()`, `nomorPengiriman`, `catatanPengiriman`, status `DIKELUARKAN`.
    - Cek reorder-point stok minimum Gudang Pusat (lokasi gerakan = pusat).
-   - Kirim notifikasi ke **seluruh `PEMINTA` aktif kapal pemesan** (bukan hanya pembuat order — tim kapal yang lain yang mungkin berada di tangga kapal): `"Pengiriman order REQ-... sudah dikirim dari Gudang Pusat. Konfirmasi terima saat barang tiba di kapal."`
+   - Kirim notifikasi ke **seluruh `PEMOHON` aktif kapal pemesan** (bukan hanya pembuat order — tim kapal yang lain yang mungkin berada di tangga kapal): `"Pengiriman order REQ-... sudah dikirim dari Gudang Pusat. Konfirmasi terima saat barang tiba di kapal."`
 5. **`REQUEST_CONFIRM_RECEIPT` (Terima di Kapal → Otomatis Masuk Stok Kapal!)**:
-   - Boleh dikonfirmasi oleh `PEMINTA` milik **kapal yang sama** (`user.kapalId === request.kapalId` — sehingga kru shift berbeda di kapal yang sama tetap bisa menerima barang di tangga kapal!). Perubahan kebijakan eksplisit: bukan lagi hanya `pemintaId` pembuat.
+   - Boleh dikonfirmasi oleh `PEMOHON` milik **kapal yang sama** (`user.kapalId === request.kapalId` — sehingga kru shift berbeda di kapal yang sama tetap bisa menerima barang di tangga kapal!). Perubahan kebijakan eksplisit: bukan lagi hanya `pemohonId` pembuat.
    - Lock `requests` (`FOR UPDATE`) **sebelum** membaca status (pola handler issue), pastikan status `DIKELUARKAN`. Lock + cek status berurutan mencegah konfirmasi ganda dari dua kru menghasilkan MASUK ganda.
    - Update `status = "SELESAI"`, `diterimaPada = new Date()`, `diterimaOlehId = user.id`.
    - **Otomatis buat `StockMovement` `MASUK`** pada **`kapalId = request.kapalId`** (Kapal A/B) sebesar `jumlahDikeluarkan` untuk setiap item dengan `clientUuid` deterministik `movementClientUuid(op.client_uuid, "RECEIVE:" + itemId)`, `refType = "REQUEST_RECEIVE"`, `refId = request.id`! *(Asumsi MVP: terima penuh sebesar yang dikirim; selisih qty terima ditunda — §0 butir 2.)*
    - Catat audit `REQUEST_RECEIPT_CONFIRMED` + kirim notifikasi ke `GUDANG` pusat.
 6. **`VESSEL_CONSUME` (Catat Pemakaian Barang di Atas Kapal — Baru!)**:
-   - Role: `PEMINTA` (kapal operasional, jalan 100% offline!).
+   - Role: `PEMOHON` (kapal operasional, jalan 100% offline!).
    - Lock `items` (`FOR UPDATE`), hitung stok **Kapal tersebut (`user.kapalId`)** — semua agregasi menyertakan `kapalId` ini.
    - Tolak `CONFLICT` jika `jumlah > stok kapal` (anti stok negatif!).
    - Buat `StockMovement` **`KELUAR`** pada **`kapalId = user.kapalId`**, `refType = "PEMAKAIAN_KAPAL"`, `catatan = "[Mesin] Keperluan · Dipakai oleh ..."`.
@@ -219,8 +219,8 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
 |---|---|
 | Order baru (`REQUEST_CREATE`) | `GUDANG` terikat pusat |
 | Sudah dicek (`REQUEST_GUDANG_CHECK`) | `APPROVER` global + pembuat order |
-| Keputusan (`REQUEST_APPROVE`) | `GUDANG` pusat + `PEMINTA` kapal pemesan (semua aktif) |
-| Sudah dikirim (`REQUEST_ISSUE`) | `PEMINTA` kapal pemesan (semua aktif) |
+| Keputusan (`REQUEST_APPROVE`) | `GUDANG` pusat + `PEMOHON` kapal pemesan (semua aktif) |
+| Sudah dikirim (`REQUEST_ISSUE`) | `PEMOHON` kapal pemesan (semua aktif) |
 | Sudah diterima (`REQUEST_CONFIRM_RECEIPT`) | `GUDANG` pusat |
 | Stok kritis terlewati | sesuai §3.B (lokasi gerakan + pusat + global) |
 
@@ -235,10 +235,10 @@ Implikasi yang disadari: akun lama `approver-a`, `approver-b`, `gudang` (terikat
 - **Cache gambar produk di service worker** (`src/app/sw.ts`): tambah runtime rule khusus untuk gambar bucket `item-photos` — `CacheFirst` terbatas (`maxEntries` 200, `maxAgeSeconds` 30 hari, status `[0, 200]`). Tanpa rule ini gambar katalog bergantung pada `defaultCache` bawaan yang aturannya umum/global; dengan rule khusus ini gambar yang pernah dibuka tetap tampil offline dengan batas jumlah dan usia yang jelas, sisanya placeholder (§3.E.0).
 
 #### [MODIFY] [route.ts](file:///c:/Projects/SWMS/src/app/api/offline-data/route.ts)
-- Untuk **`PEMINTA` (Akun Kapal)**:
+- Untuk **`PEMOHON` (Akun Kapal)**:
   - `items` & `locations`: katalog master dari `GDG-PUSAT` (agar kapal tetap bisa memilih barang saat buat Order offline!) — `items` ikut membawa `fotoUrl`.
   - `stocks`: kirim **stok di kapal user tersebut** (`getStockMap(itemIds, user.kapalId)`) + properti `pusatStock` (`getStockMap(itemIds, pusat.id)`) agar saat offline kapal tetap bisa melihat stok kapalnya sendiri sekaligus referensi stok pusat!
-  - `requests`: semua order milik `user.kapalId` (**level kapal**, bukan hanya `pemintaId` tunggal — seluruh akun di Kapal A melihat riwayat order Kapal A; konsekuensi halaman `/permintaan`, detail, dan Pelacakan ikut berubah dari filter `pemintaId` menjadi `kapalId`).
+  - `requests`: semua order milik `user.kapalId` (**level kapal**, bukan hanya `pemohonId` tunggal — seluruh akun di Kapal A melihat riwayat order Kapal A; konsekuensi halaman `/permintaan`, detail, dan Pelacakan ikut berubah dari filter `pemohonId` menjadi `kapalId`).
 - Untuk **`GUDANG` / `APPROVER` / `ADMIN`**:
   - `items`, `locations`, dan `stocks` dari `GDG-PUSAT`; `requests` dari seluruh kapal. *(Catatan skala: `take` 200 saat ini — untuk banyak kapal ini batas nyata; naikkan/paginasi hanya berdasarkan pengukuran.)*
 
@@ -255,9 +255,9 @@ Bos menyebutnya *"ky app Shopee"*: yang ditiru adalah **kenalan pengguna dengan 
 - **Komponen baru** di `src/components/business/` (mengikuti design system yang ada — token warna/radius/shadow yang sama, target sentuh ≥44px, status selalu berteks bukan warna saja):
   - `ProductImage`: `<img>` polos (`loading="lazy"`, `width/height` eksplisit anti-layout-shift, `alt` = nama barang) dengan **placeholder bawaan** bila `fotoUrl` null/gagal dimuat: kotak `aspect-square` berikon Lucide `Package` + kode barang. Satu-satunya sumber kebenaran tampilan foto di semua halaman — tidak ada `<img>` liar di halaman.
   - `ProductCard`: foto 1:1, nama (2 baris maks), kode + IMPA/part number bila ada, badge **ketersediaan stok pusat** ("Stok Pusat 12" / "Stok Pusat 0 · Perlu Pengadaan"), dan stepper jumlah untuk konteks order. *(Tetap boleh dipilih & melebihi stok pusat dengan indikator peringatan "Perlu Pengadaan", agar kapal tetap dapat meng-order barang yang kosong/kurang di Gudang Pusat untuk diproses pengadaannya oleh gudang & kantor.)*
-- **Halaman order (`/permintaan/tambah`, PEMINTA) dirancang ulang isinya** (rutenya tetap): grid 2 kolom di mobile, 3–4 kolom di desktop; pencarian + chip kategori sebagai parameter GET server-side (pola `ItemSearch` yang ada); pemilihan per kartu; bilah keranjang lengket membuka ringkasan (daftar dipilih + keperluan + nama mesin) lalu submit dengan payload `REQUEST_CREATE` yang **tidak berubah**. Komponen client khusus (`CatalogOrderForm`) menggantikan dropdown `RequestForm` untuk konteks order — payload, validasi Zod, dan jalur sync-nya identik, jadi offline tetap jalan (halaman ter-cache SW; pengiriman antre di outbox seperti sebelumnya).
-- **Detail produk**: dialog existing (`Dialog`) berisi foto besar, spesifikasi, IMPA, part number, satuan, dan dua fakta stok yang berbeda konteksnya — "Di Gudang Pusat: N" dan (untuk peminta) "Di Kapal Saya: M" — supaya tidak tertukar.
-- **Pemakaian ulang**: thumbnail kecil yang sama di halaman **Stok Kapal Saya** (56px), **detail barang** (hero image), dan daftar master gudang (48px, daftar tetap padat — grid hanya untuk katalog order peminta). Semua tampilan foto lewat `ProductImage`.
+- **Halaman order (`/permintaan/tambah`, PEMOHON) dirancang ulang isinya** (rutenya tetap): grid 2 kolom di mobile, 3–4 kolom di desktop; pencarian + chip kategori sebagai parameter GET server-side (pola `ItemSearch` yang ada); pemilihan per kartu; bilah keranjang lengket membuka ringkasan (daftar dipilih + keperluan + nama mesin) lalu submit dengan payload `REQUEST_CREATE` yang **tidak berubah**. Komponen client khusus (`CatalogOrderForm`) menggantikan dropdown `RequestForm` untuk konteks order — payload, validasi Zod, dan jalur sync-nya identik, jadi offline tetap jalan (halaman ter-cache SW; pengiriman antre di outbox seperti sebelumnya).
+- **Detail produk**: dialog existing (`Dialog`) berisi foto besar, spesifikasi, IMPA, part number, satuan, dan dua fakta stok yang berbeda konteksnya — "Di Gudang Pusat: N" dan (untuk pemohon) "Di Kapal Saya: M" — supaya tidak tertukar.
+- **Pemakaian ulang**: thumbnail kecil yang sama di halaman **Stok Kapal Saya** (56px), **detail barang** (hero image), dan daftar master gudang (48px, daftar tetap padat — grid hanya untuk katalog order pemohon). Semua tampilan foto lewat `ProductImage`.
 - **Kinerja & offline**: foto produk dibatasi ≤2 MB saat unggah (§3.G), tidak ada thumbnail server-side di MVP (crop tampil `object-cover`), gambar hanya dimuat dari cache SW/placeholder saat offline — tidak pernah memblokir alur order/pemakaian.
 
 1. **Label Status yang Jelas di [RequestStatusBadge.tsx](file:///c:/Projects/SWMS/src/components/RequestStatusBadge.tsx)**:
@@ -266,19 +266,19 @@ Bos menyebutnya *"ky app Shopee"*: yang ditiru adalah **kenalan pengguna dengan 
    - `DITOLAK` → **"Ditolak"**
    - `DIKELUARKAN` → **"Dalam Pengiriman"**
    - `SELESAI` → **"Diterima di Kapal"**
-2. **Menu & Halaman Baru Khusus Kapal (`PEMINTA`)**:
+2. **Menu & Halaman Baru Khusus Kapal (`PEMOHON`)**:
    - **Dashboard Kapal (`/dashboard`)**:
      - Menampilkan **Ringkasan Kapal**: *Total Jenis Barang di Kapal* (item unik yang pernah bermutasi di kapal — `getKapalStockList`), *Order Berjalan*, *Dalam Pengiriman (Siap Diterima)*, *Selesai Diterima*.
      - Tombol Aksi Cepat: **`+ Order ke Gudang`** (katalog ala Shopee), **`Stok Kapal Saya`**, **`Catat Pemakaian`**.
      - Tabel **10 Mutasi Terbaru Kapal** (terlihat jelas `+MASUK` dari pengiriman darat & `-KELUAR` dari pemakaian di mesin!).
-     - *(Konteks dashboard per-actor harus dipetakan ulang: satu halaman `/dashboard` dengan seksi berbeda untuk PEMINTA kapal / GUDANG pusat / global, bukan satu hitungan untuk semua.)*
+     - *(Konteks dashboard per-actor harus dipetakan ulang: satu halaman `/dashboard` dengan seksi berbeda untuk PEMOHON kapal / GUDANG pusat / global, bukan satu hitungan untuk semua.)*
    - **Halaman Baru `/stok-kapal` ("Stok & Pemakaian Kapal")**:
-     - Daftarkan `{ prefix: "/stok-kapal", roles: ["PEMINTA"] }` di `src/proxy.ts` (`PROTECTED_PREFIXES`) agar guard route konsisten.
+     - Daftarkan `{ prefix: "/stok-kapal", roles: ["PEMOHON"] }` di `src/proxy.ts` (`PROTECTED_PREFIXES`) agar guard route konsisten.
      - Menampilkan daftar seluruh barang yang ada di kapal beserta saldo stoknya (dari `getKapalStockList`), tombol cepat **"Catat Pemakaian"**, dan link riwayat mutasi barang di kapal tersebut.
      - **Jangan menampilkan `item.locationId`** (itu rak Gudang Pusat) sebagai lokasi di kapal — rak kapal belum dimodelkan (§0 butir 3).
    - **Halaman Order (`/permintaan` & `/permintaan/tambah`)**:
      - Judul & UX diperjelas: **"Order Barang ke Gudang Pusat"** — katalog bergambar §3.E.0 (grid produk + keranjang) beserta ketersediaan stok Gudang Pusat.
-     - Daftar `/permintaan` menampilkan semua riwayat order & pengiriman milik **Kapal** tersebut (filter `kapalId`, bukan `pemintaId`).
+     - Daftar `/permintaan` menampilkan semua riwayat order & pengiriman milik **Kapal** tersebut (filter `kapalId`, bukan `pemohonId`).
      - Detail `/permintaan/[id]` menampilkan info pengiriman (`nomorPengiriman`, `dikirimPada`) dan tombol besar **"Konfirmasi Terima di Kapal (Masuk ke Stok Kapal)"** saat status *Dalam Pengiriman*.
 3. **Menu & Halaman Gudang Pusat (`GUDANG`)**:
    - **Dashboard Gudang Pusat (`/dashboard`)**: KPI stok Gudang Pusat, order baru dari semua kapal, order disetujui (siap dikirim), stok di bawah minimum pusat, dan 10 mutasi Gudang Pusat.
@@ -300,7 +300,7 @@ Bos menyebutnya *"ky app Shopee"*: yang ditiru adalah **kenalan pengguna dengan 
 > **Syarat keras: seed Model B hanya untuk database FRESH** (schema kosong → `migrate deploy` → `seed`).
 > DB dev lama berisi katalog per-kapal (`KPL-UTAMA` legacy + item Kapal A/B berkode sama) yang **tidak dikonversi** — menjalankannya di atas DB lama menghasilkan duplikat yatim dan demo yang kotor. Data dummy lama memang boleh dibuang; jangan tulis skrip konversi destruktif untuk data dummy.
 
-Agar saat presentasi ke Bos langsung terlihat nyata dan hidup. Daftar akun **final** (seed fresh; akun lama `approver-a`, `approver-b`, `gudang2`, `peminta2` tidak dibuat lagi):
+Agar saat presentasi ke Bos langsung terlihat nyata dan hidup. Daftar akun **final** (seed fresh; akun lama `approver-a`, `approver-b`, `gudang2`, `pemohon2` tidak dibuat lagi):
 
 - **Gudang Pusat & Kapal**:
   - `GDG-PUSAT` — *Gudang Pusat (Darat)* (`isPusat: true`, satu-satunya)
@@ -310,8 +310,8 @@ Agar saat presentasi ke Bos langsung terlihat nyata dan hidup. Daftar akun **fin
   - `gudang` (`GUDANG`, `GDG-PUSAT`) — Petugas Gudang Darat
   - `approver` (`APPROVER`, global) — Kepala Bagian Perawatan (Kantor)
   - `admin` (`ADMIN`, global) — Admin Sistem
-  - `kapal-a` & `peminta1` (`PEMINTA`, `KPL-A`) — Akun Kapal A
-  - `kapal-b` & `peminta3` (`PEMINTA`, `KPL-B`) — Akun Kapal B
+  - `kapal-a` & `pemohon1` (`PEMOHON`, `KPL-A`) — Akun Kapal A
+  - `kapal-b` & `pemohon3` (`PEMOHON`, `KPL-B`) — Akun Kapal B
 - **Stok & Riwayat Contoh Awal** (semua lewat ledger, `clientUuid` deterministik per rentang agar seed idempotent; `requestItems.jumlahDikeluarkan` konsisten dengan movement-nya):
   - 58 barang + 6 rak di **Gudang Pusat** dengan stok awal (`MASUK` di pusat).
   - **Foto seed terkurasi (subset hero, bukan 58)**: ±8–12 item andalan (mis. ball valve, pressure gauge, filter, flow control) mendapat foto dari sumber internet berlisensi bebas, supaya katalog langsung terlihat hidup saat demo pertama kali dibuka:
@@ -366,7 +366,7 @@ Prinsip: **jangan bangun jalur unggah baru.** Pola foto surat yang sudah teruji 
 2. **Automated Tests**:
    - Update unit tests:
      - `src/lib/stock.test.ts` — signature `getStock(itemId, kapalId, client)` baru; saldo dua lokasi untuk item yang sama terbukti berbeda.
-     - `src/lib/kapal.test.ts` — aturan akses order untuk aktor pusat vs peminta kapal vs global; aturan `USER_CREATE` per role (§2).
+     - `src/lib/kapal.test.ts` — aturan akses order untuk aktor pusat vs pemohon kapal vs global; aturan `USER_CREATE` per role (§2).
      - `src/lib/validators.test.ts` — `VESSEL_CONSUME` payload + field pengiriman.
      - Dexie/sync test — bentuk baris `stocks` PK komposit v4.
      - `src/lib/storage.test.ts` — unggah foto produk ke bucket `item-photos` (mock fetch: URL objek & path benar), magic bytes palsu ditolak, >2 MB ditolak sebelum decode.
@@ -374,7 +374,7 @@ Prinsip: **jangan bangun jalur unggah baru.** Pola foto surat yang sudah teruji 
    - Tulis ulang integration tests (`src/lib/sync/sync.integration.test.ts`) untuk alur lengkap Model B (test hybrid direct-issue lama **diganti**, bukan dipertahankan):
      - `REQUEST_CREATE` (Kapal A) → `REQUEST_GUDANG_CHECK` (Gudang Pusat) → `REQUEST_APPROVE` (Kantor) → `REQUEST_ISSUE` (Stok Gudang Pusat berkurang; attempt saat `DIAJUKAN` → CONFLICT) → `REQUEST_CONFIRM_RECEIPT` (Stok Kapal A otomatis bertambah; konfirmasi kedua oleh kru lain kapal sama → CONFLICT tanpa MASUK ganda) → `VESSEL_CONSUME` (Stok Kapal A berkurang; melebihi stok kapal → CONFLICT).
      - Isolasi antar kapal: Kapal B tidak melihat order/stok Kapal A, tidak bisa mengonfirmasi order Kapal A, dan `VESSEL_CONSUME`-nya hanya menghitung saldo Kapal B.
-     - Akses pusat: gudang pusat berhasil mengecek order Kapal A; peminta kapal lain ditolak; approver terikat (bila dibuat langsung di DB test) tidak dapat meng-approve.
+     - Akses pusat: gudang pusat berhasil mengecek order Kapal A; pemohon kapal lain ditolak; approver terikat (bila dibuat langsung di DB test) tidak dapat meng-approve.
      - Notifikasi: penerima per event sesuai tabel §3.C terverifikasi di DB.
      - Foto produk: `ITEM_CREATE` dengan `foto_data_url` PNG valid (1×1) berhasil (di lingkungan tanpa konfigurasi storage: barang tersimpan dengan `fotoUrl` null + warning, bukan gagal); `foto_data_url` berisi bukan-gambar → CONFLICT dan barang tidak tercipta.
      - Seed foto (manual terverifikasi, bukan integration test): seed di DB fresh dengan internet + storage tersetel → item hero terkurasi punya `fotoUrl` bucket `item-photos` dan tampil di katalog; jalankan seed kedua kali → tidak ada objek/duplikasi baru; matikan internet/storage saat seed → seed tetap selesai dan item terkait `fotoUrl` null.
@@ -415,17 +415,17 @@ Prinsip: **jangan bangun jalur unggah baru.** Pola foto surat yang sudah teruji 
 *(Mandiri dari Fase 2: kolom `foto_url` sudah masuk migrasi Fase 1, jadi 1B tidak butuh migrasi baru dan bisa dikerjakan tepat setelah Fase 1 selesai — dampak presentasinya besar untuk pekerjaan yang kecil.)*
 
 ### Fase 2 — Pemakaian di kapal ✅ (dikerjakan 2026-12-13)
-1. Op `VESSEL_CONSUME` + form "Catat Pemakaian" di `/stok-kapal` (+ tombol dari Dashboard kapal). *(Implementasi: dialog per item dari halaman Stok Kapal Saya; handler memeriksa role PEMINTA + kapal operasional secara eksplisit di luar role-map route agar aman dipanggil langsung; movement `KELUAR`/`PEMAKAIAN_KAPAL` dengan `catatan`.)*
+1. Op `VESSEL_CONSUME` + form "Catat Pemakaian" di `/stok-kapal` (+ tombol dari Dashboard kapal). *(Implementasi: dialog per item dari halaman Stok Kapal Saya; handler memeriksa role PEMOHON + kapal operasional secara eksplisit di luar role-map route agar aman dipanggil langsung; movement `KELUAR`/`PEMAKAIAN_KAPAL` dengan `catatan`.)*
 2. Notifikasi reorder dengan konteks lokasi (§3.B) dan kolom `catatan` pada CSV.
 *(Kecil dan mandiri — boleh digabung ke Fase 1 bila kapasitas cukup, karena tanpa ini saldo kapal hanya bertambah; urutan commit tetap terpisah.)*
 
 ### Fase 3 — Penyempurnaan operasional ✅ (dikerjakan 2026-12-13)
 1. **Pengiriman parsial bertahap + terima parsial/selisih**: `REQUEST_ISSUE` menerima status `DISETUJUI` (sebagian terkirim) dan `DIKELUARKAN` (lanjutan) sampai sisa disetujui habis; `REQUEST_CONFIRM_RECEIPT` menerima `items[].jumlah_diterima` (kumulatif, anti-lebih-terima) dan opsi tutup-dengan-selisih. UI gudang tetap menampilkan form kirim selama ada sisa; UI kapal menampilkan form terima bila ada sisa belum diterima. *(Implementasi: `RequestItem.jumlahDiterima`; status hanya `SELESAI` bila tuntas atau ditutup dengan selisih yang tercatat di audit `REQUEST_RECEIPT_CONFIRMED`.)*
-2. **Opname kapal**: `STOCKTAKE_CREATE/SAVE/SUBMIT/POST` juga untuk PEMINTA kapal operasional (seluruh saldo kapalnya, snapshot dari movement kapal itu); approver tetap global; posting hanya oleh pembuat sesi. UI `/stok-opname` terbuka untuk PEMINTA (daftar = sesi miliknya).
+2. **Opname kapal**: `STOCKTAKE_CREATE/SAVE/SUBMIT/POST` juga untuk PEMOHON kapal operasional (seluruh saldo kapalnya, snapshot dari movement kapal itu); approver tetap global; posting hanya oleh pembuat sesi. UI `/stok-opname` terbuka untuk PEMOHON (daftar = sesi miliknya).
 3. **Expiry/batch/FEFO (level item, bukan alokasi batch penuh)**: `GoodsReceiptItem.nomorBatch/tanggalKedaluwarsa` per baris penerimaan supplier + `Item.tanggalKedaluwarsa` mengikuti penerimaan bertanggal terakhir. Dashboard & Stok Kapal menampilkan peringatan ≤30 hari; katalog order bisa diurutkan "paling cepat kedaluwarsa (FEFO)". *Batasan sadar: tidak ada ledger batch terpisah — FEFO di sini adalah urutan katalog/prioritas periksa, bukan alokasi stok mana yang keluar.*
-4. **Peminjaman tools**: model `ToolLoan` + op `TOOL_LOAN_CREATE/RETURN` oleh PEMINTA kapal operasional; ketersediaan = saldo ledger kapal − pinjaman aktif. *Peminjaman tidak menyentuh ledger stok* (hanya pencatatan siapa memegang); transfer stok menolak memindahkan tool yang sedang dipinjam. Halaman `/peminjaman-tools`.
-5. **Departemen Engine/Deck**: `User.departemen` (PEMINTA saja; kosong = semua) dan `Item.departemen` (`UMUM`/`ENGINE`/`DECK`). Peminta terikat departemen hanya melihat (katalog online + snapshot offline) dan hanya dapat order/pakai/pinjam/transfer barang departemennya + `UMUM` — ditegakkan di server (`assertItemsFromPusat`, `VESSEL_CONSUME`, `TOOL_LOAN_CREATE`, `STOCK_TRANSFER`). Halaman Stok Kapal tetap menampilkan seluruh saldo kapal (level kapal); pembatasan berlaku pada transaksi. ADMIN memilih departemen saat membuat pengguna; GUDANG/ADMIN memilih departemen item di form master.
-6. **Transfer antar-kapal / retur ke pusat**: op `STOCK_TRANSFER` oleh PEMINTA kapal asal — pasangan movement `KELUAR` (saldo asal) + `MASUK` (saldo tujuan, termasuk `GDG-PUSAT` untuk retur) dalam satu transaksi, anti-stok-negatif + row lock item, audit `STOCK_TRANSFERRED`. UI per item di `/stok-kapal`.
+4. **Peminjaman tools**: model `ToolLoan` + op `TOOL_LOAN_CREATE/RETURN` oleh PEMOHON kapal operasional; ketersediaan = saldo ledger kapal − pinjaman aktif. *Peminjaman tidak menyentuh ledger stok* (hanya pencatatan siapa memegang); transfer stok menolak memindahkan tool yang sedang dipinjam. Halaman `/peminjaman-tools`.
+5. **Departemen Engine/Deck**: `User.departemen` (PEMOHON saja; kosong = semua) dan `Item.departemen` (`UMUM`/`ENGINE`/`DECK`). Pemohon terikat departemen hanya melihat (katalog online + snapshot offline) dan hanya dapat order/pakai/pinjam/transfer barang departemennya + `UMUM` — ditegakkan di server (`assertItemsFromPusat`, `VESSEL_CONSUME`, `TOOL_LOAN_CREATE`, `STOCK_TRANSFER`). Halaman Stok Kapal tetap menampilkan seluruh saldo kapal (level kapal); pembatasan berlaku pada transaksi. ADMIN memilih departemen saat membuat pengguna; GUDANG/ADMIN memilih departemen item di form master.
+6. **Transfer antar-kapal / retur ke pusat**: op `STOCK_TRANSFER` oleh PEMOHON kapal asal — pasangan movement `KELUAR` (saldo asal) + `MASUK` (saldo tujuan, termasuk `GDG-PUSAT` untuk retur) dalam satu transaksi, anti-stok-negatif + row lock item, audit `STOCK_TRANSFERRED`. UI per item di `/stok-kapal`.
 
 ### Fase 5 — Pengadaan 3 tahap & ambang notifikasi 1/4 ✅ (dikerjakan 2026-12-14)
 
@@ -438,8 +438,8 @@ Arahan atasan: bila kapal order tetapi stok Gudang Pusat kosong/kurang, pengadaa
    - **Selesai (TERSEDIA_DI_GUDANG)** otomatis dari `GOODS_RECEIPT_CREATE`: setelah movement MASUK tercatat, order Perlu Pengadaan yang sisa kebutuhannya ter-cover stok pusat maju dengan alokasi virtual **FIFO** (order tertua dulu; stok yang sama tidak dijanjikan ke dua order) + audit `REQUEST_PENGADAAN_UPDATED` + notifikasi ke GUDANG pusat & koordinator kapal. Status ini informatif — `REQUEST_ISSUE` tetap menegakkan stok pusat nyata.
    - Perpindahan manual lewat op baru `REQUEST_PENGADAAN_UPDATE` oleh **GUDANG pusat atau APPROVER global** (tim ramping, tanpa role baru): wajib berurutan satu tahap (atau tetap untuk perbarui nomor PO/catatan/estimasi), tidak boleh mundur/lompat, `TERSEDIA_DI_GUDANG` tidak bisa dipilih client. Setiap perpindahan tercatat di `audit_logs` dan menotifikasi kapal pemesan + pihak kantor/gudang lawannya. UI: stepper `PengadaanProgress` + form `PengadaanUpdateForm` di detail gudang (dengan pintas “Catat Barang Masuk untuk Order Ini”) & detail approver; read-only di detail kapal; badge tahap menggantikan badge generik “Perlu Pengadaan”.
 2. **Notif stok pusat sisa ≤1** (`src/lib/stockThresholds.ts`: `PUSAT_STOK_KRITIS=1`): di samping `stokMinimum` per item, `createLowStockNotificationsIfCrossed` juga memicu saat stok pusat turun melintasi ≤1 — bila keduanya kena dalam transaksi sama cukup **satu notifikasi gabungan**. Penerima kini juga **APPROVER global** (sebelumnya hanya GUDANG+ADMIN).
-3. **Notif anti-menumpuk stok kapal ≥4** (`KAPAL_STOK_BATAS=4`): `createKapalStockLimitNotificationsIfCrossed` memicu saat saldo kapal **naik melintasi** batas pada `REQUEST_CONFIRM_RECEIPT`, `VESSEL_STOCK_INITIAL`, `STOCK_TRANSFER` (tujuan kapal) dan `STOCKTAKE_POST` surplus — penerima koordinator kapal (fallback seluruh PEMINTA kapal itu) + GUDANG pusat.
-4. **Preventif & dashboard**: katalog order menampilkan badge “Di Kapal Saya: N (sudah ≥4)”; detail gudang & approver menampilkan alert bila stok kapal pemesan ≥4 (kolom stok kapal sudah ada sejak Fase 4); Dashboard menampilkan kartu “Gudang Pusat Kritis (≤1)” untuk gudang/approver/admin dan “Stok Kapal Berlebih (≥4)” untuk PEMINTA kapal.
+3. **Notif anti-menumpuk stok kapal ≥4** (`KAPAL_STOK_BATAS=4`): `createKapalStockLimitNotificationsIfCrossed` memicu saat saldo kapal **naik melintasi** batas pada `REQUEST_CONFIRM_RECEIPT`, `VESSEL_STOCK_INITIAL`, `STOCK_TRANSFER` (tujuan kapal) dan `STOCKTAKE_POST` surplus — penerima koordinator kapal (fallback seluruh PEMOHON kapal itu) + GUDANG pusat.
+4. **Preventif & dashboard**: katalog order menampilkan badge “Di Kapal Saya: N (sudah ≥4)”; detail gudang & approver menampilkan alert bila stok kapal pemesan ≥4 (kolom stok kapal sudah ada sejak Fase 4); Dashboard menampilkan kartu “Gudang Pusat Kritis (≤1)” untuk gudang/approver/admin dan “Stok Kapal Berlebih (≥4)” untuk PEMOHON kapal.
    *Batasan sadar: ambang 1 & 4 **fix di kode** untuk semua barang (belum per-item) — barang satuan besar (baut dsb.) bisa diatur per item pada iterasi berikutnya bila menimbulkan noise; notif kapal hanya saat melintasi batas sehingga tidak spam berulang.*
 
 *(Semua op baru melewati jalur tunggal `POST /api/sync` ber-`client_uuid`, offline-first seperti sebelumnya.)*
@@ -451,9 +451,9 @@ Arahan atasan: bila kapal order tetapi stok Gudang Pusat kosong/kurang, pengadaa
 - Gudang = **Gudang Pusat darat** (`GDG-PUSAT`, tepat satu, terikat role GUDANG); kapal adalah **pemesan + lokasi saldo stok konsumsi**, bukan pemilik katalog.
 - Approver kantor = **global saja**, ditegakkan di server (pembuatan & approval).
 - Order distribusi **selalu** lewat cek gudang → approve kantor → kirim → terima; konsumsi onboard lewat `VESSEL_CONSUME` 1-klik offline.
-- Visibilitas order bersifat **level kapal** (semua akun PEMINTA satu kapal melihat & dapat mengonfirmasi order kapalnya).
+- Visibilitas order bersifat **level kapal** (semua akun PEMOHON satu kapal melihat & dapat mengonfirmasi order kapalnya).
 - Data demo lama **tidak dikonversi** — Model B dimulai dari database fresh.
 - UI order meniru **pola katalog e-commerce** (foto produk, kartu, keranjang) **tanpa** harga/pembayaran/promo; foto produk opsional ≤2 MB di bucket publik `item-photos`, selebihnya placeholder — foto tidak pernah menjadi syarat alur order/pemakaian.
 - Foto seed hanya dari sumber **berlisensi bebas** (CC0/CC BY/Pexels/Unsplash) untuk subset hero dan disalin ke bucket sendiri saat seed; foto pabrikan/marketplace dilarang, atribusi CC BY tampil di halaman Bantuan, dan foto seed berstatus ilustrasi generik yang digantikan foto asli gudang pada pilot nyata.
-- **Fase 3 (2026-12-13)**: pengiriman boleh bertahap dan penerimaan boleh parsial (ditutup dengan selisih tercatat); opname kapal oleh PEMINTA dengan approval global; kedaluwarsa/batch dicatat per baris penerimaan dan ditampilkan sebagai peringatan ≤30 hari + urutan FEFO katalog (level item, bukan alokasi batch); peminjaman tools di luar ledger; departemen Engine/Deck memisahkan kewenangan order/pakai peminta; transfer/retur antar-kapal (termasuk ke pusat) via pasangan movement `TRANSFER` dalam satu transaksi.
+- **Fase 3 (2026-12-13)**: pengiriman boleh bertahap dan penerimaan boleh parsial (ditutup dengan selisih tercatat); opname kapal oleh PEMOHON dengan approval global; kedaluwarsa/batch dicatat per baris penerimaan dan ditampilkan sebagai peringatan ≤30 hari + urutan FEFO katalog (level item, bukan alokasi batch); peminjaman tools di luar ledger; departemen Engine/Deck memisahkan kewenangan order/pakai pemohon; transfer/retur antar-kapal (termasuk ke pusat) via pasangan movement `TRANSFER` dalam satu transaksi.
 - **Fase 5 (2026-12-14)**: order Perlu Pengadaan punya sub-status 3 tahap (Pengajuan otomatis saat cek gudang → Purchasing otomatis saat disetujui kantor/manual → Pengiriman ke Gudang manual → Tersedia di Gudang otomatis dari Barang Masuk FIFO); tahap digerakkan GUDANG pusat/APPROVER global tanpa role baru. Notifikasi ambang tetap: pusat ≤1 (gabung notif stok minimum, approver ikut menerima) dan kapal ≥4 anti-menumpuk (saat naik melintasi batas), dilengkapi badge katalog, alert cek/approve, dan kartu dashboard.

@@ -25,9 +25,9 @@ import {
 
 const ROLE_GUIDES = [
   {
-    role: "PEMINTA",
+    role: "PEMOHON",
     icon: ClipboardList,
-    title: "Peminta Barang",
+    title: "Pemohon Barang",
     steps: [
       "Order Barang: pilih barang dari katalog Gudang Pusat beserta jumlahnya (nomor REQ-… terbit otomatis, status Order Diajukan). Siapkan juga mesin/aset tujuan bila ada.",
       "Pantau di Order Kapal Saya — timeline menampilkan order diajukan, dicek Gudang Pusat, diputuskan kantor, dikirim, dan diterima di kapal.",
@@ -70,7 +70,7 @@ const ROLE_GUIDES = [
       "Master Barang & Rak: kelola kode (otomatis), nama, ukuran/spesifikasi, satuan, kategori, stok minimum, dan rak Gudang Pusat/bin.",
       "Perlu Ditinjau: ikut meninjau barang keluar darurat bersama approver.",
       "Stok Opname: awasi seluruh sesi dan hasil postingnya; seluruh aksi penting tercatat di audit log dan dapat dilacak.",
-      "Ganti kata sandi akun demo menjadi kata sandi asli, lalu nonaktifkan akun demo yang tidak diperlukan.",
+      "Ganti kata sandi akun awal menjadi kata sandi asli, lalu nonaktifkan akun awal yang tidak diperlukan.",
     ],
   },
 ] as const;
@@ -105,8 +105,8 @@ async function BantuanContent() {
         {ROLE_GUIDES.map((guide) => (
           <Card key={guide.role} className={guide.role === user.role ? "ring-2 ring-accent" : undefined}>
             <CardHeader>
-              <div className="flex items-center gap-2">
-                <guide.icon className="h-5 w-5 text-accent" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2">
+                <guide.icon className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
                 <CardTitle>{guide.title}</CardTitle>
                 {guide.role === user.role ? (
                   <Badge variant="accent">Peran Anda</Badge>
@@ -192,7 +192,7 @@ async function BantuanContent() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Camera className="h-5 w-5 text-accent" aria-hidden="true" />
-            <CardTitle>Kredit Foto Produk (Seed Demo)</CardTitle>
+            <CardTitle>Kredit Foto Produk</CardTitle>
           </div>
           <CardDescription>
             Foto ilustrasi generik dari sumber berlisensi bebas — bukan foto

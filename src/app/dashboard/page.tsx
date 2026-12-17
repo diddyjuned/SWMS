@@ -64,20 +64,20 @@ async function DashboardContent() {
   }
 
   // Model B: konteks dashboard per actor.
-  // - PEMINTA kapal: saldo & order kapalnya sendiri, katalog dari pusat.
+  // - PEMOHON kapal: saldo & order kapalnya sendiri, katalog dari pusat.
   // - GUDANG (pusat): saldo pusat + order semua kapal operasional.
   // - APPROVER/ADMIN global: fleet (pusat untuk katalog/saldo katalog).
   const pusat = await getPusatKapal(db);
-  const isShipPeminta = user.role === "PEMINTA" && Boolean(user.kapalId);
-  const stockKapalId = isShipPeminta
+  const isShipPemohon = user.role === "PEMOHON" && Boolean(user.kapalId);
+  const stockKapalId = isShipPemohon
     ? (user.kapalId as string)
     : pusat.id;
-  const orderScope = isShipPeminta
+  const orderScope = isShipPemohon
     ? { kapalId: user.kapalId as string }
     : user.role === "GUDANG"
       ? { kapalId: { not: pusat.id } }
       : {};
-  const movementScope = isShipPeminta
+  const movementScope = isShipPemohon
     ? { kapalId: user.kapalId as string }
     : user.role === "GUDANG"
       ? { kapalId: pusat.id }
@@ -101,7 +101,7 @@ async function DashboardContent() {
       db.goodsRequest.count({
         where: { status: "DISETUJUI", ...orderScope },
       }),
-      isShipPeminta
+      isShipPemohon
         ? Promise.resolve([])
         : db.item.findMany({
             where: { aktif: true, kapalId: pusat.id },
@@ -133,12 +133,12 @@ async function DashboardContent() {
           user: { select: { nama: true, username: true } },
         },
       }),
-      isShipPeminta
+      isShipPemohon
         ? db.goodsRequest.count({
             where: { status: "DIKELUARKAN", kapalId: stockKapalId },
           })
         : Promise.resolve(0),
-      isShipPeminta
+      isShipPemohon
         ? db.goodsRequest.count({
             where: {
               kapalId: stockKapalId,
@@ -148,8 +148,8 @@ async function DashboardContent() {
         : Promise.resolve(0),
       // Daftar stok kapal & item kedaluwarsa ikut batch paralel yang sama
       // (sebelumnya dua query berurutan menambah waktu muat dashboard).
-      isShipPeminta ? getKapalStockList(stockKapalId) : Promise.resolve(null),
-      isShipPeminta
+      isShipPemohon ? getKapalStockList(stockKapalId) : Promise.resolve(null),
+      isShipPemohon
         ? Promise.resolve([])
         : db.item.findMany({
             where: {
@@ -169,10 +169,10 @@ async function DashboardContent() {
           }),
     ]);
 
-  const totalItems = isShipPeminta
+  const totalItems = isShipPemohon
     ? shipStockList!.length
     : catalogCount;
-  const stocks = isShipPeminta
+  const stocks = isShipPemohon
     ? new Map<string, number>()
     : await getStockMap(
         activeItems.map((item) => item.id),
@@ -202,7 +202,7 @@ async function DashboardContent() {
 
   // Fase 5: ambang tetap atasan — Gudang Pusat sisa <=1 kritis; stok kapal
   // mencapai >=4 mulai menumpuk. Di samping stokMinimum di kartu bawah.
-  const pusatKritis = isShipPeminta
+  const pusatKritis = isShipPemohon
     ? []
     : activeItems
         .filter((item) => (stocks.get(item.id) ?? 0) <= PUSAT_STOK_KRITIS)
@@ -215,7 +215,7 @@ async function DashboardContent() {
         }))
         .sort((a, b) => a.stock - b.stock)
         .slice(0, 10);
-  const kapalBerlebih = !isShipPeminta || !shipStockList
+  const kapalBerlebih = !isShipPemohon || !shipStockList
     ? []
     : shipStockList
         .filter((row) => row.stock >= KAPAL_STOK_BATAS)
@@ -316,20 +316,20 @@ async function DashboardContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {user.role === "PEMINTA" ? (
+          {user.role === "PEMOHON" ? (
             <>
               {user.isKoordinator ? (
                 <>
                   <Link
                     href="/permintaan/tambah"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     Order ke Gudang
                   </Link>
                   <Link
                     href="/usulan"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                     Usulan Masuk
@@ -338,7 +338,7 @@ async function DashboardContent() {
               ) : (
                 <Link
                   href="/usulan/tambah"
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Buat Usulan
@@ -346,14 +346,14 @@ async function DashboardContent() {
               )}
               <Link
                 href="/stok-kapal"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <Boxes className="h-4 w-4" aria-hidden="true" />
                 Stok &amp; Catat Pemakaian
               </Link>
               <Link
                 href="/pelacakan"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <Search className="h-4 w-4" aria-hidden="true" />
                 Pelacakan
@@ -365,21 +365,21 @@ async function DashboardContent() {
             <>
               <Link
                 href="/barang-masuk/tambah"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
               >
                 <PackagePlus className="h-4 w-4" aria-hidden="true" />
                 Barang Masuk
               </Link>
               <Link
                 href="/permintaan-gudang"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                 Permintaan
               </Link>
               <Link
                 href="/barang-keluar-darurat/tambah"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
               >
                 <TriangleAlert className="h-4 w-4" aria-hidden="true" />
                 Darurat
@@ -391,21 +391,21 @@ async function DashboardContent() {
             <>
               <Link
                 href="/persetujuan"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
               >
                 <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                 Persetujuan
               </Link>
               <Link
                 href="/perlu-ditinjau"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <TriangleAlert className="h-4 w-4" aria-hidden="true" />
                 Darurat
               </Link>
               <Link
                 href="/stok-opname"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <ListChecks className="h-4 w-4" aria-hidden="true" />
                 Opname
@@ -417,14 +417,14 @@ async function DashboardContent() {
             <>
               <Link
                 href="/admin/kapal"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
               >
                 <Ship className="h-4 w-4" aria-hidden="true" />
                 Kapal
               </Link>
               <Link
                 href="/admin/pengguna"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <Users className="h-4 w-4" aria-hidden="true" />
                 Pengguna
@@ -435,7 +435,7 @@ async function DashboardContent() {
           {canExport ? (
             <a
               href="/api/ekspor-mutasi"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Ekspor CSV
@@ -447,20 +447,20 @@ async function DashboardContent() {
       {/* 4 KPI Cards */}
       <section
         aria-label="Ringkasan"
-        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2 min-[390px]:gap-4 lg:grid-cols-4"
       >
         <DashboardStatCard
-          label={isShipPeminta ? "Jenis Barang di Kapal" : "Total Jenis Barang"}
+          label={isShipPemohon ? "Jenis Barang di Kapal" : "Total Jenis Barang"}
           value={totalItems}
-          href={isShipPeminta ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
+          href={isShipPemohon ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={Boxes}
           accent="accent"
-          hint={isShipPeminta ? "Pernah diterima di kapal ini" : "Item aktif di katalog pusat"}
+          hint={isShipPemohon ? "Pernah diterima di kapal ini" : "Item aktif di katalog pusat"}
         />
         <DashboardStatCard
           label="Di Bawah Minimum"
           value={belowMinimum.length}
-          href={isShipPeminta ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
+          href={isShipPemohon ? "/stok-kapal" : canOpenItemDetail ? "/barang" : "/pelacakan"}
           icon={TriangleAlert}
           accent={belowMinimum.length > 0 ? "danger" : undefined}
           hint={
@@ -470,10 +470,10 @@ async function DashboardContent() {
           }
         />
         <DashboardStatCard
-          label={isShipPeminta ? "Order Berjalan" : "Menunggu Approval"}
-          value={isShipPeminta ? activeOrderCount : waitingApproval}
+          label={isShipPemohon ? "Order Berjalan" : "Menunggu Approval"}
+          value={isShipPemohon ? activeOrderCount : waitingApproval}
           href={
-            isShipPeminta
+            isShipPemohon
               ? "/permintaan"
               : user.role === "APPROVER"
                 ? "/persetujuan"
@@ -481,20 +481,20 @@ async function DashboardContent() {
           }
           icon={ClipboardCheck}
           accent={waitingApproval > 0 ? "warning" : undefined}
-          hint={isShipPeminta ? "Diajukan + disetujui kantor" : "Sudah dicek gudang"}
+          hint={isShipPemohon ? "Diajukan + disetujui kantor" : "Sudah dicek gudang"}
         />
         <DashboardStatCard
-          label={isShipPeminta ? "Dalam Pengiriman" : "Siap Dikeluarkan"}
-          value={isShipPeminta ? inTransitCount : waitingIssued}
+          label={isShipPemohon ? "Dalam Pengiriman" : "Siap Dikeluarkan"}
+          value={isShipPemohon ? inTransitCount : waitingIssued}
           href={
-            isShipPeminta
+            isShipPemohon
               ? "/permintaan"
               : user.role === "GUDANG"
                 ? "/permintaan-gudang"
                 : "/permintaan"
           }
           icon={PackageCheck}
-          hint={isShipPeminta ? "Siap dikonfirmasi terima" : "Disetujui, tunggu keluar"}
+          hint={isShipPemohon ? "Siap dikonfirmasi terima" : "Disetujui, tunggu keluar"}
         />
       </section>
 
@@ -536,7 +536,7 @@ async function DashboardContent() {
         </Card>
       ) : null}
 
-      {isShipPeminta && kapalBerlebih.length > 0 ? (
+      {isShipPemohon && kapalBerlebih.length > 0 ? (
         <Card className="border-amber-200 dark:border-amber-900">
           <CardHeader className="border-b border-border p-5">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -575,7 +575,7 @@ async function DashboardContent() {
         </Card>
       ) : null}
 
-      {!isShipPeminta && pusatKritis.length > 0 ? (
+      {!isShipPemohon && pusatKritis.length > 0 ? (
         <Card className="border-red-200 dark:border-red-900">
           <CardHeader className="border-b border-border p-5">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -626,7 +626,7 @@ async function DashboardContent() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Kiri: 10 Mutasi Terbaru */}
         <Card className="lg:col-span-7">
-          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border p-5">
+          <CardHeader className="flex-col items-start gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-5">
             <div>
               <CardTitle className="text-base">10 Mutasi Terbaru</CardTitle>
               <CardDescription>
@@ -635,7 +635,7 @@ async function DashboardContent() {
             </div>
             <Link
               href="/pelacakan"
-              className="text-xs font-semibold text-accent hover:underline"
+              className="-mx-1 inline-flex min-h-11 shrink-0 items-center px-1 text-xs font-semibold text-accent hover:underline"
             >
               Lacak semua →
             </Link>
@@ -658,7 +658,7 @@ async function DashboardContent() {
                   return (
                     <div
                       key={movement.id}
-                      className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                      className="flex items-center gap-3 px-3 py-3.5 transition-colors hover:bg-slate-50/80 sm:gap-3.5 sm:px-5 dark:hover:bg-slate-800/40"
                     >
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
@@ -686,12 +686,12 @@ async function DashboardContent() {
                           {canOpenItemDetail ? (
                             <Link
                               href={`/barang/${movement.item.id}`}
-                              className="truncate text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                              className="text-sm font-semibold break-words text-foreground hover:text-accent hover:underline"
                             >
                               {movement.item.nama}
                             </Link>
                           ) : (
-                            <span className="truncate text-sm font-semibold text-foreground">
+                            <span className="text-sm font-semibold break-words text-foreground">
                               {movement.item.nama}
                             </span>
                           )}
@@ -733,7 +733,7 @@ async function DashboardContent() {
 
         {/* Kanan: Barang di Bawah Stok Minimum */}
         <Card className="lg:col-span-5">
-          <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border p-5">
+          <CardHeader className="flex-col items-start gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-5">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 Stok di Bawah Minimum
@@ -760,11 +760,11 @@ async function DashboardContent() {
                 </p>
               </div>
             ) : (
-              <div className="max-h-[460px] divide-y divide-border overflow-y-auto">
+              <div className="divide-y divide-border sm:max-h-[460px] sm:overflow-y-auto">
                 {belowMinimum.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-red-50/40 dark:hover:bg-red-950/20"
+                    className="flex items-center justify-between gap-3 px-3 py-3.5 transition-colors hover:bg-red-50/40 sm:px-5 dark:hover:bg-red-950/20"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -809,7 +809,7 @@ async function DashboardContent() {
       <LocalStockSnapshot
         userId={user.id}
         kapalId={stockKapalId}
-        showLocation={!isShipPeminta}
+        showLocation={!isShipPemohon}
       />
     </main>
   );

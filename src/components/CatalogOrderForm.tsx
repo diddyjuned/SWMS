@@ -422,7 +422,7 @@ export default function CatalogOrderForm({
           kategori lain — atau tambahkan sebagai barang bebas di bawah.
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleProducts.map((product) => (
             <ProductCard
               key={product.id}
@@ -511,7 +511,7 @@ export default function CatalogOrderForm({
                 key={`${line.nama}-${line.ukuran}-${index}`}
                 className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-900"
               >
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 line-clamp-2 break-words">
                   {line.nama} {line.ukuran ? `· ${line.ukuran}` : ""}{" "}
                   <span className="text-secondary">
                     ×{line.jumlah} {line.satuan}
@@ -533,14 +533,14 @@ export default function CatalogOrderForm({
 
       {selectedCount > 0 ? (
         <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border bg-surface shadow-popover md:bottom-0">
-          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <p className="text-sm font-semibold text-foreground">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:flex-nowrap sm:gap-3 sm:px-6 lg:px-8">
+            <p className="min-w-0 flex-1 text-sm leading-tight font-semibold text-foreground">
               {selectedCount} barang dipilih · total {totalQty}
             </p>
             <Button
               type="button"
               onClick={() => setSummaryOpen(true)}
-              className="gap-2"
+              className="shrink-0 gap-2 whitespace-nowrap"
             >
               <ShoppingCart className="h-4 w-4" aria-hidden="true" />
               {mode === "usulan" ? "Kirim Usulan" : "Buat Order"}
@@ -565,29 +565,29 @@ export default function CatalogOrderForm({
               kode={detail.kode}
               className="aspect-square w-full rounded-lg"
             />
-            <dl className="flex flex-col gap-1.5 text-sm text-foreground">
-              <div className="flex gap-2">
-                <dt className="w-36 shrink-0 font-medium text-secondary">Spesifikasi / Ukuran</dt>
-                <dd>{detail.spesifikasi ?? "-"}</dd>
+            <dl className="flex flex-col gap-2.5 text-sm text-foreground sm:gap-1.5">
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                <dt className="shrink-0 font-medium text-secondary sm:w-36">Spesifikasi / Ukuran</dt>
+                <dd className="min-w-0 break-words">{detail.spesifikasi ?? "-"}</dd>
               </div>
-              <div className="flex gap-2">
-                <dt className="w-36 shrink-0 font-medium text-secondary">Satuan</dt>
-                <dd>{detail.satuan}</dd>
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                <dt className="shrink-0 font-medium text-secondary sm:w-36">Satuan</dt>
+                <dd className="min-w-0 break-words">{detail.satuan}</dd>
               </div>
-              <div className="flex gap-2">
-                <dt className="w-36 shrink-0 font-medium text-secondary">Stok Gudang Pusat</dt>
-                <dd>{detail.stokPusat} {detail.satuan}</dd>
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                <dt className="shrink-0 font-medium text-secondary sm:w-36">Stok Gudang Pusat</dt>
+                <dd className="min-w-0 break-words">{detail.stokPusat} {detail.satuan}</dd>
               </div>
               {detail.tanggalKedaluwarsa ? (
-                <div className="flex gap-2">
-                  <dt className="w-36 shrink-0 font-medium text-secondary">Kedaluwarsa</dt>
-                  <dd>{detail.tanggalKedaluwarsa}</dd>
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                  <dt className="shrink-0 font-medium text-secondary sm:w-36">Kedaluwarsa</dt>
+                  <dd className="min-w-0 break-words">{detail.tanggalKedaluwarsa}</dd>
                 </div>
               ) : null}
               {detail.stokKapalSaya !== undefined ? (
-                <div className="flex gap-2">
-                  <dt className="w-36 shrink-0 font-medium text-secondary">Stok di Kapal Saya</dt>
-                  <dd>{detail.stokKapalSaya} {detail.satuan}</dd>
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                  <dt className="shrink-0 font-medium text-secondary sm:w-36">Stok di Kapal Saya</dt>
+                  <dd className="min-w-0 break-words">{detail.stokKapalSaya} {detail.satuan}</dd>
                 </div>
               ) : null}
             </dl>
@@ -667,8 +667,8 @@ export default function CatalogOrderForm({
               </h3>
               <ul className="flex flex-col gap-1.5 text-sm">
                 {selected.map((row) => (
-                  <li key={row.product.id} className="flex justify-between gap-3">
-                    <span className="min-w-0 truncate">
+                  <li key={row.product.id} className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 line-clamp-2 break-words">
                       {row.product.nama}{" "}
                       <span className="text-secondary">({row.product.kode})</span>
                     </span>
@@ -689,9 +689,9 @@ export default function CatalogOrderForm({
                 {freeLines.map((line, index) => (
                   <li
                     key={`${line.nama}-${line.ukuran}-${index}`}
-                    className="flex justify-between gap-3"
+                    className="flex items-start justify-between gap-3"
                   >
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 line-clamp-2 break-words">
                       {line.nama}
                       {line.ukuran ? (
                         <span className="text-secondary"> · {line.ukuran}</span>

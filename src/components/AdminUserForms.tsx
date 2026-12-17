@@ -51,7 +51,7 @@ export function CreateUserForm({
         nama: String(formData.get("nama") ?? ""),
         username: String(formData.get("username") ?? ""),
         password: String(formData.get("password") ?? ""),
-        role: String(formData.get("role") ?? "PEMINTA"),
+        role: String(formData.get("role") ?? "PEMOHON"),
         departemen: String(formData.get("departemen") ?? ""),
         isKoordinator: formData.get("isKoordinator") === "true",
         kapalId: fixedKapalId ?? String(formData.get("kapalId") ?? ""),
@@ -92,7 +92,7 @@ export function CreateUserForm({
         <label htmlFor="role" className={labelClass}>
           Role
         </label>
-        <select id="role" name="role" defaultValue="PEMINTA" className={inputClass}>
+        <select id="role" name="role" defaultValue="PEMOHON" className={inputClass}>
           {ROLES.map((role) => (
             <option key={role} value={role}>
               {role}
@@ -102,7 +102,7 @@ export function CreateUserForm({
       </div>
       <div>
         <label htmlFor="departemen" className={labelClass}>
-          Departemen (PEMINTA)
+          Departemen (PEMOHON)
         </label>
         <select id="departemen" name="departemen" defaultValue="" className={inputClass}>
           <option value="">Semua departemen</option>
@@ -121,7 +121,7 @@ export function CreateUserForm({
           value="true"
           className="h-5 w-5 shrink-0"
         />
-        Koordinator kapal (PEMINTA) — boleh memfinalkan order &amp; menerima
+        Koordinator kapal (PEMOHON) — boleh memfinalkan order &amp; menerima
         barang
       </label>
       {fixedKapalLabel ? (
@@ -143,7 +143,7 @@ export function CreateUserForm({
             ))}
           </select>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            PEMINTA wajib kapal operasional, GUDANG hanya Gudang Pusat
+            PEMOHON wajib kapal operasional, GUDANG hanya Gudang Pusat
             (GDG-PUSAT), APPROVER/ADMIN harus global (Semua Kapal).
           </p>
         </div>

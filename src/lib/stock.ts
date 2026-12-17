@@ -337,7 +337,7 @@ export async function createLowStockNotificationsIfCrossed(
  * Notifikasi anti-menumpuk stok kapal: buat satu notifikasi saat stok di
  * satu kapal NAik melintasi batas (default 4) — dipanggil di dalam transaksi
  * penambahan stok kapal (terima order, stok awal, transfer masuk, opname
- * surplus). Penerima: koordinator kapal tersebut (fallback seluruh PEMINTA
+ * surplus). Penerima: koordinator kapal tersebut (fallback seluruh PEMOHON
  * aktif kapal itu bila belum ada koordinator) dan petugas Gudang Pusat.
  * Gerakan pada saldo Gudang Pusat itu sendiri tidak diproses di sini.
  */
@@ -371,7 +371,7 @@ export async function createKapalStockLimitNotificationsIfCrossed(
 
   const koordinator = await tx.user.findMany({
     where: {
-      role: "PEMINTA",
+      role: "PEMOHON",
       aktif: true,
       kapalId: params.movementKapalId,
       isKoordinator: true,
@@ -383,7 +383,7 @@ export async function createKapalStockLimitNotificationsIfCrossed(
       ? koordinator
       : await tx.user.findMany({
           where: {
-            role: "PEMINTA",
+            role: "PEMOHON",
             aktif: true,
             kapalId: params.movementKapalId,
           },

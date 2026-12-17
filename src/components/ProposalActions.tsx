@@ -109,8 +109,8 @@ export default function ProposalActions({
           </p>
           <ul className="flex flex-col gap-2">
             {lines.map((line) => (
-              <li key={line.id} className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-sm text-foreground">
+              <li key={line.id} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <span className="min-w-0 line-clamp-2 text-sm break-words text-foreground">
                   {line.label}
                 </span>
                 <input
@@ -120,7 +120,7 @@ export default function ProposalActions({
                   step={1}
                   name={`final-${line.id}`}
                   defaultValue={line.jumlah}
-                  className="min-h-11 w-24 shrink-0 rounded-lg border border-border bg-surface px-2 text-center text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+                  className="min-h-11 w-full shrink-0 rounded-lg border border-border bg-surface px-2 text-center text-sm focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none sm:w-24"
                 />
               </li>
             ))}

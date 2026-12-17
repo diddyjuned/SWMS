@@ -16,7 +16,7 @@
    Di kapal **tidak ada role Gudang onboard**; yang accountable di kapal adalah **Koordinator**.
 2. **Koordinator adalah satu-satunya akun kapal yang boleh memfinalkan order
    keluar dan mengonfirmasi penerimaan.** Kru pemboran/engine/deck tetap
-   PEMINTA biasa: memilih barang dari katalog dan mengirim **usulan internal
+   PEMOHON biasa: memilih barang dari katalog dan mengirim **usulan internal
    kapal** kepada koordinator (bukan order ke gudang pusat), melihat stok &
    riwayat kapal, mencatat pemakaian, meminjam tools. Koordinator memeriksa
    usulan (termasuk stok di kapal), dapat mengubah jumlah/menolak dengan
@@ -136,7 +136,7 @@ gudang pusat/approver — setelah finalisasi, alur Bos lama berjalan apa adanya.
 **Skema (migrasi aditif):**
 
 - `users.is_koordinator BOOLEAN NOT NULL DEFAULT false` — hanya bermakna untuk
-  PEMINTA kapal operasional; server menolak `is_koordinator=true` untuk role
+  PEMOHON kapal operasional; server menolak `is_koordinator=true` untuk role
   lain. Boleh lebih dari satu koordinator per kapal (cadangan shift), tanpa
   unique constraint.
 
@@ -159,13 +159,13 @@ gudang pusat/approver — setelah finalisasi, alur Bos lama berjalan apa adanya.
 **Visibilitas UI per jabatan (server tetap penegak utama):**
 
 - Kru (non-koordinator) tidak melihat tombol/CTA order keluar: “Order ke
-  Gudang” (dashboard, beranda peminta, halaman Order Saya, Stok Kapal Saya),
+  Gudang” (dashboard, beranda pemohon, halaman Order Saya, Stok Kapal Saya),
   tombol Terima pada detail order, form Transfer, dan (Fase 4C) input Stok
   Awal. Sebagai gantinya kru melihat CTA **“Buat Usulan”** ke katalog.
 - Koordinator melihat CTA order keluar sebagaimana sekarang, di samping
   antrean usulan masuk.
 - `RequestItemsTable`: tautan ke `/barang/[id]` hanya untuk ADMIN/GUDANG
-  (route `/barang` memang khusus mereka di `src/proxy.ts`); PEMINTA/APPROVER
+  (route `/barang` memang khusus mereka di `src/proxy.ts`); PEMOHON/APPROVER
   melihat nama barang tanpa tautan — menutup bug klik item yang selama ini
   berakhir di `?akses=ditolak`. Persiapan Fase 4C: kunci baris memakai `id`
   baris (bukan `itemId`) dan `itemId` nullable ditampilkan sebagai baris bebas.
@@ -214,7 +214,7 @@ dokumen.
 
 **Seed akun pilot 6 orang** (database fresh; nama contoh, diganti nama asli):
 koordinator + kru pemboran + engine + deck pada kapal yang sama
-(PEMINTA), 1 GUDANG pusat, 1 APPROVER global. Akun demo lama yang tidak
+(PEMOHON), 1 GUDANG pusat, 1 APPROVER global. Akun demo lama yang tidak
 terpakai tidak dibuat.
 
 ### Fase 4B — Penjaga duplikat master barang, kode otomatis, jalur restock
@@ -280,7 +280,7 @@ dibuang; sinonim satuan minimal: `buah`→`pcs`).
   finalisasi usulan, Fase 4A berlaku); divalidasi >0 dan menyimpan teks apa
   adanya — order/usulan bebas tetap bisa offline penuh.
 - **Usulan internal (§2.3):**
-  - `PROPOSAL_CREATE` (semua PEMINTA kapal operasional): payload baris
+  - `PROPOSAL_CREATE` (semua PEMOHON kapal operasional): payload baris
     katalog dan/atau bebas (skema sama dengan baris order), `keperluan`,
     `mendesak` opsional. Status awal `MENUNGGU_KOORDINATOR`; notifikasi ke
     akun koordinator kapal yang sama. Draf lokal hidup di `orderDraft`
@@ -291,7 +291,7 @@ dibuang; sinonim satuan minimal: `buah`→`pcs`).
   - `PROPOSAL_FINALIZE` (koordinator kapal pemilik usulan saja): payload
     opsional penyesuaian per baris (`jumlah_final`, 0 = buang baris) +
     catatan. Dalam satu transaksi: kunci usulan → buat `GoodsRequest`
-    (`pemintaId` = koordinator, `keperluan` dari usulan, audit
+    (`pemohonId` = koordinator, `keperluan` dari usulan, audit
     `REQUEST_CREATED` dengan metadata `proposalId` dan atribusi per baris:
     pengusul, jumlah usulan, jumlah final, catatan) → buat `request_items`
     yang **digabung per `item_id`** bila baris sejenis berulang → usulan
@@ -307,7 +307,7 @@ dibuang; sinonim satuan minimal: `buah`→`pcs`).
     usulan), `/usulan/[id]` (detail, form finalisasi/tolak untuk
     koordinator, status & alasan untuk pengusul; kartu usulan menampilkan
     **stok di kapal** per baris agar koordinator bisa membatalkan kebutuhan
-    yang ternyata sudah ada di kapal). Route `/usulan` khusus PEMINTA di
+    yang ternyata sudah ada di kapal). Route `/usulan` khusus PEMOHON di
     `src/proxy.ts`.
 - **Cek gudang**: untuk tiap baris bebas, UI gudang menampilkan kandidat
   katalog otomatis (nama+ukuran ternormalisasi) dengan pilihan
@@ -369,7 +369,7 @@ katalog offline.
 - **Keranjang persisten:** tabel Dexie baru `orderDraft` (versi skema +1,
   tanpa mengubah PK lama) menyimpan pilihan katalog & baris bebas per akun;
   dibersihkan hanya setelah submit tersinkron berhasil.
-- **Navigasi mobile Shopee-first:** bilah bawah PEMINTA memakai tab
+- **Navigasi mobile Shopee-first:** bilah bawah PEMOHON memakai tab
   **Katalog** sebagai aksi utama — varian per jabatan: koordinator
   (Dashboard, Katalog, Order Kapal, Stok Kapal) dan kru (Dashboard, Katalog,
   Usulan Saya, Stok Kapal); menu lengkap tetap di drawer. `AppShell`
@@ -397,7 +397,7 @@ katalog offline.
 - **Unit:** normalisasi & deteksi duplikat (persis/mirip/IMPA-PN/nonaktif);
   validator baris bebas (xor item_id); matriks jabatan koordinator vs kru;
   panel akun demo `/login` sama persis dengan akun seed; `RequestItemsTable`
-  tanpa tautan untuk PEMINTA/APPROVER dan kunci baris memakai `id`.
+  tanpa tautan untuk PEMOHON/APPROVER dan kunci baris memakai `id`.
 - **Integrasi (`sync.integration.test.ts`):** alur penuh dengan baris bebas
   (order → kandidat/tautkan → approve → barang masuk → kirim → terima oleh
   koordinator); alur usulan (kru buat usulan → koordinator finalisasi dengan
@@ -455,7 +455,7 @@ nuansa pada #3/#6, dan nomor #7 tidak ada pada daftar asal.
 | # | Temuan | Putusan verifikasi | Masuk plan di |
 |---|---|---|---|
 | 1 | Panel akun demo `/login` menampilkan `approver-a`, `gudang2`, `approver-b` yang sudah tidak ada di seed Model B (`src/app/login/page.tsx:188-195`) | ✅ **Benar** | Fase 4A (panel diselaraskan dengan seed 6 orang) |
-| 2 | `RequestItemsTable` selalu menautkan ke `/barang/[id]` (diblokir proxy untuk PEMINTA/APPROVER) dan memakai `key={itemId}` (`RequestItemsTable.tsx:48,52`; `proxy.ts:11`) | ✅ **Benar** | Fase 4A (link per role) + 4C (key `id`, `itemId` nullable) |
+| 2 | `RequestItemsTable` selalu menautkan ke `/barang/[id]` (diblokir proxy untuk PEMOHON/APPROVER) dan memakai `key={itemId}` (`RequestItemsTable.tsx:48,52`; `proxy.ts:11`) | ✅ **Benar** | Fase 4A (link per role) + 4C (key `id`, `itemId` nullable) |
 | 3 | Filter katalog GET server-side: cari/ganti kategori gagal offline dan jatuh ke `/~offline`; lebih lambat dari pola instant | ✅ **Benar dengan nuansa** — halaman katalog yang pernah dikunjungi bisa tersaji dari cache SW, tetapi URL query baru (kata kunci lain) belum ter-cache sehingga gagal offline | Fase 4A (filter client-side + fallback Dexie) |
 | 4 | Jebakan `@@unique([requestId, itemId])`: baris bebas yang ditautkan ke item yang sudah ada pada order sama akan kena `P2002` (`schema.prisma:277`) | ✅ **Benar** | Fase 4C (aturan gabung + audit `REQUEST_ITEM_MERGED`) |
 | 5 | Ganti sandi jangan lewat Dexie/outbox — Dexie melarang password/session di IndexedDB (`offline/dexie/index.ts:98-101`) | ✅ **Benar** | Fase 4A (online-only Server Action) |
@@ -475,8 +475,8 @@ nuansa pada #3/#6, dan nomor #7 tidak ada pada daftar asal.
   draf hidup di keranjang Dexie `orderDrafts`); (3) finalisasi satu usulan =
   satu order (penggabungan banyak usulan belum didukung); (4) filter katalog
   client-side memakai snapshot server lalu katalog Dexie lokal bila terisi.
-- Akun seed: `kapal-a`/`kapal-b` kini koordinator, `peminta1` kru ENGINE,
-  `peminta3` kru DECK.
+- Akun seed: `kapal-a`/`kapal-b` kini koordinator, `pemohon1` kru ENGINE,
+  `pemohon3` kru DECK.
 - Verifikasi otomatis: lint, `tsc`, unit test, dan integration test Fase 4
   (baru, di `sync.integration.test.ts`) — integration suite hanya benar-benar
   jalan bila `TEST_DATABASE_URL` disetel; jalankan di schema `swms_test`

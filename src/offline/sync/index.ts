@@ -40,7 +40,7 @@ interface PullResponse {
     stokMinimum: number;
     updatedAt: string;
   }[];
-  /** Saldo Gudang Pusat untuk PEMINTA kapal (referensi ketersediaan order). */
+  /** Saldo Gudang Pusat untuk PEMOHON kapal (referensi ketersediaan order). */
   pusatStock?: {
     id: string;
     kapalId: string;

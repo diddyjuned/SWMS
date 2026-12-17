@@ -83,7 +83,7 @@ function metadataRecord(metadata: unknown): Record<string, unknown> {
 /** Timeline status permintaan dibangun dari audit_logs entitas REQUEST. */
 export function buildRequestTimeline(
   logs: AuditLogLike[],
-  fallback: { createdAt: Date; pemintaNama: string },
+  fallback: { createdAt: Date; pemohonNama: string },
 ): RequestTimelineEvent[] {
   const events: RequestTimelineEvent[] = [];
 
@@ -179,7 +179,7 @@ export function buildRequestTimeline(
       case "REQUEST_RECEIPT_CONFIRMED":
         events.push({
           id: log.id,
-          label: "Diterima peminta",
+          label: "Diterima pemohon",
           detail: oleh ? `Dikonfirmasi${oleh}` : null,
           waktuLabel: formatWaktu(log.createdAt),
         });
@@ -214,7 +214,7 @@ export function buildRequestTimeline(
     events.push({
       id: "fallback-diajukan",
       label: "Permintaan diajukan",
-      detail: `Diajukan oleh ${fallback.pemintaNama}`,
+      detail: `Diajukan oleh ${fallback.pemohonNama}`,
       waktuLabel: formatWaktu(fallback.createdAt),
     });
   }

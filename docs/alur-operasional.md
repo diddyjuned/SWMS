@@ -17,7 +17,7 @@ pengadaan darat tetap boleh lewat ERP/email kantor mana pun.
 
 ```mermaid
 flowchart TD
-  A["PEMINTA buat permintaan<br/>(DIAJUKAN, opsional: nama mesin/aset)"] --> B{"Stok cukup penuh & rutin?"}
+  A["PEMOHON buat permintaan<br/>(DIAJUKAN, opsional: nama mesin/aset)"] --> B{"Stok cukup penuh & rutin?"}
   B -->|"Ya (1-klik, jalan offline)"| C["GUDANG keluarkan LANGSUNG<br/>(tanpa approval)"]
   B -->|"Tidak / perlu keputusan"| B2["GUDANG simpan pengecekan<br/>(isi gudangCheckedAt + catatan)"]
   B2 -->|"stok sebagian / rutin"| D["APPROVER onboard (terikat kapal)<br/>atau global sebagai fallback"]
@@ -25,7 +25,7 @@ flowchart TD
   D --> F["GUDANG keluarkan<br/>(boleh sebagian)"]
   E -->|disetujui| F
   E -->|barang masuk dulu| F
-  C --> G["PEMINTA konfirmasi terima (SELESAI)"]
+  C --> G["PEMOHON konfirmasi terima (SELESAI)"]
   F --> G
   H["Barang Keluar Darurat (GUDANG)"] --> I["Stok langsung terpotong"]
   I --> J["Ditinjau APPROVER/ADMIN (sesudahnya)"]
@@ -41,7 +41,7 @@ flowchart TD
 
 Catatan sadar:
 
-- Pemisahan tugas jalur langsung adalah *peminta membuat → gudang mengeluarkan langsung → peminta mengonfirmasi*. Approver sengaja dilewati hanya untuk konsumsi rutin stok-penuh agar tetap lancar saat kapal offline; semua tetap teraudit (`audit_logs` dalam transaksi yang sama) dan peminta tetap harus mengonfirmasi penerimaan sebelum SELESAI.
+- Pemisahan tugas jalur langsung adalah *pemohon membuat → gudang mengeluarkan langsung → pemohon mengonfirmasi*. Approver sengaja dilewati hanya untuk konsumsi rutin stok-penuh agar tetap lancar saat kapal offline; semua tetap teraudit (`audit_logs` dalam transaksi yang sama) dan pemohon tetap harus mengonfirmasi penerimaan sebelum SELESAI.
 - Pengeluaran sebagian **tidak bisa** lewat jalur langsung — harus lewat pengecekan gudang + approval dulu.
 - Permintaan yang **belum dicek gudang** (`gudangCheckedAt = null`) tidak muncul di `/persetujuan` dan ditolak di server bila approver mencoba memutuskannya — mencegah approver onboard menyetujui permintaan yang sebenarnya harus ditandai `Perlu Pengadaan` ke darat.
 - Default inbox `/persetujuan` untuk **APPROVER global (darat)** hanya menampilkan permintaan `Perlu Pengadaan` atau dari kapal tanpa approver onboard (dengan tombol toggle **Semua Kapal** bila ingin melihat seluruh antrean).
@@ -76,13 +76,13 @@ approval biasa tetap bisa diputuskan approver global.
 
 ## 4. Cara menguji manual
 
-1. `peminta1` buat permintaan barang yang stoknya cukup penuh (isi
+1. `pemohon1` buat permintaan barang yang stoknya cukup penuh (isi
    "Mesin / aset tujuan" opsional), ajukan.
 2. `gudang`: detail permintaan → bagian **Keluarkan Langsung (Stok Rutin)**
    langsung tersedia (1-klik, bisa saat offline tanpa simpan pengecekan
-   terpisah) → klik Keluarkan Langsung Semua Barang. Timeline peminta
+   terpisah) → klik Keluarkan Langsung Semua Barang. Timeline pemohon
    menampilkan "Barang dikeluarkan langsung (stok rutin)".
-3. `peminta1` konfirmasi terima → SELESAI.
+3. `pemohon1` konfirmasi terima → SELESAI.
 4. Kasus approval: minta barang melebihi stok → login `approver-a` /
    `approver` dulu → permintaan **belum muncul** di `/persetujuan`.
    Lalu `gudang` simpan pengecekan (tanpa Perlu Pengadaan) → `approver-a`

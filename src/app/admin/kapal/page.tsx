@@ -93,7 +93,7 @@ async function AdminKapalContent() {
               Gudang Pusat (Darat)
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
@@ -111,7 +111,7 @@ async function AdminKapalContent() {
                 stok pengiriman ke semua kapal
               </p>
             </div>
-            <p className="max-w-xs text-xs text-secondary dark:text-slate-500">
+            <p className="text-xs leading-relaxed text-secondary sm:max-w-xs dark:text-slate-500">
               Satu-satunya gudang fisik dalam aplikasi. Tidak dapat
               dinonaktifkan — hanya akun GUDANG yang terikat ke sini.
             </p>
