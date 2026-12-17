@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -20,6 +20,8 @@ import {
   RefreshCw,
   Search,
   Ship,
+  ShoppingCart,
+  KeyRound,
   TriangleAlert,
   Users,
   Warehouse,
@@ -30,6 +32,7 @@ import type { Role } from "@/lib/auth";
 import { logoutAction } from "@/lib/auth/actions";
 import SyncStatusBar from "./SyncStatusBar";
 import { cn } from "./ui/utils";
+import { useFocusTrap } from "./ui/useFocusTrap";
 
 export interface ShellUser {
   id: string;
@@ -39,6 +42,8 @@ export interface ShellUser {
   /** Kapal terikat pengguna; null = global "Semua Kapal". */
   kapalId?: string | null;
   kapalLabel?: string;
+  /** PEMINTA penanggung jawab kapal (Fase 4). */
+  isKoordinator?: boolean;
 }
 
 interface MenuItem {
@@ -47,24 +52,35 @@ interface MenuItem {
   icon: LucideIcon;
 }
 
+const GANTI_SANDI_MENU: MenuItem = {
+  href: "/akun/ganti-sandi",
+  label: "Ganti Kata Sandi",
+  icon: KeyRound,
+};
+
 const MENUS: Record<Role, MenuItem[]> = {
   PEMINTA: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/permintaan", label: "Order Saya", icon: ClipboardList },
+    { href: "/usulan", label: "Usulan", icon: ClipboardCheck },
+    { href: "/permintaan/tambah", label: "Katalog Order", icon: ShoppingCart },
+    { href: "/usulan/tambah", label: "Katalog Usulan", icon: ShoppingCart },
     { href: "/stok-kapal", label: "Stok Kapal Saya", icon: Package },
     { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
     { href: "/peminjaman-tools", label: "Peminjaman Tools", icon: Wrench },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
+    GANTI_SANDI_MENU,
   ],
   GUDANG: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/barang", label: "Inventaris", icon: Package },
     { href: "/barang-masuk", label: "Barang Masuk", icon: PackagePlus },
-    { href: "/permintaan-gudang", label: "Permintaan", icon: ClipboardCheck },
+    { href: "/permintaan-gudang", label: "Order Masuk", icon: ClipboardCheck },
     { href: "/barang-keluar-darurat", label: "Darurat", icon: TriangleAlert },
     { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
-    { href: "/lokasi", label: "Lokasi Rak", icon: MapPin },
+    { href: "/lokasi", label: "Rak Gudang Pusat", icon: MapPin },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
+    GANTI_SANDI_MENU,
   ],
   APPROVER: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -72,18 +88,66 @@ const MENUS: Record<Role, MenuItem[]> = {
     { href: "/perlu-ditinjau", label: "Peninjauan Darurat", icon: TriangleAlert },
     { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
+    GANTI_SANDI_MENU,
   ],
   ADMIN: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/kapal", label: "Kapal", icon: Ship },
     { href: "/admin/pengguna", label: "Pengguna", icon: Users },
     { href: "/barang", label: "Master Barang", icon: Package },
-    { href: "/lokasi", label: "Lokasi Rak", icon: MapPin },
+    { href: "/lokasi", label: "Rak Gudang Pusat", icon: MapPin },
     { href: "/perlu-ditinjau", label: "Perlu Ditinjau", icon: TriangleAlert },
     { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
     { href: "/pelacakan", label: "Pelacakan", icon: Search },
+    GANTI_SANDI_MENU,
   ],
 };
+
+const KOORDINATOR_BOTTOM: MenuItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/permintaan/tambah", label: "Katalog", icon: ShoppingCart },
+  { href: "/permintaan", label: "Order Kapal", icon: ClipboardList },
+  { href: "/stok-kapal", label: "Stok Kapal", icon: Package },
+];
+
+const KRU_BOTTOM: MenuItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/usulan/tambah", label: "Katalog", icon: ShoppingCart },
+  { href: "/usulan", label: "Usulan Saya", icon: ClipboardList },
+  { href: "/stok-kapal", label: "Stok Kapal", icon: Package },
+];
+
+/**
+ * Menu per role+jabatan (Fase 4, diperjelas): koordinator membuat order
+ * resmi langsung (Katalog Order) dan memfinalkan usulan kru (Usulan Masuk);
+ * kru membuat usulan (Katalog Usulan) dan memantau usulan/order kapalnya.
+ * Katalog tidak ditampilkan ganda: koordinator tidak perlu Katalog Usulan
+ * (ia membuat order resmi langsung), kru tidak dapat Katalog Order.
+ */
+function menusForUser(user: ShellUser): MenuItem[] {
+  const menus = MENUS[user.role];
+  if (user.role !== "PEMINTA") return menus;
+  return menus.flatMap((item) => {
+    if (item.href === "/permintaan/tambah") {
+      return user.isKoordinator ? [item] : [];
+    }
+    if (item.href === "/usulan/tambah") {
+      return user.isKoordinator ? [] : [item];
+    }
+    if (item.href === "/permintaan") {
+      return [{ ...item, label: "Order Kapal" }];
+    }
+    if (item.href === "/usulan") {
+      return [
+        {
+          ...item,
+          label: user.isKoordinator ? "Usulan Masuk" : "Usulan Saya",
+        },
+      ];
+    }
+    return [item];
+  });
+}
 
 const BREADCRUMB_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
@@ -100,7 +164,10 @@ const BREADCRUMB_LABELS: Record<string, string> = {
   pelacakan: "Pelacakan",
   sinkronisasi: "Sinkronisasi",
   notifikasi: "Notifikasi",
-  lokasi: "Lokasi Rak",
+  lokasi: "Rak Gudang Pusat",
+  usulan: "Usulan",
+  akun: "Akun",
+  "ganti-sandi": "Ganti Kata Sandi",
   bantuan: "Bantuan",
   admin: "Admin",
   kapal: "Kapal",
@@ -128,6 +195,20 @@ function initialsOf(name: string): string {
 
 function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * Href aktif = yang PALING spesifik (terpanjang) yang cocok dengan pathname,
+ * supaya /permintaan/tambah tidak menyalakan sekaligus menu /permintaan.
+ */
+function longestActiveHref(pathname: string, hrefs: string[]): string | null {
+  let best: string | null = null;
+  for (const href of hrefs) {
+    if (isActivePath(pathname, href) && (!best || href.length > best.length)) {
+      best = href;
+    }
+  }
+  return best;
 }
 
 function Breadcrumb() {
@@ -193,18 +274,9 @@ export default function AppShell({
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    closeRef.current?.focus();
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setDrawerOpen(false);
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  useFocusTrap(drawerOpen, drawerRef, closeRef, () => setDrawerOpen(false));
 
   if (!user) {
     return (
@@ -214,15 +286,29 @@ export default function AppShell({
     );
   }
 
-  const menus = MENUS[user.role];
-  const bottomItems = menus.slice(0, 4);
+  const menus = menusForUser(user);
+  const bottomItems =
+    user.role === "PEMINTA"
+      ? user.isKoordinator
+        ? KOORDINATOR_BOTTOM
+        : KRU_BOTTOM
+      : menus.slice(0, 4);
   const initials = initialsOf(user.nama);
+  const sidebarActiveHref = longestActiveHref(pathname, [
+    ...menus.map((item) => item.href),
+    "/sinkronisasi",
+    "/bantuan",
+  ]);
+  const bottomActiveHref = longestActiveHref(
+    pathname,
+    bottomItems.map((item) => item.href),
+  );
 
   const navLinkClass = (href: string) =>
     cn(
-      "group relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all",
+      "group relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all",
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-      isActivePath(pathname, href)
+      sidebarActiveHref === href
         ? "bg-teal-500/15 text-teal-300 shadow-xs ring-1 ring-teal-400/25"
         : "text-slate-300 hover:bg-white/5 hover:text-white",
     );
@@ -231,7 +317,7 @@ export default function AppShell({
     <form action={logoutAction}>
       <button
         type="submit"
-        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 text-sm font-medium text-slate-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 text-sm font-medium text-slate-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <LogOut className="h-4 w-4" aria-hidden="true" />
         Keluar
@@ -327,28 +413,21 @@ export default function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar ringkas 1 baris */}
         <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
-          <div className="flex h-15 items-center gap-3 px-4 sm:px-6">
+          <div className="flex h-15 items-center gap-2 px-3 sm:gap-3 sm:px-6">
             <button
               type="button"
               aria-label="Buka menu"
               aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-slate-800 md:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-slate-800 md:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 font-bold text-foreground md:hidden"
-            >
-              <Warehouse className="h-5 w-5 text-accent" aria-hidden="true" />
-              <span className="truncate">SWMS</span>
-            </Link>
             <div className="hidden min-w-0 md:block">
               <Breadcrumb />
             </div>
 
-            <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
               <SyncStatusBar userId={user.id} />
 
               <Link
@@ -358,7 +437,7 @@ export default function AppShell({
                     ? `Notifikasi, ${unreadCount} belum dibaca`
                     : "Notifikasi"
                 }
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-slate-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-slate-300 dark:hover:bg-slate-800"
+                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-slate-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
                 {unreadCount > 0 ? (
@@ -400,10 +479,12 @@ export default function AppShell({
             <button
               type="button"
               aria-label="Tutup menu"
+              aria-hidden="true"
+              tabIndex={-1}
               onClick={() => setDrawerOpen(false)}
               className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs"
             />
-            <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-sidebar text-sidebar-foreground shadow-popover">
+            <div ref={drawerRef} tabIndex={-1} className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-sidebar text-sidebar-foreground shadow-popover outline-none">
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
                 <span className="inline-flex items-center gap-2.5 font-bold text-white">
                   <Warehouse
@@ -417,7 +498,7 @@ export default function AppShell({
                   type="button"
                   aria-label="Tutup menu"
                   onClick={() => setDrawerOpen(false)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -482,7 +563,7 @@ export default function AppShell({
           }}
         >
           {bottomItems.map((item) => {
-            const active = isActivePath(pathname, item.href);
+            const active = bottomActiveHref === item.href;
             return (
               <Link
                 key={item.href}

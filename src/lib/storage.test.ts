@@ -1,6 +1,10 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   PhotoValidationError,
+  localUploadRoot,
   uploadGoodsReceiptPhoto,
   uploadItemPhoto,
 } from "./storage";
@@ -81,15 +85,31 @@ describe("uploadGoodsReceiptPhoto validation", () => {
     ).rejects.toThrow(/2 MB/);
   });
 
-  test("tanpa konfigurasi storage mengembalikan warning, bukan throw", async () => {
+  test("tanpa Supabase (development lokal) foto disimpan ke folder uploads lokal", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
+    vi.stubEnv("SUPABASE_STORAGE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "");
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), "swms-uploads-"));
+    vi.stubEnv("LOCAL_UPLOAD_DIR", tmpDir);
 
-    const result = await uploadGoodsReceiptPhoto(
-      `data:image/png;base64,${PNG_1X1_BASE64}`,
-    );
+    try {
+      const result = await uploadGoodsReceiptPhoto(
+        `data:image/png;base64,${PNG_1X1_BASE64}`,
+      );
 
-    expect(result.url).toBeNull();
-    expect(result.warning).toContain("belum dikonfigurasi");
+      expect(result.warning).toBeNull();
+      expect(result.url).toMatch(
+        /^\/api\/uploads\/goods-receipts\/.+\.png$/,
+      );
+      const fileName = result.url?.split("/").pop() ?? "";
+      const onDisk = await readFile(
+        path.join(localUploadRoot(), "goods-receipts", fileName),
+      );
+      expect(onDisk.equals(Buffer.from(PNG_1X1_BASE64, "base64"))).toBe(true);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -37,6 +37,7 @@ async function AdminUsersContent() {
         role: true,
         kapalId: true,
         departemen: true,
+        isKoordinator: true,
         aktif: true,
         createdAt: true,
         kapal: { select: { kode: true, nama: true } },
@@ -99,6 +100,9 @@ async function AdminUsersContent() {
                         {user.nama}
                       </span>
                       <Badge variant="outline">{user.role}</Badge>
+                      {user.isKoordinator ? (
+                        <Badge variant="primary">Koordinator</Badge>
+                      ) : null}
                       <Badge variant={user.aktif ? "success" : "secondary"}>
                         {user.aktif ? "Aktif" : "Nonaktif"}
                       </Badge>

@@ -2,6 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import Badge from "@/components/ui/Badge";
+import { KAPAL_STOK_BATAS } from "@/lib/stockThresholds";
 import ProductImage from "./ProductImage";
 import { cn } from "@/components/ui/utils";
 
@@ -14,6 +15,7 @@ export interface CatalogProduct {
   kategori: string | null;
   kodeImpa: string | null;
   partNumber: string | null;
+  departemen?: string;
   fotoUrl: string | null;
   tanggalKedaluwarsa?: string | null;
   stokPusat: number;
@@ -78,10 +80,13 @@ export default function ProductCard({
             {product.nama}
           </span>
         </button>
+        {product.spesifikasi ? (
+          <p className="truncate text-xs font-medium text-secondary dark:text-slate-400">
+            {product.spesifikasi}
+          </p>
+        ) : null}
         <p className="truncate font-mono text-[11px] text-secondary dark:text-slate-400">
           {product.kode}
-          {product.kodeImpa ? ` · IMPA ${product.kodeImpa}` : ""}
-          {product.partNumber ? ` · PN ${product.partNumber}` : ""}
         </p>
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant={product.stokPusat > 0 ? "success" : "danger"}>
@@ -90,9 +95,15 @@ export default function ProductCard({
           {exceedsStock ? (
             <Badge variant="warning">Perlu Pengadaan</Badge>
           ) : null}
+          {product.stokKapalSaya !== undefined &&
+          product.stokKapalSaya >= KAPAL_STOK_BATAS ? (
+            <Badge variant="warning">
+              Di Kapal Saya: {product.stokKapalSaya} (sudah ≥{KAPAL_STOK_BATAS})
+            </Badge>
+          ) : null}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 pt-1">
+        <div className="mt-auto flex items-center gap-1.5 pt-1">
           <button
             type="button"
             aria-label={`Kurangi jumlah ${product.nama}`}
@@ -116,7 +127,7 @@ export default function ProductCard({
             onChange={(event) =>
               onQtyChange(product.id, clampQty(Number(event.target.value)))
             }
-            className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-surface px-2 text-center text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-border bg-surface px-1 text-center text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <button
             type="button"

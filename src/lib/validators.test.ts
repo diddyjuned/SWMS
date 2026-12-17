@@ -5,6 +5,7 @@ import {
   emergencyPayloadSchema,
   goodsReceiptPayloadSchema,
   issuePayloadSchema,
+  pengadaanUpdatePayloadSchema,
   requestCreatePayloadSchema,
   stockTransferPayloadSchema,
   toolLoanCreatePayloadSchema,
@@ -176,6 +177,54 @@ describe("field standar maritim (poin 2 ringan)", () => {
     ).toThrow();
   });
 
+  test("Fase 4: isKoordinator diterima boolean; payload baris bebas & usulan ter-validasi xor", async () => {
+    const baseUser = {
+      nama: "Koordinator Uji",
+      username: "koorduji",
+      password: "rahasia1",
+      role: "PEMINTA" as const,
+      kapalId: "11111111-1111-4111-8111-111111111111",
+    };
+    expect(
+      createUserSchema.parse({ ...baseUser, isKoordinator: true })
+        .isKoordinator,
+    ).toBe(true);
+    expect(
+      createUserSchema.parse({ ...baseUser }).isKoordinator,
+    ).toBeUndefined();
+
+    const { requestCreatePayloadSchema, proposalCreatePayloadSchema } =
+      await import("./sync/schemas");
+    const itemId = "22222222-2222-4222-8222-222222222222";
+    expect(
+      requestCreatePayloadSchema.parse({
+        keperluan: "Baut untuk mesin",
+        items: [
+          { item_id: itemId, jumlah: 2 },
+          {
+            nama_bebas: "Baut Set",
+            ukuran_bebas: "M12 x 50",
+            satuan_bebas: "pcs",
+            jumlah: 4,
+          },
+        ],
+      }).items,
+    ).toHaveLength(2);
+    expect(() =>
+      requestCreatePayloadSchema.parse({
+        keperluan: "Baris tanpa identitas",
+        items: [{ jumlah: 1 }],
+      }),
+    ).toThrow();
+    expect(
+      proposalCreatePayloadSchema.parse({
+        keperluan: "Usulan engine",
+        mendesak: true,
+        items: [{ item_id: itemId, jumlah: 1, catatan: "Main Engine" }],
+      }).mendesak,
+    ).toBe(true);
+  });
+
   test("Fase 3: payload terima parsial, pinjaman tools, dan transfer ter-validasi", () => {
     const itemId = "22222222-2222-4222-8222-222222222222";
     const parsed = confirmReceiptPayloadSchema.parse({
@@ -247,6 +296,26 @@ describe("field standar maritim (poin 2 ringan)", () => {
             tanggal_kedaluwarsa: "30/06/2027",
           },
         ],
+      }),
+    ).toThrow();
+  });
+
+  test("Fase 5: update tahap pengadaan hanya menerima tahap manual + PO/catatan opsional", () => {
+    const parsed = pengadaanUpdatePayloadSchema.parse({
+      request_id: "33333333-3333-4333-8333-333333333333",
+      tahap: "PURCHASING",
+      nomor_po: "PO-2026-014",
+      catatan_pengadaan: "Pesan ke vendor",
+      estimasi_tersedia_pada: "2026-12-20",
+    });
+    expect(parsed.tahap).toBe("PURCHASING");
+    expect(parsed.nomor_po).toBe("PO-2026-014");
+    expect(parsed.estimasi_tersedia_pada).toBeInstanceOf(Date);
+    // TERSEDIA_DI_GUDANG hanya otomatis dari Barang Masuk, bukan dari client.
+    expect(() =>
+      pengadaanUpdatePayloadSchema.parse({
+        request_id: "33333333-3333-4333-8333-333333333333",
+        tahap: "TERSEDIA_DI_GUDANG",
       }),
     ).toThrow();
   });

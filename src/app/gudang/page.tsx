@@ -12,7 +12,7 @@ export default function GudangPage(props: PageProps) {
       <RoleHomeContent
         role="GUDANG"
         title="Beranda Gudang"
-        description="Cari barang beserta lokasi rak dan stoknya, atau kelola master barang dan lokasi."
+        description="Cari barang beserta rak Gudang Pusat dan stoknya, atau kelola master barang dan rak."
         searchParams={props.searchParams}
       >
         <Link

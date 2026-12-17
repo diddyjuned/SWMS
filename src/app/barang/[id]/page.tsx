@@ -204,7 +204,7 @@ async function DetailBarangContent({ params, searchParams }: PageProps) {
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-xs font-medium text-secondary dark:text-slate-400">
-                  Lokasi Rak
+                  Rak Gudang Pusat
                 </dt>
                 <dd className="mt-0.5 font-medium text-foreground">
                   {item.location

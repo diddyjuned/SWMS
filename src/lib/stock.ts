@@ -4,6 +4,9 @@ import {
   type PrismaClient,
 } from "@prisma/client";
 import { db } from "./db";
+import { KAPAL_STOK_BATAS, PUSAT_STOK_KRITIS } from "./stockThresholds";
+
+export { KAPAL_STOK_BATAS, PUSAT_STOK_KRITIS };
 
 export interface StockMovementLike {
   tipe: MovementType;
@@ -209,8 +212,26 @@ export function didCrossMinimum(
   return stockBefore >= stokMinimum && stockAfter < stokMinimum;
 }
 
+/** True bila stok Gudang Pusat berpindah dari > batas kritis menjadi <= batas (default 1). */
+export function didCrossPusatKritis(
+  stockBefore: number,
+  stockAfter: number,
+  batas: number = PUSAT_STOK_KRITIS,
+): boolean {
+  return stockBefore > batas && stockAfter <= batas;
+}
+
+/** True bila stok kapal berpindah dari < batas menjadi >= batas (default 4, anti-menumpuk). */
+export function didCrossKapalBatas(
+  stockBefore: number,
+  stockAfter: number,
+  batas: number = KAPAL_STOK_BATAS,
+): boolean {
+  return stockBefore < batas && stockAfter >= batas;
+}
+
 /**
- * Buat notifikasi reorder-point untuk GUDANG kapal item tersebut dan semua
+ * Buat notifikasi reorder-point untuk petugas lokasi gerakan dan semua
  * ADMIN global bila stok item baru saja jatuh melewati stok minimum dalam
  * transaksi yang berjalan. Dipanggil di dalam transaksi pemotongan stok
  * (keluar/darurat/opname) setelah movement dibuat. Mengembalikan jumlah
@@ -241,14 +262,27 @@ export async function createLowStockNotificationsIfCrossed(
   if (!item) {
     return 0;
   }
-  if (!didCrossMinimum(params.stockBefore, params.stockAfter, item.stokMinimum)) {
+  const crossedMinimum = didCrossMinimum(
+    params.stockBefore,
+    params.stockAfter,
+    item.stokMinimum,
+  );
+  // Arahan atasan: stok Gudang Pusat sisa <= 1 juga kritis, di samping
+  // stokMinimum per barang. Bila keduanya terpicu dalam transaksi yang sama
+  // cukup satu notifikasi gabungan (anti-dobel).
+  const isPusatMovement = params.movementKapalId === item.kapalId;
+  const crossedPusatKritis =
+    isPusatMovement &&
+    didCrossPusatKritis(params.stockBefore, params.stockAfter);
+  if (!crossedMinimum && !crossedPusatKritis) {
     return 0;
   }
 
   // Penerima: petugas lokasi gerakan, petugas Gudang Pusat (item.kapalId
   // selalu pusat — sinyal replenishment), dan ADMIN global. Stok kapal yang
   // jatuh memberi sinyal ke pusat dengan konteks kapal di pesan; stok pusat
-  // yang jatuh hanya menjangkau pusat + global (lokasi gerakan = pusat).
+  // yang jatuh menjangkau pusat + global — ditambah APPROVER kantor global
+  // agar kantor cepat bisa memulai pengadaan.
   const recipients = await tx.user.findMany({
     where: {
       role: { in: ["GUDANG", "ADMIN"] },
@@ -261,16 +295,120 @@ export async function createLowStockNotificationsIfCrossed(
     },
     select: { id: true },
   });
+  if (isPusatMovement) {
+    const approvers = await tx.user.findMany({
+      where: { role: "APPROVER", aktif: true, kapalId: null },
+      select: { id: true },
+    });
+    const seen = new Set(recipients.map((recipient) => recipient.id));
+    for (const approver of approvers) {
+      if (!seen.has(approver.id)) {
+        recipients.push(approver);
+        seen.add(approver.id);
+      }
+    }
+  }
   if (recipients.length === 0) {
     return 0;
   }
 
+  const conditions: string[] = [];
+  if (crossedMinimum) {
+    conditions.push(
+      `turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan})`,
+    );
+  }
+  if (crossedPusatKritis) {
+    conditions.push(
+      `stok Gudang Pusat sisa ${params.stockAfter} ${item.satuan} (batas kritis ≤ ${PUSAT_STOK_KRITIS} ${item.satuan})`,
+    );
+  }
   await tx.notification.createMany({
     data: recipients.map((recipient) => ({
       userId: recipient.id,
       kapalId: params.movementKapalId,
-      pesan: `${params.movementKapalKode ? `[${params.movementKapalKode}] ` : ""}Stok ${item.kode} (${item.nama}) turun di bawah stok minimum: ${params.stockAfter} ${item.satuan} (minimum ${item.stokMinimum} ${item.satuan}) setelah ${params.refNomor}. Perlu pesan ulang.`,
+      pesan: `${params.movementKapalKode ? `[${params.movementKapalKode}] ` : ""}Stok ${item.kode} (${item.nama}) ${conditions.join(" dan ")} setelah ${params.refNomor}. ${crossedPusatKritis ? "Perlu segera pengadaan. Perlu pesan ulang." : "Perlu pesan ulang."}`,
     })),
   });
   return recipients.length;
+}
+
+/**
+ * Notifikasi anti-menumpuk stok kapal: buat satu notifikasi saat stok di
+ * satu kapal NAik melintasi batas (default 4) — dipanggil di dalam transaksi
+ * penambahan stok kapal (terima order, stok awal, transfer masuk, opname
+ * surplus). Penerima: koordinator kapal tersebut (fallback seluruh PEMINTA
+ * aktif kapal itu bila belum ada koordinator) dan petugas Gudang Pusat.
+ * Gerakan pada saldo Gudang Pusat itu sendiri tidak diproses di sini.
+ */
+export async function createKapalStockLimitNotificationsIfCrossed(
+  tx: Prisma.TransactionClient,
+  params: {
+    itemId: string;
+    /** Lokasi saldo tujuan (kapal operasional). */
+    movementKapalId: string;
+    movementKapalKode?: string;
+    stockBefore: number;
+    stockAfter: number;
+    refNomor: string;
+  },
+): Promise<number> {
+  const item = await tx.item.findUnique({
+    where: { id: params.itemId },
+    select: { kode: true, nama: true, satuan: true, kapalId: true },
+  });
+  if (!item) {
+    return 0;
+  }
+  if (params.movementKapalId === item.kapalId) {
+    return 0; // saldo pusat, bukan stok kapal
+  }
+  if (
+    !didCrossKapalBatas(params.stockBefore, params.stockAfter, KAPAL_STOK_BATAS)
+  ) {
+    return 0;
+  }
+
+  const koordinator = await tx.user.findMany({
+    where: {
+      role: "PEMINTA",
+      aktif: true,
+      kapalId: params.movementKapalId,
+      isKoordinator: true,
+    },
+    select: { id: true },
+  });
+  const shipUsers =
+    koordinator.length > 0
+      ? koordinator
+      : await tx.user.findMany({
+          where: {
+            role: "PEMINTA",
+            aktif: true,
+            kapalId: params.movementKapalId,
+          },
+          select: { id: true },
+        });
+  const gudangPusat = await tx.user.findMany({
+    where: { role: "GUDANG", aktif: true, kapalId: item.kapalId },
+    select: { id: true },
+  });
+  const recipientIds = [
+    ...new Set([
+      ...shipUsers.map((user) => user.id),
+      ...gudangPusat.map((user) => user.id),
+    ]),
+  ];
+  if (recipientIds.length === 0) {
+    return 0;
+  }
+
+  await tx.notification.createMany({
+    data: recipientIds.map((userId) => ({
+      userId,
+      kapalId: params.movementKapalId,
+      pesan: `${params.movementKapalKode ? `[${params.movementKapalKode}] ` : ""}Stok ${item.kode} (${item.nama}) di kapal mencapai ${params.stockAfter} ${item.satuan} (batas ${KAPAL_STOK_BATAS} ${item.satuan}) setelah ${params.refNomor}. Stok di gudang kapal mulai menumpuk — pertimbangkan tidak order barang ini lagi dulu.`,
+    })),
+  });
+  return recipientIds.length;
 }

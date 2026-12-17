@@ -17,8 +17,13 @@ export async function getRequestDetail(requestId: string) {
       status: true,
       isEmergency: true,
       perluPengadaan: true,
+      pengadaanStatus: true,
+      nomorPo: true,
+      catatanPengadaan: true,
+      pengadaanDiperbaruiPada: true,
       catatanGudang: true,
       gudangCheckedAt: true,
+      estimasiTersediaPada: true,
       nomorPengiriman: true,
       catatanPengiriman: true,
       dikirimPada: true,
@@ -33,6 +38,11 @@ export async function getRequestDetail(requestId: string) {
       items: {
         orderBy: { item: { nama: "asc" } },
         select: {
+          id: true,
+          itemId: true,
+          namaBebas: true,
+          ukuranBebas: true,
+          satuanBebas: true,
           jumlahDiminta: true,
           jumlahDikeluarkan: true,
           jumlahDiterima: true,
@@ -80,3 +90,31 @@ export async function getRequestDetail(requestId: string) {
 export type RequestDetail = NonNullable<
   Awaited<ReturnType<typeof getRequestDetail>>
 >["request"];
+
+export interface RequestItemRowLike {
+  id: string;
+  itemId: string | null;
+  namaBebas?: string | null;
+  ukuranBebas?: string | null;
+  satuanBebas?: string | null;
+  jumlahDiminta: number;
+  jumlahDikeluarkan: number;
+  jumlahDiterima?: number;
+  item: { id: string; kode: string; nama: string; satuan: string } | null;
+}
+
+/** Tampilan satu baris order: barang katalog atau baris bebas (Fase 4). */
+export function requestItemDisplay(row: RequestItemRowLike) {
+  return {
+    id: row.id,
+    itemId: row.itemId,
+    kode: row.item?.kode ?? "—",
+    nama: row.item
+      ? row.item.nama
+      : [row.namaBebas ?? "Barang bebas", row.ukuranBebas]
+          .filter(Boolean)
+          .join(" "),
+    satuan: row.item?.satuan ?? row.satuanBebas ?? "pcs",
+    isBebas: row.itemId === null,
+  };
+}

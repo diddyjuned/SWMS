@@ -132,18 +132,21 @@ integration test "isolasi multi-kapal" di
 kapal A, stok terpisah, nomor surat sama boleh dipakai antar kapal,
 notifikasi hanya ke kapal tujuan).
 
-> Pembagian wewenang approver onboard vs darat untuk alur permintaan
-> (konsumsi rutin langsung vs Perlu Pengadaan) diatur di
-> `docs/alur-operasional.md`; dokumen ini tetap acuan isolasi kapalnya.
+> Pembagian wewenang era approver onboard di `docs/alur-operasional.md`
+> sudah **pensiun** (arsip historis). Acuan aktif: alur distribusi di
+> `docs/model-b.md` + `docs/implementation-plan-penyesuaian-bos.md`
+> (approver hanya global kantor; koordinator kapal memfinalkan order);
+> dokumen ini tetap acuan isolasi kapalnya.
 
 ## 7. Batasan yang disadari
 
 - **Username unik global** (login tanpa pilihan kapal) — `gudang` hanya ada
   satu di seluruh sistem. Beri nama pengguna yang jelas per kapal
   (mis. `gudang-b`) saat membuat akun asli.
-- Katalog barang adalah **per kapal** (baris `items` terpisah per kapal,
-  boleh berkode sama). Belum ada templat katalog bersama yang disalin
-  otomatis antar kapal.
+- Katalog barang adalah **milik tunggal Gudang Pusat** (Model B): satu baris
+  `items` di-order banyak kapal; yang terpisah per kapal adalah saldo
+  ledger-nya. (Bagian awal dokumen ini masih memuat konteks era sebelum
+  Model B.)
 - Antrean offline lama di perangkat yang dibuat sebelum pengguna dipindah
   kapal akan berakhir **CONFLICT aman** di server (server menolak kapal
   yang tidak cocok), bukan terkirim ke kapal baru.

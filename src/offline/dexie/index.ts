@@ -44,9 +44,47 @@ export interface LocalStock {
 }
 
 export interface LocalRequestItem {
-  itemId: string;
+  id?: string;
+  itemId: string | null;
+  namaBebas?: string | null;
+  ukuranBebas?: string | null;
+  satuanBebas?: string | null;
   jumlahDiminta: number;
   jumlahDikeluarkan: number;
+  jumlahDiterima?: number;
+}
+
+export interface LocalProposal {
+  id: string;
+  kapalId: string | null;
+  pengusulId: string;
+  keperluan: string;
+  namaMesin: string | null;
+  status: string;
+  mendesak: boolean;
+  catatanKoordinator: string | null;
+  finalRequestId: string | null;
+  clientUuid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LocalProposalItem {
+  id: string;
+  proposalId: string;
+  itemId: string | null;
+  namaBebas: string | null;
+  ukuranBebas: string | null;
+  satuanBebas: string | null;
+  jumlah: number;
+  catatan: string | null;
+}
+
+/** Draf keranjang katalog per akun+mode (Fase 4), payload JSON string. */
+export interface LocalOrderDraft {
+  key: string;
+  payload: string;
+  updatedAt: string;
 }
 
 export interface LocalRequest {
@@ -118,6 +156,9 @@ export class SwmsLocalDb extends Dexie {
   locations!: Table<LocalLocation, string>;
   stocksByKapal!: Table<LocalStock, string>;
   requests!: Table<LocalRequest, string>;
+  proposals!: Table<LocalProposal, string>;
+  proposalItems!: Table<LocalProposalItem, string>;
+  orderDrafts!: Table<LocalOrderDraft, string>;
   outbox!: Table<OutboxOperation, string>;
   syncState!: Table<SyncStateRow, string>;
 
@@ -156,6 +197,13 @@ export class SwmsLocalDb extends Dexie {
     this.version(4).stores({
       stocks: null,
       stocksByKapal: "id, kapalId, itemId, updatedAt",
+    });
+
+    // Fase 4: snapshot usulan internal kapal + draf keranjang persisten.
+    this.version(5).stores({
+      proposals: "id, kapalId, pengusulId, status, createdAt",
+      proposalItems: "id, proposalId",
+      orderDrafts: "key",
     });
   }
 }

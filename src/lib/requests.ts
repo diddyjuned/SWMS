@@ -1,3 +1,38 @@
+import type { PengadaanStatus } from "@prisma/client";
+
+/** Label 3 tahap pengadaan + titik selesainya (arahan atasan 2026-12-14). */
+export const PENGADAAN_LABELS: Record<PengadaanStatus, string> = {
+  PENGAJUAN: "Pengajuan",
+  PURCHASING: "Purchasing",
+  PENGIRIMAN_KE_GUDANG: "Pengiriman ke Gudang",
+  TERSEDIA_DI_GUDANG: "Tersedia di Gudang (Siap Dikirim)",
+};
+
+/** Urutan tahap yang boleh ditandai manual (TERSEDIA_DI_GUDANG hanya otomatis). */
+export const PENGADAAN_MANUAL_STAGES: PengadaanStatus[] = [
+  "PENGAJUAN",
+  "PURCHASING",
+  "PENGIRIMAN_KE_GUDANG",
+];
+
+/** Indeks tahap 0..3; -1 bila belum ada tahap (null). */
+export function pengadaanStageIndex(
+  status: PengadaanStatus | null | undefined,
+): number {
+  switch (status) {
+    case "PENGAJUAN":
+      return 0;
+    case "PURCHASING":
+      return 1;
+    case "PENGIRIMAN_KE_GUDANG":
+      return 2;
+    case "TERSEDIA_DI_GUDANG":
+      return 3;
+    default:
+      return -1;
+  }
+}
+
 /**
  * Nomor permintaan berikutnya untuk satu minggu-bulan:
  * REQ-YYYYMM-0001, REQ-YYYYMM-0002, ...
@@ -84,6 +119,31 @@ export function buildRequestTimeline(
           waktuLabel: formatWaktu(log.createdAt),
         });
         break;
+      case "REQUEST_PENGADAAN_UPDATED": {
+        const tahap =
+          typeof meta.tahapPengadaan === "string" &&
+          meta.tahapPengadaan in PENGADAAN_LABELS
+            ? PENGADAAN_LABELS[meta.tahapPengadaan as PengadaanStatus]
+            : "diperbarui";
+        const nomorPo =
+          typeof meta.nomorPo === "string" && meta.nomorPo.trim()
+            ? `PO ${meta.nomorPo.trim()}`
+            : null;
+        const catatanPengadaan =
+          typeof meta.catatanPengadaan === "string" &&
+          meta.catatanPengadaan.trim()
+            ? meta.catatanPengadaan.trim()
+            : null;
+        events.push({
+          id: log.id,
+          label: `Pengadaan: ${tahap}`,
+          detail:
+            [nomorPo, catatanPengadaan].filter(Boolean).join(" · ") ||
+            (oleh ? `Ditandai${oleh}` : null),
+          waktuLabel: formatWaktu(log.createdAt),
+        });
+        break;
+      }
       case "REQUEST_APPROVED":
         events.push({
           id: log.id,

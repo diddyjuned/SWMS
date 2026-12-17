@@ -130,7 +130,7 @@ async function BarangKeluarDaruratContent({ searchParams }: PageProps) {
                     {record.items
                       .map(
                         (row) =>
-                          `${row.item.nama} (${row.item.kode}) ×${row.jumlahDikeluarkan} ${row.item.satuan}`,
+                          `${row.item?.nama ?? "Barang"} (${row.item?.kode ?? "—"}) ×${row.jumlahDikeluarkan} ${row.item?.satuan ?? ""}`,
                       )
                       .join(", ")}
                   </p>

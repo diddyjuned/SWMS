@@ -4,12 +4,16 @@ import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessKapal } from "@/lib/kapal";
-import { getRequestDetail } from "@/lib/requestDetail";
+import {
+  getRequestDetail,
+  requestItemDisplay,
+} from "@/lib/requestDetail";
 import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import AuditTimeline from "@/components/business/AuditTimeline";
 import ConfirmReceiptButton from "@/components/ConfirmReceiptButton";
+import PengadaanProgress from "@/components/PengadaanProgress";
 import Alert from "@/components/ui/Alert";
 import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 
@@ -67,6 +71,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
             status={request.status}
             isEmergency={request.isEmergency}
             perluPengadaan={request.perluPengadaan}
+            pengadaanStatus={request.pengadaanStatus}
           />
         </div>
         <p className="mt-1 text-sm text-secondary dark:text-slate-400">
@@ -125,6 +130,30 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
         </CardContent>
       </Card>
 
+      {request.perluPengadaan ? (
+        <Card>
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">
+              Pengadaan di Gudang Pusat
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-5">
+            <p className="mb-4 text-sm text-secondary dark:text-slate-400">
+              Stok di Gudang Pusat kurang saat order ini dicek, jadi barang
+              sedang diadakan lewat tiga tahap berikut. Kapal akan menerima
+              notifikasi setiap tahap berubah.
+            </p>
+            <PengadaanProgress
+              pengadaanStatus={request.pengadaanStatus}
+              perluPengadaan={request.perluPengadaan}
+              nomorPo={request.nomorPo}
+              catatanPengadaan={request.catatanPengadaan}
+              estimasiTersediaPada={request.estimasiTersediaPada}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section aria-labelledby="item-diminta" className="flex flex-col gap-3">
         <h2 id="item-diminta" className="text-lg font-semibold text-foreground">
           Barang yang Diminta
@@ -132,10 +161,7 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
         <RequestItemsTable
           showIssued
           items={request.items.map((row) => ({
-            itemId: row.item.id,
-            kode: row.item.kode,
-            nama: row.item.nama,
-            satuan: row.item.satuan,
+            ...requestItemDisplay(row),
             jumlahDiminta: row.jumlahDiminta,
             jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}
@@ -155,25 +181,41 @@ async function DetailPermintaanContent({ params, searchParams }: PageProps) {
               Periksa yang benar-benar tiba di kapal, lalu konfirmasi —
               stok kapal akan bertambah sesuai jumlah diterima.
             </p>
-            <ConfirmReceiptButton
-              userId={user.id}
-              requestId={request.id}
-              rows={request.items.map((row) => ({
-                itemId: row.item.id,
-                nama: row.item.nama,
-                kode: row.item.kode,
-                satuan: row.item.satuan,
-                sisaBelumDiterima:
-                  row.jumlahDikeluarkan - row.jumlahDiterima,
-                jumlahDikirim: row.jumlahDikeluarkan,
-              }))}
-            />
+            {user.isKoordinator ? (
+              <ConfirmReceiptButton
+                userId={user.id}
+                requestId={request.id}
+                rows={request.items
+                  .filter((row) => row.itemId !== null)
+                  .map((row) => {
+                    const display = requestItemDisplay(row);
+                    return {
+                      itemId: display.itemId ?? "",
+                      nama: display.nama,
+                      kode: display.kode,
+                      satuan: display.satuan,
+                      sisaBelumDiterima:
+                        row.jumlahDikeluarkan - row.jumlahDiterima,
+                      jumlahDikirim: row.jumlahDikeluarkan,
+                    };
+                  })}
+              />
+            ) : (
+              <p className="text-sm text-secondary dark:text-slate-400">
+                Menunggu konfirmasi terima oleh koordinator kapal.
+              </p>
+            )}
           </CardContent>
         </Card>
       ) : request.status === "DISETUJUI" ? (
         <Alert variant="info">
-          Order sudah disetujui kantor dan menunggu Gudang Pusat mengirim
-          barang ke kapal.
+          {request.perluPengadaan
+            ? `Order disetujui kantor — menunggu pengadaan Gudang Pusat${
+                request.estimasiTersediaPada
+                  ? ` (estimasi tersedia ${request.estimasiTersediaPada.toISOString().slice(0, 10)})`
+                  : ""
+              }.`
+            : "Order sudah disetujui kantor dan menunggu Gudang Pusat mengirim barang ke kapal."}
         </Alert>
       ) : null}
 

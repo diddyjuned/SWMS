@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth/dal";
 import { getPusatKapal } from "@/lib/kapal";
 import StocktakeCreateForm from "@/components/StocktakeCreateForm";
+import Alert from "@/components/ui/Alert";
 
 export default function TambahStokOpnamePage() {
   return (
@@ -51,14 +52,21 @@ async function TambahStokOpnameContent() {
           setelah itu akan terdeteksi saat pengajuan/posting.
         </p>
       </div>
-      <StocktakeCreateForm
-        userId={user.id}
-        locations={locations.map((location) => ({
-          id: location.id,
-          kode: location.kode,
-          nama: location.nama,
-        }))}
-      />
+      {user.role === "PEMINTA" && !user.isKoordinator ? (
+        <Alert variant="warning">
+          Sesi opname kapal hanya dapat dibuat oleh koordinator kapal. Kru
+          tetap dapat membantu menghitung pada sesi yang dibuat koordinator.
+        </Alert>
+      ) : (
+        <StocktakeCreateForm
+          userId={user.id}
+          locations={locations.map((location) => ({
+            id: location.id,
+            kode: location.kode,
+            nama: location.nama,
+          }))}
+        />
+      )}
     </main>
   );
 }

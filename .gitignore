@@ -37,6 +37,9 @@ yarn-error.log*
 # serwist (generated service worker, if any)
 public/sw*
 
+# foto lokal development (upload tanpa Supabase Storage)
+/uploads/
+
 # vercel
 .vercel
 

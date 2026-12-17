@@ -48,7 +48,7 @@ export default function LocationForm({
     const summary = await syncNow(userId);
     setMessage(
       summary.synced > 0
-        ? "Lokasi berhasil disinkronkan ke server."
+        ? "Rak berhasil disinkronkan ke server."
         : summary.conflict > 0 || summary.failed > 0
           ? "Tersimpan di perangkat, tetapi gagal/konflik di server. Lihat halaman Sinkronisasi."
           : summary.authRequired
@@ -69,7 +69,18 @@ export default function LocationForm({
           {message}
         </p>
       ) : null}
-      {!isEdit && kapals && kapals.length > 0 ? (
+      {!isEdit && kapals && kapals.length === 1 ? (
+        <div>
+          <span className={labelClass}>Gudang Pusat</span>
+          <input type="hidden" name="kapalId" value={kapals[0].id} />
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            <strong>
+              {kapals[0].kode} — {kapals[0].nama}
+            </strong>{" "}
+            (rak hanya milik Gudang Pusat)
+          </p>
+        </div>
+      ) : !isEdit && kapals && kapals.length > 0 ? (
         <div>
           <label htmlFor="kapalId" className={labelClass}>
             Kapal
@@ -103,7 +114,7 @@ export default function LocationForm({
       </div>
       <div>
         <label htmlFor="nama" className={labelClass}>
-          Nama lokasi
+          Nama rak
         </label>
         <input
           id="nama"
@@ -120,7 +131,7 @@ export default function LocationForm({
         disabled={submitting}
         className="min-h-13 rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
       >
-        {submitting ? "Menyimpan…" : isEdit ? "Simpan Perubahan" : "Tambah Lokasi"}
+        {submitting ? "Menyimpan…" : isEdit ? "Simpan Perubahan" : "Tambah Rak"}
       </button>
     </form>
   );

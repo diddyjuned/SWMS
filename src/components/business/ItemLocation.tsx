@@ -7,7 +7,7 @@ export interface ItemLocationProps {
 
 export default function ItemLocation({
   location,
-  prefix = "Lokasi rak:",
+  prefix = "Rak Gudang Pusat:",
 }: ItemLocationProps) {
   return (
     <span className="inline-flex items-center gap-1.5">

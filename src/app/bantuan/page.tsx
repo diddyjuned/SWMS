@@ -46,7 +46,7 @@ const ROLE_GUIDES = [
       "Pengiriman: pada order Disetujui Kantor, isi jumlah dikirim (boleh sebagian, tidak boleh melebihi stok pusat/sisa disetujui) dan nomor surat pengantar bila ada, lalu Kirim ke Kapal.",
       "Darurat pusat: gunakan hanya untuk kebutuhan mendesak di pusat — stok langsung terpotong dan wajib ditinjau approver/admin.",
       "Stok Opname: buat sesi, hitung fisik per rak pusat, simpan draft, ajukan, lalu posting setelah disetujui kantor.",
-      "Cari barang & lokasi rak lewat Inventaris; badge merah menandakan di bawah stok minimum.",
+      "Cari barang & rak Gudang Pusat lewat Inventaris; badge merah menandakan di bawah stok minimum.",
     ],
   },
   {
@@ -67,7 +67,7 @@ const ROLE_GUIDES = [
     title: "Administrator",
     steps: [
       "Pengguna: tambah akun dengan role yang benar dan nonaktifkan akun yang tidak dipakai lagi (akun sendiri tidak dapat dinonaktifkan).",
-      "Master Barang & Lokasi: kelola kode, nama, spesifikasi, satuan, kategori, stok minimum, dan lokasi rak/bin.",
+      "Master Barang & Rak: kelola kode (otomatis), nama, ukuran/spesifikasi, satuan, kategori, stok minimum, dan rak Gudang Pusat/bin.",
       "Perlu Ditinjau: ikut meninjau barang keluar darurat bersama approver.",
       "Stok Opname: awasi seluruh sesi dan hasil postingnya; seluruh aksi penting tercatat di audit log dan dapat dilacak.",
       "Ganti kata sandi akun demo menjadi kata sandi asli, lalu nonaktifkan akun demo yang tidak diperlukan.",
@@ -173,7 +173,7 @@ async function BantuanContent() {
             <li>
               <PackagePlus className="mr-1 inline h-4 w-4" aria-hidden="true" />
               Cari nomor permintaan/surat atau nama barang di{" "}
-              <strong>Pelacakan</strong> untuk timeline lengkap dan lokasi rak.
+              <strong>Pelacakan</strong> untuk timeline lengkap dan rak Gudang Pusat.
             </li>
             <li>
               <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden="true" />

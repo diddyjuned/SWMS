@@ -25,14 +25,15 @@ const seedUsers: {
   role: Role;
   kapalKode: string | null;
   departemen: string | null;
+  isKoordinator: boolean;
 }[] = [
-  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT", departemen: null },
-  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null, departemen: null },
-  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null, departemen: null },
-  { nama: "Crew Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: null },
-  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: "ENGINE" },
-  { nama: "Crew Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null },
-  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null },
+  { nama: "Joko Prasetyo", username: "gudang", role: Role.GUDANG, kapalKode: "GDG-PUSAT", departemen: null, isKoordinator: false },
+  { nama: "Rina Wijaya", username: "approver", role: Role.APPROVER, kapalKode: null, departemen: null, isKoordinator: false },
+  { nama: "Sari Dewi", username: "admin", role: Role.ADMIN, kapalKode: null, departemen: null, isKoordinator: false },
+  { nama: "Koordinator Kapal A", username: "kapal-a", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: null, isKoordinator: true },
+  { nama: "Andi Pratama", username: "peminta1", role: Role.PEMINTA, kapalKode: "KPL-A", departemen: "ENGINE", isKoordinator: false },
+  { nama: "Koordinator Kapal B", username: "kapal-b", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: null, isKoordinator: true },
+  { nama: "Citra Lestari", username: "peminta3", role: Role.PEMINTA, kapalKode: "KPL-B", departemen: "DECK", isKoordinator: false },
 ];
 
 // Kedaluwarsa contoh (hari dari hari seed) untuk item yang mudah basi.
@@ -155,6 +156,33 @@ const seedItems: SeedItem[] = [
   { nama: "Sarung Tangan Kerja", spesifikasi: "Sarung tangan kerja kain/kulit", satuan: "pcs", kategori: "Keselamatan Kerja", stokMinimum: 5, locationKode: "RAK-C02", stokAwal: 20 },
   { nama: "Kacamata Pelindung", spesifikasi: "Kacamata safety bening", satuan: "pcs", kategori: "Keselamatan Kerja", stokMinimum: 3, locationKode: "RAK-C02", stokAwal: 8 },
   { nama: "Rompi Pelampung", spesifikasi: "Life jacket / rompi pelampung", satuan: "pcs", kategori: "Keselamatan Kerja", stokMinimum: 2, locationKode: "RAK-C02", stokAwal: 4 },
+
+  // Fase 4: stores kecil kapal yang disebut Bos (ukuran di nama/spesifikasi).
+  { nama: "Baut Set M6 x 20", spesifikasi: "Baut set segi enam M6 x 20 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 60 },
+  { nama: "Baut Set M8 x 25", spesifikasi: "Baut set segi enam M8 x 25 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 50 },
+  { nama: "Baut Set M8 x 40", spesifikasi: "Baut set segi enam M8 x 40 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 50 },
+  { nama: "Baut Set M10 x 30", spesifikasi: "Baut set segi enam M10 x 30 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 40 },
+  { nama: "Baut Set M10 x 50", spesifikasi: "Baut set segi enam M10 x 50 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 40 },
+  { nama: "Baut Set M12 x 50", spesifikasi: "Baut set segi enam M12 x 50 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 40 },
+  { nama: "Baut Set M12 x 80", spesifikasi: "Baut set segi enam M12 x 80 mm", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 30 },
+  { nama: "Mur M8", spesifikasi: "Mur segi enam M8", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 60 },
+  { nama: "Mur M10", spesifikasi: "Mur segi enam M10", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 60 },
+  { nama: "Mur M12", spesifikasi: "Mur segi enam M12", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 50 },
+  { nama: "Ring Plat M10", spesifikasi: "Ring plat datar M10", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 60 },
+  { nama: "Ring Plat M12", spesifikasi: "Ring plat datar M12", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 50 },
+  { nama: "Ring Per M10", spesifikasi: "Ring per/spring washer M10", satuan: "pcs", kategori: "Pengikat", stokMinimum: 10, locationKode: "RAK-A01", stokAwal: 50 },
+  { nama: "Kunci Pas Set 8-19 mm", spesifikasi: "Satu set kunci pas 8-19 mm", satuan: "set", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Kunci Ring Set 8-19 mm", spesifikasi: "Satu set kunci ring 8-19 mm", satuan: "set", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Kunci Pas Ring Set", spesifikasi: "Satu set kunci pas-ring kombinasi", satuan: "set", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Kunci Inggris 10 inci", spesifikasi: "Kunci inggris adjustable 10 inci", satuan: "pcs", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Kunci L Set", spesifikasi: "Satu set kunci L hex berbagai ukuran", satuan: "set", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Obeng Set", spesifikasi: "Satu set obeng minus/plus berbagai ukuran", satuan: "set", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Tang Kombinasi 7 inci", spesifikasi: "Tang kombinasi 7 inci", satuan: "pcs", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 4 },
+  { nama: "Palu Besi 1 lb", spesifikasi: "Palu besi kepala 1 lb, gagang kayu/fiber", satuan: "pcs", kategori: "Kunci & Perkakas", stokMinimum: 1, locationKode: "RAK-A02", stokAwal: 3 },
+  { nama: "Piston Mesin", spesifikasi: "Piston mesin — ukuran sesuai mesin, tulis di usulan bila spesifik", satuan: "pcs", kategori: "Filter & Mesin", stokMinimum: 1, locationKode: "RAK-B01", stokAwal: 2 },
+  { nama: "Ring Piston Set", spesifikasi: "Satu set ring piston — ukuran sesuai piston mesin", satuan: "set", kategori: "Filter & Mesin", stokMinimum: 1, locationKode: "RAK-B01", stokAwal: 2 },
+  { nama: "Mata Bor Set", spesifikasi: "Satu set mata bor berbagai ukuran", satuan: "set", kategori: "Pemboran", stokMinimum: 1, locationKode: "RAK-C02", stokAwal: 3 },
+  { nama: "Mata Bor 10 mm", spesifikasi: "Mata bor 10 mm", satuan: "pcs", kategori: "Pemboran", stokMinimum: 2, locationKode: "RAK-C02", stokAwal: 10 },
 ];
 
 // UUID deterministik khusus seed agar seed dapat dijalankan ulang (idempotent).
@@ -185,7 +213,7 @@ async function main() {
 
   const users = new Map<string, string>();
   for (const seedUser of seedUsers) {
-    const { kapalKode, departemen, ...userData } = seedUser;
+    const { kapalKode, departemen, isKoordinator, ...userData } = seedUser;
     const kapalId = kapalKode ? (kapals.get(kapalKode) ?? null) : null;
     const user = await prisma.user.upsert({
       where: { username: seedUser.username },
@@ -195,9 +223,17 @@ async function main() {
         role: seedUser.role,
         kapalId,
         departemen,
+        isKoordinator,
         aktif: true,
       },
-      create: { ...userData, passwordHash, kapalId, departemen, aktif: true },
+      create: {
+        ...userData,
+        passwordHash,
+        kapalId,
+        departemen,
+        isKoordinator,
+        aktif: true,
+      },
     });
     users.set(seedUser.username, user.id);
   }
@@ -224,8 +260,16 @@ async function main() {
   const approverId = users.get("approver");
   const pemintaAId = users.get("peminta1");
   const kapalAUserId = users.get("kapal-a");
+  const kapalBUserId = users.get("kapal-b");
   const pemintaBId = users.get("peminta3");
-  if (!gudangId || !approverId || !pemintaAId || !kapalAUserId || !pemintaBId) {
+  if (
+    !gudangId ||
+    !approverId ||
+    !pemintaAId ||
+    !kapalAUserId ||
+    !kapalBUserId ||
+    !pemintaBId
+  ) {
     throw new Error("User seed tidak ditemukan setelah upsert");
   }
 
@@ -496,7 +540,7 @@ async function main() {
   const orderA1Id = await seedOrder({
     clientUuid: seedMovementUuid(5001),
     kapalId: kapalAId,
-    pemintaId: pemintaAId,
+    pemintaId: kapalAUserId,
     keperluan: "Perawatan rutin mesin (seed demo)",
     namaMesin: "Main Engine No. 1",
     status: "SELESAI",
@@ -543,7 +587,7 @@ async function main() {
   await seedOrder({
     clientUuid: seedMovementUuid(5003),
     kapalId: kapalBId,
-    pemintaId: pemintaBId,
+    pemintaId: kapalBUserId,
     keperluan: "Perawatan rutin (seed demo)",
     namaMesin: "Pompa Air Laut",
     status: "SELESAI",
@@ -558,7 +602,7 @@ async function main() {
   await seedOrder({
     clientUuid: seedMovementUuid(5004),
     kapalId: kapalBId,
-    pemintaId: pemintaBId,
+    pemintaId: kapalBUserId,
     keperluan: "Cadangan perbaikan (seed demo)",
     status: "DIAJUKAN",
     items: [

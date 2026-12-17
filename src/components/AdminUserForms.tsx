@@ -53,6 +53,7 @@ export function CreateUserForm({
         password: String(formData.get("password") ?? ""),
         role: String(formData.get("role") ?? "PEMINTA"),
         departemen: String(formData.get("departemen") ?? ""),
+        isKoordinator: formData.get("isKoordinator") === "true",
         kapalId: fixedKapalId ?? String(formData.get("kapalId") ?? ""),
       },
     });
@@ -109,9 +110,20 @@ export function CreateUserForm({
           <option value="DECK">Deck</option>
         </select>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Kosong = bisa mengorder/memakai barang semua departemen + Umum.
+          Kosong = tampilan katalog semua departemen. Departemen hanya
+          filter tampilan — bukan batas izin order/usulan.
         </p>
       </div>
+      <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 text-sm font-medium text-foreground">
+        <input
+          type="checkbox"
+          name="isKoordinator"
+          value="true"
+          className="h-5 w-5 shrink-0"
+        />
+        Koordinator kapal (PEMINTA) — boleh memfinalkan order &amp; menerima
+        barang
+      </label>
       {fixedKapalLabel ? (
         <p className="text-sm text-slate-600 dark:text-slate-300">
           Kapal: <strong>{fixedKapalLabel}</strong> (pengguna baru terikat ke

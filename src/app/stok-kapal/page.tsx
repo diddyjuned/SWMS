@@ -5,7 +5,9 @@ import { requireRole } from "@/lib/auth/dal";
 import { expiryHorizon, getKapalStockList } from "@/lib/stock";
 import ProductImage from "@/components/business/ProductImage";
 import VesselConsumeForm from "@/components/VesselConsumeForm";
+import VesselInitialStockForm from "@/components/VesselInitialStockForm";
 import StockTransferForm from "@/components/StockTransferForm";
+import { getPusatKapal } from "@/lib/kapal";
 import { db } from "@/lib/db";
 import StockStatusBadge from "@/components/business/StockStatusBadge";
 import Badge from "@/components/ui/Badge";
@@ -50,7 +52,7 @@ async function StokKapalContent({ searchParams }: PageProps) {
       select: { id: true, kode: true, nama: true, isPusat: true },
     }),
   ]);
-  const visible = q
+  const visible = (q
     ? rows.filter(
         (row) =>
           row.nama.toLowerCase().includes(q) ||
@@ -58,7 +60,33 @@ async function StokKapalContent({ searchParams }: PageProps) {
           (row.kodeImpa ?? "").toLowerCase().includes(q) ||
           (row.partNumber ?? "").toLowerCase().includes(q),
       )
-    : rows;
+    : rows
+  ).toSorted((a, b) => {
+    // Ada stok lebih dulu; habis (0) di bawahnya sebagai riwayat.
+    if (a.stock === 0 && b.stock !== 0) return 1;
+    if (b.stock === 0 && a.stock !== 0) return -1;
+    return a.nama.localeCompare(b.nama);
+  });
+
+  const initialStockItems =
+    user.isKoordinator && user.kapalId
+      ? await db.item.findMany({
+          where: {
+            kapalId: (await getPusatKapal(db)).id,
+            aktif: true,
+            id: { notIn: rows.map((row) => row.itemId) },
+          },
+          orderBy: [{ nama: "asc" }, { kode: "asc" }],
+          take: 1000,
+          select: {
+            id: true,
+            kode: true,
+            nama: true,
+            spesifikasi: true,
+            satuan: true,
+          },
+        })
+      : [];
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
@@ -76,11 +104,11 @@ async function StokKapalContent({ searchParams }: PageProps) {
           </p>
         </div>
         <Link
-          href="/permintaan/tambah"
+          href={user.isKoordinator ? "/permintaan/tambah" : "/usulan/tambah"}
           className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Order ke Gudang
+          {user.isKoordinator ? "Order ke Gudang" : "Buat Usulan"}
         </Link>
       </div>
 
@@ -105,6 +133,10 @@ async function StokKapalContent({ searchParams }: PageProps) {
           Cari
         </button>
       </form>
+
+      {user.isKoordinator ? (
+        <VesselInitialStockForm userId={user.id} items={initialStockItems} />
+      ) : null}
 
       {visible.length === 0 ? (
         <Card>
@@ -178,18 +210,20 @@ async function StokKapalContent({ searchParams }: PageProps) {
                               stock: row.stock,
                             }}
                           />
-                          <StockTransferForm
-                            userId={user.id}
-                            sourceKapalId={user.kapalId ?? ""}
-                            destinations={destinations}
-                            item={{
-                              id: row.itemId,
-                              kode: row.kode,
-                              nama: row.nama,
-                              satuan: row.satuan,
-                              stock: row.stock,
-                            }}
-                          />
+                          {user.isKoordinator ? (
+                            <StockTransferForm
+                              userId={user.id}
+                              sourceKapalId={user.kapalId ?? ""}
+                              destinations={destinations}
+                              item={{
+                                id: row.itemId,
+                                kode: row.kode,
+                                nama: row.nama,
+                                satuan: row.satuan,
+                                stock: row.stock,
+                              }}
+                            />
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -206,7 +240,9 @@ async function StokKapalContent({ searchParams }: PageProps) {
                     </span>
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {below ? (
+                    {row.stock === 0 ? (
+                      <Badge variant="danger">Habis — pesan ulang</Badge>
+                    ) : below ? (
                       <StockStatusBadge
                         stock={row.stock}
                         stokMinimum={row.stokMinimum}

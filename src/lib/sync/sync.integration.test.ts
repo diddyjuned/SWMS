@@ -36,6 +36,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
   const nomors: string[] = [];
   const extraItemIds: string[] = [];
   const extraLocationIds: string[] = [];
+  const proposalIds: string[] = [];
 
   type QaUser = {
     id: string;
@@ -43,6 +44,8 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     username: string;
     role: string;
     kapalId: string | null;
+    isKoordinator?: boolean;
+    departemen?: string | null;
   };
   let pemintaA1!: QaUser;
   let pemintaA2!: QaUser;
@@ -130,21 +133,33 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       nama: string,
       role: "PEMINTA" | "GUDANG" | "APPROVER" | "ADMIN",
       kapalId: string | null,
+      opts: { isKoordinator?: boolean; departemen?: string | null } = {},
     ) =>
       db.user.create({
-        data: { username, nama, passwordHash, role, kapalId, aktif: true },
+        data: {
+          username,
+          nama,
+          passwordHash,
+          role,
+          kapalId,
+          aktif: true,
+          isKoordinator: opts.isKoordinator ?? false,
+          departemen: opts.departemen ?? null,
+        },
         select: {
           id: true,
           nama: true,
           username: true,
           role: true,
           kapalId: true,
+          isKoordinator: true,
+          departemen: true,
         },
       });
 
-    pemintaA1 = (await mkUser(`qa9pa1_${suffix}`, "QA Peminta A1", "PEMINTA", kapalAId)) as QaUser;
-    pemintaA2 = (await mkUser(`qa9pa2_${suffix}`, "QA Peminta A2", "PEMINTA", kapalAId)) as QaUser;
-    pemintaB = (await mkUser(`qa9pb_${suffix}`, "QA Peminta B", "PEMINTA", kapalBId)) as QaUser;
+    pemintaA1 = (await mkUser(`qa9pa1_${suffix}`, "QA Koordinator A1", "PEMINTA", kapalAId, { isKoordinator: true })) as QaUser;
+    pemintaA2 = (await mkUser(`qa9pa2_${suffix}`, "QA Kru A2", "PEMINTA", kapalAId, { departemen: "ENGINE" })) as QaUser;
+    pemintaB = (await mkUser(`qa9pb_${suffix}`, "QA Koordinator B", "PEMINTA", kapalBId, { isKoordinator: true })) as QaUser;
     gudangPusat = (await mkUser(`qa9gp_${suffix}`, "QA Gudang Pusat", "GUDANG", pusatId)) as QaUser;
     approver = (await mkUser(`qa9ap_${suffix}`, "QA Approver Kantor", "APPROVER", null)) as QaUser;
     approverBound = (await mkUser(`qa9ao_${suffix}`, "QA Approver Terikat", "APPROVER", kapalAId)) as QaUser;
@@ -220,6 +235,9 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       where: { kapalId: { in: [pusatId, kapalAId, kapalBId] } },
     });
     await db.goodsReceipt.deleteMany({ where: { id: { in: receiptIds } } });
+    await db.shipProposal.deleteMany({
+      where: { id: { in: proposalIds } },
+    });
     await db.goodsRequest.deleteMany({ where: { id: { in: requestIds } } });
     await db.stocktakeSession.deleteMany({
       where: { id: { in: sessionIds } },
@@ -355,11 +373,19 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     expect(afterShip?.nomorPengiriman).toBe(`SPG-QA9-${suffix}`);
     expect(afterShip?.dikirimPada).not.toBeNull();
 
-    // Kru lain di kapal yang sama yang mengonfirmasi terima.
+    // Fase 4: kru bukan koordinator tidak boleh konfirmasi terima.
+    const kruConfirm = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: create.entity_id }),
+      pemintaA2,
+    );
+    expect(kruConfirm.status).toBe("CONFLICT");
+    expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore);
+
+    // Koordinator kapal yang sama yang mengonfirmasi terima.
     const confirmOp = makeOp("REQUEST_CONFIRM_RECEIPT", {
       request_id: create.entity_id,
     });
-    const confirmed = await runOp(confirmOp, pemintaA2);
+    const confirmed = await runOp(confirmOp, pemintaA1);
     expect(confirmed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
     expect(await stockLib.getStock(itemId, pusatId)).toBe(pusatBefore - 2);
@@ -368,7 +394,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       select: { status: true, diterimaPada: true, diterimaOlehId: true },
     });
     expect(afterReceive?.status).toBe("SELESAI");
-    expect(afterReceive?.diterimaOlehId).toBe(pemintaA2.id);
+    expect(afterReceive?.diterimaOlehId).toBe(pemintaA1.id);
     expect(afterReceive?.diterimaPada).not.toBeNull();
     expect(
       await db.stockMovement.count({
@@ -385,7 +411,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
 
     // Replay operasi konfirmasi yang sama persis: hasil registry, tanpa ganda.
-    const replayed = await runOp(confirmOp, pemintaA2);
+    const replayed = await runOp(confirmOp, pemintaA1);
     expect(replayed.status).toBe("SUCCESS");
     expect(await stockLib.getStock(itemId, kapalAId)).toBe(shipBefore + 2);
 
@@ -1114,13 +1140,23 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     );
     expect(ship3.status).toBe("CONFLICT");
 
-    // Terima parsial 3: belum SELESAI, stok kapal += 3.
-    const recv1 = await runOp(
+    // Kru tidak boleh konfirmasi terima (Fase 4).
+    const kruRecv = await runOp(
       makeOp("REQUEST_CONFIRM_RECEIPT", {
         request_id: requestId,
         items: [{ item_id: partialItemId, jumlah_diterima: 3 }],
       }),
       pemintaA2,
+    );
+    expect(kruRecv.status).toBe("CONFLICT");
+
+    // Terima parsial 3 oleh koordinator: belum SELESAI, stok kapal += 3.
+    const recv1 = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", {
+        request_id: requestId,
+        items: [{ item_id: partialItemId, jumlah_diterima: 3 }],
+      }),
+      pemintaA1,
     );
     expect(recv1.status).toBe("SUCCESS");
     expect(await stockLib.getStock(partialItemId, kapalAId)).toBe(3);
@@ -1188,7 +1224,7 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     expect(lastMeta.selisih[0].selisih).toBe(2);
   });
 
-  test("Fase 3: departemen — peminta ENGINE hanya boleh order/pakai ENGINE+UMUM", async () => {
+  test("Fase 4: departemen hanya filter tampilan — lintas departemen tetap boleh order/pakai", async () => {
     const engineItemId = await mkPusatItem("ENG", {
       departemen: "ENGINE",
       stokPusat: 5,
@@ -1203,12 +1239,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
 
     const deckOrder = await runOp(
       makeOp("REQUEST_CREATE", {
-        keperluan: "Coba order deck QA9",
+        keperluan: "Order deck oleh engine QA9 (Fase 4 boleh)",
         items: [{ item_id: deckItemId, jumlah: 1 }],
       }),
       pemintaEngine,
     );
-    expect(deckOrder.status).toBe("CONFLICT");
+    expect(deckOrder.status).toBe("SUCCESS");
+    trackRequest(deckOrder);
 
     const engineOrder = await runOp(
       makeOp("REQUEST_CREATE", {
@@ -1224,13 +1261,13 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
       makeOp("VESSEL_CONSUME", {
         item_id: deckItemId,
         jumlah: 1,
-        keperluan: "Coba pakai deck QA9",
+        keperluan: "Pakai deck oleh engine QA9 (Fase 4 boleh)",
         dipakai_oleh: "Kru Engine QA9",
       }),
       pemintaEngine,
     );
-    expect(deckConsume.status).toBe("CONFLICT");
-    expect(await stockLib.getStock(deckItemId, kapalAId)).toBe(3);
+    expect(deckConsume.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(deckItemId, kapalAId)).toBe(2);
 
     const engineConsume = await runOp(
       makeOp("VESSEL_CONSUME", {
@@ -1527,5 +1564,574 @@ describe.skipIf(!hasTestDb)("QA integration — PostgreSQL nyata (Model B)", () 
     const mine = adjustments.filter((row) => row.itemId === shipItemId);
     expect(mine).toHaveLength(1);
     expect(mine[0].kapalId).toBe(kapalAId);
+  });
+
+  test("Fase 4: usulan kru -> final koordinator -> baris bebas tertaut/tergabung -> terima; duplikat master & stok awal", async () => {
+    const fItemId = await mkPusatItem("F4", { stokPusat: 10 });
+
+    // Kru tidak boleh membuat order resmi langsung.
+    const kruDirect = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Kru coba order langsung QA9",
+        items: [{ item_id: fItemId, jumlah: 1 }],
+      }),
+      pemintaA2,
+    );
+    expect(kruDirect.status).toBe("CONFLICT");
+
+    // Kru membuat usulan: 1 katalog + 1 baris bebas.
+    const proposal = await runOp(
+      makeOp("PROPOSAL_CREATE", {
+        keperluan: "Usulan baut QA9",
+        nama_mesin: "Main Engine No. 1",
+        items: [
+          { item_id: fItemId, jumlah: 2, catatan: "Untuk overhaul" },
+          {
+            nama_bebas: "Baut Set QA9",
+            ukuran_bebas: "M12 x 50",
+            satuan_bebas: "pcs",
+            jumlah: 4,
+          },
+        ],
+      }),
+      pemintaA2,
+    );
+    expect(proposal.status).toBe("SUCCESS");
+    const proposalId = proposal.entity_id ?? "";
+    proposalIds.push(proposalId);
+    const freeLine = await db.shipProposalItem.findFirstOrThrow({
+      where: { proposalId, itemId: null },
+      select: { id: true },
+    });
+
+    // Finalisasi: kru dan koordinator kapal lain ditolak; koordinator sendiri bisa.
+    expect(
+      (
+        await runOp(
+          makeOp("PROPOSAL_FINALIZE", { proposal_id: proposalId }),
+          pemintaA2,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+    expect(
+      (
+        await runOp(
+          makeOp("PROPOSAL_FINALIZE", { proposal_id: proposalId }),
+          pemintaB,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+    const finalized = await runOp(
+      makeOp("PROPOSAL_FINALIZE", {
+        proposal_id: proposalId,
+        catatan_final: "Sesuai usulan QA9",
+        adjustments: [
+          { proposal_item_id: freeLine.id, jumlah_final: 4 },
+        ],
+      }),
+      pemintaA1,
+    );
+    expect(finalized.status).toBe("SUCCESS");
+    const proposalRow = await db.shipProposal.findUniqueOrThrow({
+      where: { id: proposalId },
+      select: { status: true, finalRequestId: true },
+    });
+    expect(proposalRow.status).toBe("DIFINALKAN");
+    const finalRequestId = proposalRow.finalRequestId ?? "";
+    trackRequest({ entity_id: finalRequestId, nomor: finalized.nomor });
+    const requestItemsBefore = await db.requestItem.findMany({
+      where: { requestId: finalRequestId },
+      select: { itemId: true, jumlahDiminta: true },
+    });
+    expect(requestItemsBefore).toHaveLength(2);
+
+    // Cek gudang tanpa menautkan baris bebas -> CONFLICT.
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_GUDANG_CHECK", {
+            request_id: finalRequestId,
+            perlu_pengadaan: false,
+            catatan_gudang: "Coba cek tanpa taut QA9",
+          }),
+          gudangPusat,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+
+    // Tautkan baris bebas ke item katalog yang sudah ada pada order sama:
+    // harus TERGABUNG (2 + 4 = 6), bukan error unique.
+    const freeRequestLine = await db.requestItem.findFirstOrThrow({
+      where: { requestId: finalRequestId, itemId: null },
+      select: { id: true },
+    });
+    const checked = await runOp(
+      makeOp("REQUEST_GUDANG_CHECK", {
+        request_id: finalRequestId,
+        perlu_pengadaan: false,
+        catatan_gudang: "Baris bebas digabung QA9",
+        estimasi_tersedia_pada: "2026-12-20",
+        links: [
+          { request_item_id: freeRequestLine.id, item_id: fItemId },
+        ],
+      }),
+      gudangPusat,
+    );
+    expect(checked.status).toBe("SUCCESS");
+    const mergedItems = await db.requestItem.findMany({
+      where: { requestId: finalRequestId },
+      select: { itemId: true, jumlahDiminta: true },
+    });
+    expect(mergedItems).toHaveLength(1);
+    expect(mergedItems[0].jumlahDiminta).toBe(6);
+    expect(
+      await db.auditLog.count({
+        where: { entityId: finalRequestId, action: "REQUEST_ITEM_MERGED" },
+      }),
+    ).toBe(1);
+
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_APPROVE", {
+            request_id: finalRequestId,
+            keputusan: "DISETUJUI",
+            catatan: "Disetujui QA9",
+          }),
+          approver,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_ISSUE", {
+            request_id: finalRequestId,
+            items: [{ item_id: fItemId, jumlah: 6 }],
+          }),
+          gudangPusat,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_CONFIRM_RECEIPT", {
+            request_id: finalRequestId,
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(await stockLib.getStock(fItemId, kapalAId)).toBe(6);
+
+    // Duplikat master persis (nama+ukuran+satuan) ditolak server.
+    const fItem = await db.item.findUniqueOrThrow({
+      where: { id: fItemId },
+      select: { nama: true, spesifikasi: true, satuan: true },
+    });
+    const dupCreate = await runOp(
+      makeOp("ITEM_CREATE", {
+        nama: fItem.nama,
+        spesifikasi: fItem.spesifikasi ?? "",
+        satuan: fItem.satuan,
+        kategori: "QA Fase 4",
+        stokMinimum: 1,
+      }),
+      gudangPusat,
+    );
+    expect(dupCreate.status).toBe("CONFLICT");
+
+    // Kode tidak dapat diubah lewat update.
+    const kodeChange = await runOp(
+      makeOp("ITEM_UPDATE", {
+        id: fItemId,
+        kode: "BRG-99999",
+        nama: fItem.nama,
+        spesifikasi: fItem.spesifikasi ?? "",
+        satuan: fItem.satuan,
+        stokMinimum: 1,
+      }),
+      gudangPusat,
+    );
+    expect(kodeChange.status).toBe("CONFLICT");
+
+    // Stok awal: kru ditolak, koordinator bisa sekali, kedua kali CONFLICT.
+    const initItemId = await mkPusatItem("F4I", { stokPusat: 0 });
+    expect(
+      (
+        await runOp(
+          makeOp("VESSEL_STOCK_INITIAL", {
+            items: [{ item_id: initItemId, jumlah: 3 }],
+          }),
+          pemintaA2,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+    expect(
+      (
+        await runOp(
+          makeOp("VESSEL_STOCK_INITIAL", {
+            items: [{ item_id: initItemId, jumlah: 3 }],
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(await stockLib.getStock(initItemId, kapalAId)).toBe(3);
+    expect(
+      (
+        await runOp(
+          makeOp("VESSEL_STOCK_INITIAL", {
+            items: [{ item_id: initItemId, jumlah: 1 }],
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+
+    // Tolak usulan oleh koordinator, lalu finalisasi sesudahnya ditolak.
+    const proposal2 = await runOp(
+      makeOp("PROPOSAL_CREATE", {
+        keperluan: "Usulan yang ditolak QA9",
+        items: [{ item_id: fItemId, jumlah: 1 }],
+      }),
+      pemintaA2,
+    );
+    expect(proposal2.status).toBe("SUCCESS");
+    const proposal2Id = proposal2.entity_id ?? "";
+    proposalIds.push(proposal2Id);
+    expect(
+      (
+        await runOp(
+          makeOp("PROPOSAL_REJECT", {
+            proposal_id: proposal2Id,
+            catatan: "Stok kapal masih ada QA9",
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("PROPOSAL_FINALIZE", { proposal_id: proposal2Id }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("CONFLICT");
+
+    // Baris bebas -> buat master baru saat cek gudang.
+    const bebasBaruNama = `Barang Bebas QA9 ${suffix}`;
+    const proposal3 = await runOp(
+      makeOp("PROPOSAL_CREATE", {
+        keperluan: "Usulan barang baru QA9",
+        items: [
+          {
+            nama_bebas: bebasBaruNama,
+            ukuran_bebas: "Ukuran 7",
+            satuan_bebas: "pcs",
+            jumlah: 2,
+          },
+        ],
+      }),
+      pemintaA2,
+    );
+    expect(proposal3.status).toBe("SUCCESS");
+    const proposal3Id = proposal3.entity_id ?? "";
+    proposalIds.push(proposal3Id);
+    const finalized3 = await runOp(
+      makeOp("PROPOSAL_FINALIZE", { proposal_id: proposal3Id }),
+      pemintaA1,
+    );
+    expect(finalized3.status).toBe("SUCCESS");
+    const proposal3Row = await db.shipProposal.findUniqueOrThrow({
+      where: { id: proposal3Id },
+      select: { finalRequestId: true },
+    });
+    trackRequest({
+      entity_id: proposal3Row.finalRequestId ?? "",
+      nomor: finalized3.nomor,
+    });
+    const freeLine3 = await db.requestItem.findFirstOrThrow({
+      where: { requestId: proposal3Row.finalRequestId ?? "", itemId: null },
+      select: { id: true },
+    });
+    const checked3 = await runOp(
+      makeOp("REQUEST_GUDANG_CHECK", {
+        request_id: proposal3Row.finalRequestId ?? "",
+        perlu_pengadaan: true,
+        catatan_gudang: "Barang baru dibuatkan master QA9",
+        links: [
+          {
+            request_item_id: freeLine3.id,
+            item_baru: {
+              nama: bebasBaruNama,
+              spesifikasi: "Ukuran 7",
+              satuan: "pcs",
+              kategori: "QA Fase 4",
+              stokMinimum: 1,
+            },
+          },
+        ],
+      }),
+      gudangPusat,
+    );
+    expect(checked3.status).toBe("SUCCESS");
+    const createdMaster = await db.item.findFirst({
+      where: { nama: bebasBaruNama, kapalId: pusatId },
+      select: { id: true },
+    });
+    expect(createdMaster?.id).toBeTruthy();
+    if (createdMaster?.id) extraItemIds.push(createdMaster.id);
+  });
+
+  // Timeout khusus lebih panjang: skenario ini ~20 operasi sinkron berurutan.
+  test("Fase 5: pengadaan 3 tahap saat stok pusat kosong — urutan tahap, otomatis Tersedia dari Barang Masuk, notif pusat ≤1 & kapal ≥4", { timeout: 300_000 }, async () => {
+    expect(handlers.OPERATION_ROLES.REQUEST_PENGADAAN_UPDATE).toEqual([
+      "GUDANG",
+      "APPROVER",
+    ]);
+
+    // Item khusus QA5 dengan stok pusat awal 0.
+    const item5 = await db.item.create({
+      data: {
+        kapalId: pusatId,
+        kode: `QA5-${suffix.toUpperCase()}-ITEM`,
+        nama: `Barang Pengadaan QA5 ${suffix}`,
+        satuan: "pcs",
+        kategori: "QA",
+        stokMinimum: 2,
+        aktif: true,
+      },
+      select: { id: true, kode: true },
+    });
+    extraItemIds.push(item5.id);
+
+    const req = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Barang habis di pusat QA5",
+        items: [{ item_id: item5.id, jumlah: 3 }],
+      }),
+      pemintaA1,
+    );
+    expect(req.status).toBe("SUCCESS");
+    trackRequest(req);
+
+    // Tahap 1 otomatis: cek gudang Perlu Pengadaan membuka PENGAJUAN.
+    const checked = await runOp(
+      makeOp("REQUEST_GUDANG_CHECK", {
+        request_id: req.entity_id,
+        perlu_pengadaan: true,
+        catatan_gudang: "Stok pusat kosong QA5",
+      }),
+      gudangPusat,
+    );
+    expect(checked.status).toBe("SUCCESS");
+    expect(
+      (
+        await db.goodsRequest.findUnique({
+          where: { id: req.entity_id ?? "" },
+          select: { pengadaanStatus: true },
+        })
+      )?.pengadaanStatus,
+    ).toBe("PENGAJUAN");
+
+    // Lompat tahap ditolak (PENGAJUAN -> PENGIRIMAN_KE_GUDANG).
+    const skipped = await runOp(
+      makeOp("REQUEST_PENGADAAN_UPDATE", {
+        request_id: req.entity_id,
+        tahap: "PENGIRIMAN_KE_GUDANG",
+      }),
+      gudangPusat,
+    );
+    expect(skipped.status).toBe("CONFLICT");
+
+    // Tahap 2 oleh approver kantor (global) dengan nomor PO.
+    const purchasing = await runOp(
+      makeOp("REQUEST_PENGADAAN_UPDATE", {
+        request_id: req.entity_id,
+        tahap: "PURCHASING",
+        nomor_po: `PO-QA5-${suffix}`,
+        catatan_pengadaan: "Pesan ke vendor QA5",
+      }),
+      approver,
+    );
+    expect(purchasing.status).toBe("SUCCESS");
+    expect(
+      (
+        await db.goodsRequest.findUnique({
+          where: { id: req.entity_id ?? "" },
+          select: { pengadaanStatus: true, nomorPo: true },
+        })
+      )?.pengadaanStatus,
+    ).toBe("PURCHASING");
+
+    // Approver terikat kapal tidak boleh menggerakkan tahap.
+    const boundAttempt = await runOp(
+      makeOp("REQUEST_PENGADAAN_UPDATE", {
+        request_id: req.entity_id,
+        tahap: "PENGIRIMAN_KE_GUDANG",
+      }),
+      approverBound,
+    );
+    expect(boundAttempt.status).toBe("CONFLICT");
+
+    // Tahap 3 oleh gudang pusat: vendor mengirim ke gudang darat.
+    const shipping = await runOp(
+      makeOp("REQUEST_PENGADAAN_UPDATE", {
+        request_id: req.entity_id,
+        tahap: "PENGIRIMAN_KE_GUDANG",
+        catatan_pengadaan: "Vendor kirim QA5",
+      }),
+      gudangPusat,
+    );
+    expect(shipping.status).toBe("SUCCESS");
+
+    // Barang Masuk supplier: stok pusat bertambah dan tahap otomatis
+    // menjadi TERSEDIA_DI_GUDANG.
+    const receipt = await runOp(
+      makeOp("GOODS_RECEIPT_CREATE", {
+        nomor_surat: `QA5-GR-${suffix}`,
+        tanggal: "2026-12-14",
+        pengirim: "PT QA5",
+        items: [{ item_id: item5.id, jumlah: 3 }],
+      }),
+      gudangPusat,
+    );
+    expect(receipt.status).toBe("SUCCESS");
+    if (receipt.entity_id) receiptIds.push(receipt.entity_id);
+    if (receipt.nomor) nomors.push(receipt.nomor);
+    expect(await stockLib.getStock(item5.id, pusatId)).toBe(3);
+    expect(
+      (
+        await db.goodsRequest.findUnique({
+          where: { id: req.entity_id ?? "" },
+          select: { pengadaanStatus: true },
+        })
+      )?.pengadaanStatus,
+    ).toBe("TERSEDIA_DI_GUDANG");
+    const tersediaNotif = await db.notification.findFirst({
+      where: {
+        userId: pemintaA1.id,
+        pesan: { contains: "tersedia di Gudang Pusat" },
+      },
+      select: { id: true },
+    });
+    expect(tersediaNotif).toBeTruthy();
+
+    // Approve + kirim: stok pusat 3 -> 0 melintasi batas kritis ≤1 dan
+    // stok minimum sekaligus (satu notif gabungan, approver ikut menerima).
+    const approved = await runOp(
+      makeOp("REQUEST_APPROVE", {
+        request_id: req.entity_id,
+        keputusan: "DISETUJUI",
+        catatan: "Disetujui QA5",
+      }),
+      approver,
+    );
+    expect(approved.status).toBe("SUCCESS");
+    const shipped = await runOp(
+      makeOp("REQUEST_ISSUE", {
+        request_id: req.entity_id,
+        items: [{ item_id: item5.id, jumlah: 3 }],
+      }),
+      gudangPusat,
+    );
+    expect(shipped.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(item5.id, pusatId)).toBe(0);
+    const kritisNotif = await db.notification.findFirst({
+      where: {
+        userId: approver.id,
+        pesan: { contains: "batas kritis" },
+      },
+      select: { id: true },
+    });
+    expect(kritisNotif).toBeTruthy();
+
+    const confirmed = await runOp(
+      makeOp("REQUEST_CONFIRM_RECEIPT", { request_id: req.entity_id }),
+      pemintaA1,
+    );
+    expect(confirmed.status).toBe("SUCCESS");
+    expect(await stockLib.getStock(item5.id, kapalAId)).toBe(3);
+
+    // Order kedua (stok kini tersedia): terima 2 lagi membuat stok kapal
+    // melintasi batas 4 -> notif anti-menumpuk ke koordinator kapal.
+    const receipt2 = await runOp(
+      makeOp("GOODS_RECEIPT_CREATE", {
+        nomor_surat: `QA5-GR2-${suffix}`,
+        tanggal: "2026-12-14",
+        pengirim: "PT QA5",
+        items: [{ item_id: item5.id, jumlah: 2 }],
+      }),
+      gudangPusat,
+    );
+    expect(receipt2.status).toBe("SUCCESS");
+    if (receipt2.entity_id) receiptIds.push(receipt2.entity_id);
+    if (receipt2.nomor) nomors.push(receipt2.nomor);
+    const req2 = await runOp(
+      makeOp("REQUEST_CREATE", {
+        keperluan: "Order kedua QA5",
+        items: [{ item_id: item5.id, jumlah: 2 }],
+      }),
+      pemintaA1,
+    );
+    expect(req2.status).toBe("SUCCESS");
+    trackRequest(req2);
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_GUDANG_CHECK", {
+            request_id: req2.entity_id,
+            perlu_pengadaan: false,
+            catatan_gudang: "Cukup QA5",
+          }),
+          gudangPusat,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_APPROVE", {
+            request_id: req2.entity_id,
+            keputusan: "DISETUJUI",
+            catatan: "Setuju QA5",
+          }),
+          approver,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_ISSUE", {
+            request_id: req2.entity_id,
+            items: [{ item_id: item5.id, jumlah: 2 }],
+          }),
+          gudangPusat,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(
+      (
+        await runOp(
+          makeOp("REQUEST_CONFIRM_RECEIPT", {
+            request_id: req2.entity_id,
+          }),
+          pemintaA1,
+        )
+      ).status,
+    ).toBe("SUCCESS");
+    expect(await stockLib.getStock(item5.id, kapalAId)).toBe(5);
+    const numpukNotif = await db.notification.findFirst({
+      where: {
+        userId: pemintaA1.id,
+        pesan: { contains: "menumpuk" },
+      },
+      select: { id: true },
+    });
+    expect(numpukNotif).toBeTruthy();
   });
 });

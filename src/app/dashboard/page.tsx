@@ -16,10 +16,11 @@ import {
   SlidersHorizontal,
   TriangleAlert,
   Users,
-  Wrench,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import {
+  KAPAL_STOK_BATAS,
+  PUSAT_STOK_KRITIS,
   expiryHorizon,
   getKapalStockList,
   getStockMap,
@@ -82,11 +83,9 @@ async function DashboardContent() {
       ? { kapalId: pusat.id }
       : {};
 
-  const shipStockList = isShipPeminta
-    ? await getKapalStockList(stockKapalId)
-    : null;
+  const expiryHorizonDate = expiryHorizon(30);
 
-  const [catalogCount, waitingApproval, waitingIssued, activeItems, latest, inTransitCount, activeOrderCount] =
+  const [catalogCount, waitingApproval, waitingIssued, activeItems, latest, inTransitCount, activeOrderCount, shipStockList, expiryItems] =
     await Promise.all([
       db.item.count({ where: { aktif: true, kapalId: pusat.id } }),
       db.goodsRequest.count({
@@ -147,6 +146,27 @@ async function DashboardContent() {
             },
           })
         : Promise.resolve(0),
+      // Daftar stok kapal & item kedaluwarsa ikut batch paralel yang sama
+      // (sebelumnya dua query berurutan menambah waktu muat dashboard).
+      isShipPeminta ? getKapalStockList(stockKapalId) : Promise.resolve(null),
+      isShipPeminta
+        ? Promise.resolve([])
+        : db.item.findMany({
+            where: {
+              aktif: true,
+              kapalId: pusat.id,
+              tanggalKedaluwarsa: { not: null, lte: expiryHorizonDate },
+            },
+            orderBy: { tanggalKedaluwarsa: "asc" },
+            take: 10,
+            select: {
+              id: true,
+              kode: true,
+              nama: true,
+              satuan: true,
+              tanggalKedaluwarsa: true,
+            },
+          }),
     ]);
 
   const totalItems = isShipPeminta
@@ -180,9 +200,37 @@ async function DashboardContent() {
         }))
         .sort((a, b) => a.stock - a.stokMinimum - (b.stock - b.stokMinimum));
 
+  // Fase 5: ambang tetap atasan — Gudang Pusat sisa <=1 kritis; stok kapal
+  // mencapai >=4 mulai menumpuk. Di samping stokMinimum di kartu bawah.
+  const pusatKritis = isShipPeminta
+    ? []
+    : activeItems
+        .filter((item) => (stocks.get(item.id) ?? 0) <= PUSAT_STOK_KRITIS)
+        .map((item) => ({
+          id: item.id,
+          kode: item.kode,
+          nama: item.nama,
+          satuan: item.satuan,
+          stock: stocks.get(item.id) ?? 0,
+        }))
+        .sort((a, b) => a.stock - b.stock)
+        .slice(0, 10);
+  const kapalBerlebih = !isShipPeminta || !shipStockList
+    ? []
+    : shipStockList
+        .filter((row) => row.stock >= KAPAL_STOK_BATAS)
+        .sort((a, b) => b.stock - a.stock)
+        .slice(0, 10)
+        .map((row) => ({
+          id: row.itemId,
+          kode: row.kode,
+          nama: row.nama,
+          satuan: row.satuan,
+          stock: row.stock,
+        }));
+
   // Peringatan kedaluwarsa (Fase 3, level item — bukan alokasi batch):
   // item pada konteks saldo actor yang kedaluwarsanya ≤30 hari lagi.
-  const expiryHorizonDate = expiryHorizon(30);
   const upcomingExpiry = shipStockList
     ? shipStockList
         .filter(
@@ -204,22 +252,7 @@ async function DashboardContent() {
           stock: row.stock,
           tanggalKedaluwarsa: row.tanggalKedaluwarsa as Date,
         }))
-    : (await db.item.findMany({
-        where: {
-          aktif: true,
-          kapalId: pusat.id,
-          tanggalKedaluwarsa: { not: null, lte: expiryHorizonDate },
-        },
-        orderBy: { tanggalKedaluwarsa: "asc" },
-        take: 10,
-        select: {
-          id: true,
-          kode: true,
-          nama: true,
-          satuan: true,
-          tanggalKedaluwarsa: true,
-        },
-      })).map((item) => ({
+    : expiryItems.map((item) => ({
         id: item.id,
         kode: item.kode,
         nama: item.nama,
@@ -285,26 +318,38 @@ async function DashboardContent() {
         <div className="flex flex-wrap items-center gap-2">
           {user.role === "PEMINTA" ? (
             <>
-              <Link
-                href="/permintaan/tambah"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Order ke Gudang
-              </Link>
+              {user.isKoordinator ? (
+                <>
+                  <Link
+                    href="/permintaan/tambah"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Order ke Gudang
+                  </Link>
+                  <Link
+                    href="/usulan"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                    Usulan Masuk
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  href="/usulan/tambah"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Buat Usulan
+                </Link>
+              )}
               <Link
                 href="/stok-kapal"
                 className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <Boxes className="h-4 w-4" aria-hidden="true" />
-                Stok Kapal Saya
-              </Link>
-              <Link
-                href="/stok-kapal"
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                <Wrench className="h-4 w-4" aria-hidden="true" />
-                Catat Pemakaian
+                Stok &amp; Catat Pemakaian
               </Link>
               <Link
                 href="/pelacakan"
@@ -482,6 +527,92 @@ async function DashboardContent() {
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-bold tabular-nums text-warning">
+                    {item.stock} {item.satuan}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {isShipPeminta && kapalBerlebih.length > 0 ? (
+        <Card className="border-amber-200 dark:border-amber-900">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <TriangleAlert className="h-5 w-5 text-warning" aria-hidden="true" />
+              Stok Kapal Berlebih (≥{KAPAL_STOK_BATAS})
+              <Badge variant="warning">{kapalBerlebih.length}</Badge>
+            </CardTitle>
+            <CardDescription>
+              Barang berikut stoknya di kapal sudah mencapai batas{" "}
+              {KAPAL_STOK_BATAS}+. Pertimbangkan tidak meng-order lagi dulu
+              agar stok tidak menumpuk di gudang kapal.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-border">
+              {kapalBerlebih.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {item.nama}
+                    </p>
+                    <p className="font-mono text-xs text-secondary dark:text-slate-400">
+                      {item.kode}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-warning">
+                    {item.stock} {item.satuan}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {!isShipPeminta && pusatKritis.length > 0 ? (
+        <Card className="border-red-200 dark:border-red-900">
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <TriangleAlert className="h-5 w-5 text-danger" aria-hidden="true" />
+              Gudang Pusat Kritis (sisa ≤{PUSAT_STOK_KRITIS})
+              <Badge variant="danger">{pusatKritis.length}</Badge>
+            </CardTitle>
+            <CardDescription>
+              Barang berikut sisa stok Gudang Pusatnya sudah ≤{" "}
+              {PUSAT_STOK_KRITIS}. Perlu segera pengadaan sebelum kosong.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-border">
+              {pusatKritis.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    {canOpenItemDetail ? (
+                      <Link
+                        href={`/barang/${item.id}`}
+                        className="truncate text-sm font-semibold text-foreground hover:text-accent hover:underline"
+                      >
+                        {item.nama}
+                      </Link>
+                    ) : (
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {item.nama}
+                      </p>
+                    )}
+                    <p className="font-mono text-xs text-secondary dark:text-slate-400">
+                      {item.kode}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-danger dark:text-red-300">
                     {item.stock} {item.satuan}
                   </span>
                 </div>

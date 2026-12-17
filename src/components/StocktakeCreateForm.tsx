@@ -77,7 +77,7 @@ export default function StocktakeCreateForm({
         </Field>
       ) : null}
       <Field
-        label="Lokasi rak/bin"
+        label="Rak Gudang Pusat/bin"
         htmlFor="locationId"
         hint="Pilih lokasi untuk membatasi hitungan, atau kosongkan untuk seluruh lokasi."
       >

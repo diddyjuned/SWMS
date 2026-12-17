@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 const RECEIPT_BUCKET = "goods-receipts";
 const ITEM_PHOTO_BUCKET = "item-photos";
@@ -32,6 +34,33 @@ function hasExpectedImageSignature(
   return false;
 }
 
+/**
+ * Root penyimpanan lokal (development): folder `uploads/` di cwd proyek,
+ * atau `LOCAL_UPLOAD_DIR` bila disetel di `.env` (relatif terhadap cwd atau
+ * absolut). Hanya dipakai bila Supabase Storage tidak dikonfigurasi —
+ * production/serverless wajib Supabase karena filesystem server tidak
+ * persisten. File yang ditulis di sini disajikan route
+ * `/api/uploads/[bucket]/[file]`.
+ */
+export function localUploadRoot(): string {
+  const configured = process.env.LOCAL_UPLOAD_DIR?.trim();
+  return configured
+    ? path.resolve(/*turbopackIgnore: true*/ process.cwd(), configured)
+    : path.join(process.cwd(), "uploads");
+}
+
+async function uploadToLocalStorage(
+  bytes: Buffer,
+  bucket: string,
+  extension: string,
+): Promise<string> {
+  const objectPath = `${randomUUID()}.${extension}`;
+  const dir = path.join(localUploadRoot(), bucket);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(/*turbopackIgnore: true*/ dir, objectPath), bytes);
+  return `/api/uploads/${bucket}/${objectPath}`;
+}
+
 function storageConfig(): { url: string; key: string } | null {
   const url =
     process.env.SUPABASE_STORAGE_URL ??
@@ -47,8 +76,9 @@ function storageConfig(): { url: string; key: string } | null {
 }
 
 /**
- * Unggah foto surat dari data URL ke Supabase Storage (object storage).
- * Mengembalikan URL publik, atau warning bila storage belum tersedia/gagal
+ * Unggah foto surat dari data URL: ke Supabase Storage bila terkonfigurasi,
+ * selain itu ke folder `uploads/` lokal (development). Mengembalikan URL
+ * (publik Supabase atau `/api/uploads/...` lokal), atau warning bila gagal
  * (operasi bisnis tetap dapat disimpan tanpa foto). Format data URL yang
  * tidak valid melempar PhotoValidationError.
  */
@@ -113,10 +143,18 @@ async function uploadPhotoToStorage(
 
   const config = storageConfig();
   if (!config) {
-    return {
-      url: null,
-      warning: "Penyimpanan foto belum dikonfigurasi di server.",
-    };
+    // Development lokal tanpa Supabase: simpan ke folder uploads/ lokal
+    // dan sajikan lewat /api/uploads. Gagal tulis tetap soft (tanpa foto).
+    try {
+      const url = await uploadToLocalStorage(bytes, bucket, extension);
+      return { url, warning: null };
+    } catch {
+      return {
+        url: null,
+        warning:
+          "Foto gagal disimpan ke penyimpanan lokal server. Untuk production gunakan Supabase Storage.",
+      };
+    }
   }
 
   const objectPath = `${randomUUID()}.${extension}`;

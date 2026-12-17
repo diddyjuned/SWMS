@@ -49,17 +49,34 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
     const db = getLocalDb(userId);
     const operations = await db.outbox.toArray();
     const syncRow = await db.syncState.get("current");
-    setState((previous) => ({
-      ...previous,
-      online: navigator.onLine,
-      pending: operations.filter(
-        (op) => op.status === "PENDING" || op.status === "SYNCING",
-      ).length,
-      failed: operations.filter((op) => op.status === "FAILED").length,
-      conflict: operations.filter((op) => op.status === "CONFLICT").length,
-      lastSyncedAt: syncRow?.lastSyncedAt ?? previous.lastSyncedAt,
-      lastError: syncRow?.lastError ?? null,
-    }));
+    const pending = operations.filter(
+      (op) => op.status === "PENDING" || op.status === "SYNCING",
+    ).length;
+    const failed = operations.filter((op) => op.status === "FAILED").length;
+    const conflict = operations.filter(
+      (op) => op.status === "CONFLICT",
+    ).length;
+    const lastError = syncRow?.lastError ?? null;
+    setState((previous) => {
+      const nextState: SyncStatusUi = {
+        ...previous,
+        online: navigator.onLine,
+        pending,
+        failed,
+        conflict,
+        lastSyncedAt: syncRow?.lastSyncedAt ?? previous.lastSyncedAt,
+        lastError,
+      };
+      // Polling berkala tidak boleh memicu render ulang bila tidak berubah.
+      return nextState.online === previous.online &&
+        nextState.pending === previous.pending &&
+        nextState.failed === previous.failed &&
+        nextState.conflict === previous.conflict &&
+        nextState.lastSyncedAt === previous.lastSyncedAt &&
+        nextState.lastError === previous.lastError
+        ? previous
+        : nextState;
+    });
   }
 
   async function runSync() {
@@ -108,9 +125,13 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("message", onSwMessage);
     window.addEventListener("swms-sync-changed", onChanged);
+    // Polling lambat hanya sebagai jaring pengaman: pembaruan utama sudah
+    // event-driven (swms-sync-changed, online, visibilitychange di atas).
     const interval = window.setInterval(() => {
-      void refreshLocal();
-    }, 4000);
+      if (document.visibilityState === "visible") {
+        void refreshLocal();
+      }
+    }, 15000);
 
     if (!initializedRef.current) {
       initializedRef.current = true;
@@ -144,7 +165,7 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
     <div className="flex items-center gap-2">
       {/* Compact inline status pill (selalu terlihat di topbar) */}
       <div
-        className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium transition-colors sm:gap-2 sm:px-2.5 ${
           authExpired || hasProblems
             ? "border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
             : !state.online
@@ -178,7 +199,7 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
         {needsBanner && (hasProblems || state.pending > 0) ? (
           <Link
             href="/sinkronisasi"
-            className="underline decoration-current/60 underline-offset-2 hover:opacity-80"
+            className="-my-2.5 inline-flex min-h-11 items-center underline decoration-current/60 underline-offset-2 hover:opacity-80"
           >
             Detail
           </Link>
@@ -189,7 +210,7 @@ export default function SyncStatusBar({ userId }: { userId: string }) {
           disabled={!state.online || authExpired || state.syncing}
           aria-label="Sinkron Sekarang"
           title="Sinkron Sekarang"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-black/10 disabled:opacity-40 dark:hover:bg-white/10"
+          className="-my-2 -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-black/10 disabled:opacity-40 dark:hover:bg-white/10"
         >
           <RefreshCw
             className={`h-3 w-3 ${state.syncing ? "animate-spin" : ""}`}

@@ -3,15 +3,20 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { db } from "@/lib/db";
-import { getStockMap } from "@/lib/stock";
+import { KAPAL_STOK_BATAS, getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessOrder, getPusatKapal } from "@/lib/kapal";
-import { getRequestDetail } from "@/lib/requestDetail";
+import {
+  getRequestDetail,
+  requestItemDisplay,
+} from "@/lib/requestDetail";
 import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import GudangCheckForm from "@/components/GudangCheckForm";
 import IssueRequestForm from "@/components/IssueRequestForm";
+import PengadaanProgress from "@/components/PengadaanProgress";
+import PengadaanUpdateForm from "@/components/PengadaanUpdateForm";
 import Alert from "@/components/ui/Alert";
 import Badge from "@/components/ui/Badge";
 import Card, { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -71,16 +76,72 @@ async function DetailPermintaanGudangContent({
   const { request } = detail;
 
   const { error, sukses, item } = await searchParams;
-  const stocks = await getStockMap(
-    request.items.map((row) => row.item.id),
-    pusat.id,
-  );
+  const catalogItemIds = request.items
+    .map((row) => row.itemId)
+    .filter((id): id is string => Boolean(id));
+  const [stocks, shipStocks] = await Promise.all([
+    getStockMap(catalogItemIds, pusat.id),
+    getStockMap(catalogItemIds, request.kapalId),
+  ]);
   const anyKurang = request.items.some(
-    (row) => (stocks.get(row.item.id) ?? 0) < row.jumlahDiminta,
+    (row) =>
+      row.itemId === null || (stocks.get(row.itemId) ?? 0) < row.jumlahDiminta,
   );
+  const freeLines = request.items
+    .filter((row) => row.itemId === null)
+    .map((row) => ({
+      id: row.id,
+      namaBebas: row.namaBebas,
+      ukuranBebas: row.ukuranBebas,
+      satuanBebas: row.satuanBebas,
+      jumlahDiminta: row.jumlahDiminta,
+    }));
+  const [catalogItems, pusatLocations] =
+    freeLines.length > 0
+      ? await Promise.all([
+          db.item.findMany({
+            where: { kapalId: pusat.id, aktif: true },
+            orderBy: [{ nama: "asc" }, { kode: "asc" }],
+            take: 1000,
+            select: {
+              id: true,
+              kode: true,
+              nama: true,
+              spesifikasi: true,
+              satuan: true,
+            },
+          }),
+          db.location.findMany({
+            where: { kapalId: pusat.id },
+            orderBy: { kode: "asc" },
+            select: { id: true, kode: true, nama: true },
+          }),
+        ])
+      : [[], []];
   const adaSisaKirim = request.items.some(
     (row) => row.jumlahDiminta - row.jumlahDikeluarkan > 0,
   );
+  // Fase 5: peringatan preventif anti-menumpuk — stok kapal pemesan sudah
+  // mencapai batas pada item yang diorder.
+  const kapalBerlebih = request.items
+    .filter(
+      (row) =>
+        row.itemId !== null &&
+        (shipStocks.get(row.itemId) ?? 0) >= KAPAL_STOK_BATAS,
+    )
+    .map((row) => {
+      const display = requestItemDisplay(row);
+      return `${display.nama} (${shipStocks.get(row.itemId ?? "") ?? 0} ${display.satuan} di kapal)`;
+    });
+  const pengadaanEfektif =
+    request.pengadaanStatus ?? (request.perluPengadaan ? "PENGAJUAN" : null);
+  const pengadaanDapatDiubah =
+    request.perluPengadaan &&
+    pengadaanEfektif !== null &&
+    pengadaanEfektif !== "TERSEDIA_DI_GUDANG" &&
+    (request.status === "DIAJUKAN" ||
+      request.status === "DISETUJUI" ||
+      request.status === "DIKELUARKAN");
 
   const errorMessage =
     typeof error === "string"
@@ -109,6 +170,7 @@ async function DetailPermintaanGudangContent({
             status={request.status}
             isEmergency={request.isEmergency}
             perluPengadaan={request.perluPengadaan}
+            pengadaanStatus={request.pengadaanStatus}
           />
         </div>
         <p className="mt-1 text-sm text-secondary dark:text-slate-400">
@@ -148,6 +210,13 @@ async function DetailPermintaanGudangContent({
           Pengadaan bila barang perlu dipesan dulu.
         </Alert>
       ) : null}
+      {kapalBerlebih.length > 0 ? (
+        <Alert variant="warning">
+          Stok di kapal pemesan sudah mencapai batas {KAPAL_STOK_BATAS}+ untuk{" "}
+          {kapalBerlebih.join(", ")}. Pertimbangkan mengurangi atau menunda
+          pengiriman agar stok tidak menumpuk di gudang kapal.
+        </Alert>
+      ) : null}
 
       <section aria-labelledby="stok-vs-diminta" className="flex flex-col gap-3">
         <h2 id="stok-vs-diminta" className="text-lg font-semibold text-foreground">
@@ -155,17 +224,63 @@ async function DetailPermintaanGudangContent({
         </h2>
         <RequestItemsTable
           stocks={stocks}
+          shipStocks={shipStocks}
           showIssued
+          canOpenItemDetail
           items={request.items.map((row) => ({
-            itemId: row.item.id,
-            kode: row.item.kode,
-            nama: row.item.nama,
-            satuan: row.item.satuan,
+            ...requestItemDisplay(row),
             jumlahDiminta: row.jumlahDiminta,
             jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}
         />
       </section>
+
+      {request.perluPengadaan ? (
+        <Card>
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">
+              Pengadaan — Pengajuan, Purchasing, Pengiriman ke Gudang
+            </CardTitle>
+            <CardDescription>
+              Stok pusat kurang untuk order ini. Gudang pusat dan approver
+              kantor sama-sama dapat menggerakkan tahapnya; tahap terakhir
+              “Tersedia di Gudang” terisi otomatis saat Barang Masuk dari
+              supplier dicatat.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5 p-5">
+            <PengadaanProgress
+              pengadaanStatus={request.pengadaanStatus}
+              perluPengadaan={request.perluPengadaan}
+              nomorPo={request.nomorPo}
+              catatanPengadaan={request.catatanPengadaan}
+              estimasiTersediaPada={request.estimasiTersediaPada}
+            />
+            {pengadaanDapatDiubah && pengadaanEfektif ? (
+              <>
+                <PengadaanUpdateForm
+                  userId={user.id}
+                  requestId={request.id}
+                  currentStatus={pengadaanEfektif}
+                  nomorPoDefault={request.nomorPo}
+                  catatanDefault={request.catatanPengadaan}
+                  estimasiDefault={
+                    request.estimasiTersediaPada
+                      ? request.estimasiTersediaPada.toISOString().slice(0, 10)
+                      : null
+                  }
+                />
+                <Link
+                  href="/barang-masuk/tambah"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Catat Barang Masuk untuk Order Ini
+                </Link>
+              </>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {request.status === "DIAJUKAN" ? (
         <Card>
@@ -182,6 +297,14 @@ async function DetailPermintaanGudangContent({
               requestId={request.id}
               perluPengadaanDefault={request.perluPengadaan || anyKurang}
               catatanDefault={request.catatanGudang ?? ""}
+              estimasiDefault={
+                request.estimasiTersediaPada
+                  ? request.estimasiTersediaPada.toISOString().slice(0, 10)
+                  : null
+              }
+              freeLines={freeLines}
+              catalogItems={catalogItems}
+              locations={pusatLocations}
             />
           </CardContent>
         </Card>
@@ -206,14 +329,19 @@ async function DetailPermintaanGudangContent({
             <IssueRequestForm
               userId={user.id}
               requestId={request.id}
-              rows={request.items.map((row) => ({
-                itemId: row.item.id,
-                nama: row.item.nama,
-                kode: row.item.kode,
-                satuan: row.item.satuan,
-                sisaDisetujui: row.jumlahDiminta - row.jumlahDikeluarkan,
-                stock: stocks.get(row.item.id) ?? 0,
-              }))}
+              rows={request.items
+                .filter((row) => row.itemId !== null)
+                .map((row) => {
+                  const display = requestItemDisplay(row);
+                  return {
+                    itemId: display.itemId ?? "",
+                    nama: display.nama,
+                    kode: display.kode,
+                    satuan: display.satuan,
+                    sisaDisetujui: row.jumlahDiminta - row.jumlahDikeluarkan,
+                    stock: stocks.get(display.itemId ?? "") ?? 0,
+                  };
+                })}
             />
           </CardContent>
         </Card>

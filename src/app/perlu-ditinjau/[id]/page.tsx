@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
 import { requireRole } from "@/lib/auth/dal";
 import { canAccessKapal } from "@/lib/kapal";
-import { getRequestDetail } from "@/lib/requestDetail";
+import {
+  getRequestDetail,
+  requestItemDisplay,
+} from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import AuditTimeline from "@/components/business/AuditTimeline";
@@ -115,11 +118,9 @@ async function DetailPerluDitinjauContent({
         </h2>
         <RequestItemsTable
           showIssued
+          canOpenItemDetail={user.role === "ADMIN" || user.role === "GUDANG"}
           items={request.items.map((row) => ({
-            itemId: row.item.id,
-            kode: row.item.kode,
-            nama: row.item.nama,
-            satuan: row.item.satuan,
+            ...requestItemDisplay(row),
             jumlahDiminta: row.jumlahDiminta,
             jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}

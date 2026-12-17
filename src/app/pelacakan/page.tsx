@@ -6,7 +6,10 @@ import { getStockMap, movementRefLabel } from "@/lib/stock";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { getPusatKapal } from "@/lib/kapal";
 import type { Role } from "@/lib/auth";
-import { getRequestDetail } from "@/lib/requestDetail";
+import {
+  getRequestDetail,
+  requestItemDisplay,
+} from "@/lib/requestDetail";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import AuditTimeline, {
@@ -117,13 +120,21 @@ async function PelacakanContent({ searchParams }: PageProps) {
             status: true,
             isEmergency: true,
             perluPengadaan: true,
+            pengadaanStatus: true,
             createdAt: true,
             kapal: { select: { kode: true } },
             peminta: { select: { nama: true, username: true } },
             items: {
               select: {
+                id: true,
+                itemId: true,
+                namaBebas: true,
+                ukuranBebas: true,
+                satuanBebas: true,
                 jumlahDiminta: true,
-                item: { select: { kode: true, nama: true, satuan: true } },
+                jumlahDikeluarkan: true,
+                jumlahDiterima: true,
+                item: { select: { id: true, kode: true, nama: true, satuan: true } },
               },
             },
           },
@@ -298,7 +309,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
           Cari nomor permintaan, nomor surat masuk, nama barang, kode IMPA,
-          atau part number untuk melihat timeline dan lokasi rak.
+          atau part number untuk melihat timeline dan rak Gudang Pusat.
         </p>
       </div>
 
@@ -360,11 +371,9 @@ async function PelacakanContent({ searchParams }: PageProps) {
               </h2>
               <RequestItemsTable
                 showIssued
+                canOpenItemDetail={user.role === "ADMIN" || user.role === "GUDANG"}
                 items={exactRequestDetail.request.items.map((row) => ({
-                  itemId: row.item.id,
-                  kode: row.item.kode,
-                  nama: row.item.nama,
-                  satuan: row.item.satuan,
+                  ...requestItemDisplay(row),
                   jumlahDiminta: row.jumlahDiminta,
                   jumlahDikeluarkan: row.jumlahDikeluarkan,
                 }))}
@@ -409,6 +418,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                           status={request.status}
                           isEmergency={request.isEmergency}
                           perluPengadaan={request.perluPengadaan}
+                          pengadaanStatus={request.pengadaanStatus}
                         />
                       </div>
                       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
@@ -420,10 +430,10 @@ async function PelacakanContent({ searchParams }: PageProps) {
                         {!user.kapalId ? ` · ${request.kapal.kode}` : ""} · Peminta:{" "}
                         {request.peminta.nama} ({request.peminta.username}) ·{" "}
                         {request.items
-                          .map(
-                            (row) =>
-                              `${row.item.nama} x${row.jumlahDiminta} ${row.item.satuan}`,
-                          )
+                          .map((row) => {
+                            const display = requestItemDisplay(row);
+                            return `${display.nama} x${row.jumlahDiminta} ${display.satuan}`;
+                          })
                           .join(", ")}
                       </p>
                     </li>
@@ -517,7 +527,7 @@ async function PelacakanContent({ searchParams }: PageProps) {
                         </p>
                       ) : null}
                       <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">
-                        Lokasi rak:{" "}
+                        Rak Gudang Pusat:{" "}
                         <strong>
                           {item.location
                             ? `${item.location.kode} (${item.location.nama})`

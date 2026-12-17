@@ -71,6 +71,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
       status: true,
       isEmergency: true,
       perluPengadaan: true,
+      pengadaanStatus: true,
       catatanGudang: true,
       createdAt: true,
       kapal: { select: { kode: true, nama: true } },
@@ -163,6 +164,7 @@ async function PersetujuanContent({ searchParams }: PageProps) {
                         status={request.status}
                         isEmergency={request.isEmergency}
                         perluPengadaan={request.perluPengadaan}
+                        pengadaanStatus={request.pengadaanStatus}
                       />
                     </div>
                   </TableCell>

@@ -13,8 +13,8 @@ type PageProps = {
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
-  format: "Periksa kembali kode dan nama lokasi.",
-  kode: "Kode lokasi sudah dipakai lokasi lain.",
+  format: "Periksa kembali kode dan nama rak.",
+  kode: "Kode rak sudah dipakai rak lain.",
 };
 
 export default function EditLokasiPage(props: PageProps) {
@@ -50,10 +50,10 @@ async function EditLokasiContent({ params, searchParams }: PageProps) {
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-6 py-10">
       <div>
         <Link href="/lokasi" className="text-sm font-medium text-slate-600 hover:underline dark:text-slate-300">
-          ← Daftar Lokasi
+          ← Daftar Rak Gudang Pusat
         </Link>
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-50">
-          Ubah Lokasi
+          Ubah Rak
         </h1>
       </div>
       {errorMessage ? (

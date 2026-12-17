@@ -187,14 +187,19 @@ async function LoginSection({ searchParams }: LoginPageProps) {
         <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-border pt-2.5">
           <div>
             <span className="font-semibold text-foreground">Kapal A:</span>{" "}
-            <code>peminta1</code>, <code>gudang</code>, <code>approver-a</code>
+            <code>kapal-a</code> (koordinator), <code>peminta1</code> (kru
+            engine)
           </div>
           <div>
             <span className="font-semibold text-foreground">Kapal B:</span>{" "}
-            <code>peminta3</code>, <code>gudang2</code>, <code>approver-b</code>
+            <code>kapal-b</code> (koordinator), <code>peminta3</code> (kru deck)
           </div>
           <div className="col-span-2">
-            <span className="font-semibold text-foreground">Darat (Global):</span>{" "}
+            <span className="font-semibold text-foreground">
+              Gudang Pusat:
+            </span>{" "}
+            <code>gudang</code> ·{" "}
+            <span className="font-semibold text-foreground">Kantor:</span>{" "}
             <code>approver</code>, <code>admin</code>
           </div>
         </div>

@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Input, { Field } from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import ProductImage from "@/components/business/ProductImage";
+import { ITEM_SATUAN_OPTIONS } from "@/lib/items";
 
 export interface ItemFormValues {
   kode: string;
@@ -122,7 +123,18 @@ export default function ItemForm({
         </p>
       ) : null}
 
-      {!isEdit && kapals && kapals.length > 0 ? (
+      {!isEdit && kapals && kapals.length === 1 ? (
+        <Field
+          label="Milik"
+          htmlFor={undefined}
+          hint="Katalog hanya milik Gudang Pusat — barang ini otomatis masuk katalog pusat."
+        >
+          <input type="hidden" name="kapalId" value={kapals[0].id} />
+          <p className="text-sm font-medium text-foreground">
+            {kapals[0].kode} — {kapals[0].nama}
+          </p>
+        </Field>
+      ) : !isEdit && kapals && kapals.length > 0 ? (
         <Field label="Kapal" htmlFor="kapalId" hint="Barang ini milik kapal yang dipilih.">
           <Select id="kapalId" name="kapalId" required defaultValue="">
             <option value="" disabled>
@@ -137,15 +149,22 @@ export default function ItemForm({
         </Field>
       ) : null}
 
-      <Field label="Kode barang" htmlFor="kode" hint="Kosongkan untuk BRG-0001 otomatis">
-        <Input
-          id="kode"
-          name="kode"
-          type="text"
-          defaultValue={values?.kode ?? ""}
-          placeholder="Kosongkan untuk BRG-0001 otomatis"
-        />
-      </Field>
+      {isEdit ? (
+        <Field label="Kode barang" htmlFor="kode" hint="Diterbitkan sistem — tidak dapat diubah.">
+          <Input
+            id="kode"
+            name="kode"
+            type="text"
+            readOnly
+            defaultValue={values?.kode ?? ""}
+          />
+        </Field>
+      ) : (
+        <p className="text-sm text-secondary dark:text-slate-400">
+          Kode barang diterbitkan otomatis oleh sistem (BRG-…) setelah barang
+          disimpan — tidak perlu diisi.
+        </p>
+      )}
 
       <Field label="Nama barang" htmlFor="nama">
         <Input
@@ -158,24 +177,35 @@ export default function ItemForm({
         />
       </Field>
 
-      <Field label="Spesifikasi" htmlFor="spesifikasi">
+      <Field label="Ukuran / Spesifikasi" htmlFor="spesifikasi" hint="Tulis ukuran di sini, contoh: M12 x 50, 1/2 inci, 0-10 bar.">
         <Input
           id="spesifikasi"
           name="spesifikasi"
           type="text"
+          placeholder="Contoh: M12 x 50"
           defaultValue={values?.spesifikasi ?? ""}
         />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Satuan" htmlFor="satuan">
-          <Input
+        <Field label="Satuan" htmlFor="satuan" hint="Satuan baku agar barang yang sama tidak terbelah.">
+          <Select
             id="satuan"
             name="satuan"
-            type="text"
             required
             defaultValue={values?.satuan ?? "pcs"}
-          />
+          >
+            {!ITEM_SATUAN_OPTIONS.includes(
+              (values?.satuan ?? "pcs") as (typeof ITEM_SATUAN_OPTIONS)[number],
+            ) && values?.satuan ? (
+              <option value={values.satuan}>{values.satuan}</option>
+            ) : null}
+            {ITEM_SATUAN_OPTIONS.map((satuan) => (
+              <option key={satuan} value={satuan}>
+                {satuan}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Field label="Stok minimum" htmlFor="stokMinimum">
           <Input
@@ -252,7 +282,7 @@ export default function ItemForm({
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Departemen" htmlFor="departemen" hint="Peminta terikat departemen hanya melihat departemennya + UMUM.">
+        <Field label="Departemen" htmlFor="departemen" hint="Hanya filter tampilan katalog kapal — bukan batas izin order.">
           <Select
             id="departemen"
             name="departemen"
@@ -273,7 +303,7 @@ export default function ItemForm({
         </Field>
       </div>
 
-      <Field label="Lokasi rak" htmlFor="locationId">
+      <Field label="Rak di Gudang Pusat" htmlFor="locationId">
         <Select
           id="locationId"
           name="locationId"

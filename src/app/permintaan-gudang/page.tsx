@@ -64,6 +64,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
       status: true,
       isEmergency: true,
       perluPengadaan: true,
+      pengadaanStatus: true,
       createdAt: true,
       kapal: { select: { kode: true, nama: true } },
       peminta: { select: { nama: true, username: true } },
@@ -156,6 +157,7 @@ async function PermintaanGudangContent({ searchParams }: PageProps) {
                         status={request.status}
                         isEmergency={request.isEmergency}
                         perluPengadaan={request.perluPengadaan}
+                        pengadaanStatus={request.pengadaanStatus}
                       />
                     </div>
                   </TableCell>

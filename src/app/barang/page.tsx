@@ -174,7 +174,7 @@ async function BarangContent({ searchParams }: PageProps) {
             <EmptyState
               icon={Package}
               title="Tidak ada barang yang cocok"
-              description="Coba ubah kata kunci pencarian atau pilih filter lokasi rak lain."
+              description="Coba ubah kata kunci pencarian atau pilih filter rak Gudang Pusat lain."
             />
           </CardContent>
         </Card>
@@ -183,7 +183,7 @@ async function BarangContent({ searchParams }: PageProps) {
           <TableHeader>
             <TableRow>
               <TableHead>Barang</TableHead>
-              <TableHead className="hidden md:table-cell">Lokasi Rak</TableHead>
+              <TableHead className="hidden md:table-cell">Rak Gudang Pusat</TableHead>
               <TableHead className="hidden lg:table-cell">Kategori</TableHead>
               <TableHead className="text-right">Stok</TableHead>
               <TableHead className="text-right">Status</TableHead>

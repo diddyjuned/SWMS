@@ -51,6 +51,7 @@ async function PermintaanContent() {
           status: true,
           isEmergency: true,
           perluPengadaan: true,
+          pengadaanStatus: true,
           createdAt: true,
           items: { select: { jumlahDiminta: true } },
         },
@@ -69,13 +70,23 @@ async function PermintaanContent() {
             dan penerimaan.
           </p>
         </div>
-        <Link
-          href="/permintaan/tambah"
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Order Barang
-        </Link>
+        {user.isKoordinator ? (
+          <Link
+            href="/permintaan/tambah"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Order Barang
+          </Link>
+        ) : (
+          <Link
+            href="/usulan/tambah"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Buat Usulan
+          </Link>
+        )}
       </div>
 
       {requests.length === 0 ? (
@@ -87,11 +98,13 @@ async function PermintaanContent() {
               description="Buat order pertama kapal ini ke Gudang Pusat dari katalog barang."
               action={
                 <Link
-                  href="/permintaan/tambah"
+                  href={
+                    user.isKoordinator ? "/permintaan/tambah" : "/usulan/tambah"
+                  }
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-teal-700"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  Order Barang
+                  {user.isKoordinator ? "Order Barang" : "Buat Usulan"}
                 </Link>
               }
             />
@@ -143,6 +156,7 @@ async function PermintaanContent() {
                         status={request.status}
                         isEmergency={request.isEmergency}
                         perluPengadaan={request.perluPengadaan}
+                        pengadaanStatus={request.pengadaanStatus}
                       />
                     </div>
                   </TableCell>

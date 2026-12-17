@@ -1,6 +1,6 @@
 # SWMS Kapal — Alur Operasional Hybrid (Onboard vs Darat)
 
-> **Status: superseded sebagian oleh Model B** (`docs/model-b.md`, 2026-12-13).
+> **Status: ARSIP HISTORIS — superseded penuh oleh Model B** (`docs/model-b.md`, 2026-12-13) dan Fase 4 (`docs/implementation-plan-penyesuaian-bos.md`). Dokumen di bawah dipertahankan sebagai catatan era hybrid; jangan dipakai sebagai acuan implementasi/demo.
 > Jalur *direct issue* untuk order sudah dihapus — order selalu lewat
 > cek Gudang Pusat → approve kantor → kirim → terima di kapal. Konsumsi
 > onboard lewat `VESSEL_CONSUME` (Fase 2 Model B) **sudah dibangun**

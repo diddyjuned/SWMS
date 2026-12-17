@@ -2,6 +2,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { enqueueOperation, syncNow } from "@/offline/sync";
+import { getLocalDb } from "@/offline/dexie";
+import { ITEM_SATUAN_OPTIONS } from "@/lib/items";
 import { inputClass } from "./uiClasses";
 
 interface GoodsReceiptFormProps {
@@ -9,6 +11,17 @@ interface GoodsReceiptFormProps {
   items: { id: string; label: string }[];
   clientUuid: string;
   defaultTanggal: string;
+  locations?: { id: string; kode: string; nama: string }[];
+  initialItemId?: string;
+}
+
+interface NewItemDraft {
+  nama: string;
+  ukuran: string;
+  satuan: string;
+  kategori: string;
+  stokMinimum: string;
+  locationId: string;
 }
 
 const labelClass =
@@ -16,11 +29,28 @@ const labelClass =
 
 export default function GoodsReceiptForm({
   userId,
-  items,
+  items: initialItems,
   clientUuid,
   defaultTanggal,
+  locations = [],
+  initialItemId,
 }: GoodsReceiptFormProps) {
-  const [rows, setRows] = useState<string[]>([""]);
+  const [items, setItems] = useState(initialItems);
+  const [rows, setRows] = useState<string[]>([
+    initialItemId && initialItems.some((item) => item.id === initialItemId)
+      ? initialItemId
+      : "",
+  ]);
+  const [rowSearch, setRowSearch] = useState<string[]>([""]);
+  const [openNewFor, setOpenNewFor] = useState<number | null>(null);
+  const [newDraft, setNewDraft] = useState<NewItemDraft>({
+    nama: "",
+    ukuran: "",
+    satuan: "pcs",
+    kategori: "",
+    stokMinimum: "1",
+    locationId: "",
+  });
   const [currentUuid, setCurrentUuid] = useState(clientUuid);
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -36,6 +66,61 @@ export default function GoodsReceiptForm({
     setRows((current) =>
       current.length > 1 ? current.filter((_, i) => i !== index) : current,
     );
+    setRowSearch((current) =>
+      current.length > 1 ? current.filter((_, i) => i !== index) : current,
+    );
+  }
+
+  function addRow() {
+    setRows((current) => [...current, ""]);
+    setRowSearch((current) => [...current, ""]);
+  }
+
+  async function handleCreateItem(rowIndex: number) {
+    if (newDraft.nama.trim().length < 2) return;
+    setSubmitting(true);
+    setMessage(null);
+    const op = await enqueueOperation(userId, {
+      operationType: "ITEM_CREATE",
+      payload: {
+        kapalId: "",
+        kode: "",
+        nama: newDraft.nama.trim(),
+        spesifikasi: newDraft.ukuran.trim(),
+        satuan: newDraft.satuan,
+        kategori: newDraft.kategori.trim(),
+        kodeImpa: "",
+        partNumber: "",
+        departemen: "UMUM",
+        stokMinimum: Number(newDraft.stokMinimum) || 0,
+        locationId: newDraft.locationId || "",
+      },
+    });
+    const summary = await syncNow(userId);
+    setSubmitting(false);
+    if (summary.synced === 0) {
+      setMessage(
+        summary.conflict > 0 || summary.failed > 0
+          ? "Master baru gagal/konflik di server (mungkin barang yang sama sudah ada). Lihat halaman Sinkronisasi."
+          : "Master baru tersimpan di antrean. Sambungkan internet lalu coba lagi agar bisa dipilih di penerimaan ini.",
+      );
+      return;
+    }
+    const saved = await getLocalDb(userId).outbox.get(op.clientUuid);
+    const newId = saved?.resultId ?? null;
+    if (!newId) {
+      setMessage("Master dibuat, tetapi ID barang belum terbaca. Muat ulang halaman.");
+      return;
+    }
+    const label = `${saved?.resultNomor ?? "BARU"} — ${newDraft.nama.trim()}${newDraft.ukuran ? ` (${newDraft.ukuran.trim()})` : ""}, stok 0 ${newDraft.satuan}`;
+    setItems((current) =>
+      current.some((item) => item.id === newId)
+        ? current
+        : [...current, { id: newId, label }],
+    );
+    updateRow(rowIndex, newId);
+    setOpenNewFor(null);
+    setMessage("Master barang baru dibuat dan terpilih di baris penerimaan.");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -72,6 +157,7 @@ export default function GoodsReceiptForm({
     // client_uuid adalah milik operasi ini; operasi berikutnya wajib baru.
     setCurrentUuid(crypto.randomUUID());
     setRows([""]);
+    setRowSearch([""]);
     formRef.current?.reset();
 
     const summary = await syncNow(userId);
@@ -173,27 +259,63 @@ export default function GoodsReceiptForm({
         <legend className="px-1 font-semibold text-slate-900 dark:text-slate-50">
           Daftar item masuk
         </legend>
-        {rows.map((value, index) => (
-          <div key={index} className="flex flex-wrap items-end gap-2">
+        {rows.map((value, index) => {
+          const search = (rowSearch[index] ?? "").toLowerCase();
+          const options = items.filter(
+            (item) =>
+              item.id === value ||
+              !search ||
+              item.label.toLowerCase().includes(search),
+          );
+          return (
+          <div key={index} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1 basis-56">
-              <label htmlFor={`itemId-${index}`} className={labelClass}>
-                Barang {index + 1}
+              <label htmlFor={`itemSearch-${index}`} className={labelClass}>
+                Cari barang {index + 1}
               </label>
+              <input
+                id={`itemSearch-${index}`}
+                type="search"
+                value={rowSearch[index] ?? ""}
+                onChange={(event) =>
+                  setRowSearch((current) =>
+                    current.map((row, i) =>
+                      i === index ? event.target.value : row,
+                    ),
+                  )
+                }
+                placeholder="Ketik nama / ukuran / kode…"
+                className={inputClass}
+              />
               <select
                 id={`itemId-${index}`}
                 name="itemId"
                 required
                 value={value}
                 onChange={(event) => updateRow(index, event.target.value)}
-                className={inputClass}
+                className={`${inputClass} mt-2`}
               >
                 <option value="">— Pilih barang —</option>
-                {items.map((item) => (
+                {options.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenNewFor(openNewFor === index ? null : index);
+                  setNewDraft((draft) => ({
+                    ...draft,
+                    nama: draft.nama || (rowSearch[index] ?? ""),
+                  }));
+                }}
+                className="mt-1 text-sm font-medium text-accent hover:underline"
+              >
+                Belum ada di katalog? Buat master baru
+              </button>
             </div>
             <div className="w-24">
               <label htmlFor={`jumlah-${index}`} className={labelClass}>
@@ -243,10 +365,99 @@ export default function GoodsReceiptForm({
               Hapus
             </button>
           </div>
-        ))}
+          {openNewFor === index ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-3">
+              <p className="text-sm font-semibold text-foreground">
+                Master barang baru — cek duplikat otomatis di server
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="text-sm">
+                  Nama barang
+                  <input
+                    value={newDraft.nama}
+                    onChange={(e) => setNewDraft({ ...newDraft, nama: e.target.value })}
+                    className={inputClass}
+                    required
+                  />
+                </label>
+                <label className="text-sm">
+                  Ukuran / spesifikasi
+                  <input
+                    value={newDraft.ukuran}
+                    onChange={(e) => setNewDraft({ ...newDraft, ukuran: e.target.value })}
+                    placeholder="Contoh: M12 x 50"
+                    className={inputClass}
+                  />
+                </label>
+                <label className="text-sm">
+                  Satuan
+                  <select
+                    value={newDraft.satuan}
+                    onChange={(e) => setNewDraft({ ...newDraft, satuan: e.target.value })}
+                    className={inputClass}
+                  >
+                    {ITEM_SATUAN_OPTIONS.map((satuan) => (
+                      <option key={satuan} value={satuan}>
+                        {satuan}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  Kategori (opsional)
+                  <input
+                    value={newDraft.kategori}
+                    onChange={(e) => setNewDraft({ ...newDraft, kategori: e.target.value })}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="text-sm">
+                  Stok minimum
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={newDraft.stokMinimum}
+                    onChange={(e) =>
+                      setNewDraft({ ...newDraft, stokMinimum: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </label>
+                <label className="text-sm">
+                  Rak Gudang Pusat
+                  <select
+                    value={newDraft.locationId}
+                    onChange={(e) =>
+                      setNewDraft({ ...newDraft, locationId: e.target.value })
+                    }
+                    className={inputClass}
+                  >
+                    <option value="">Tanpa lokasi</option>
+                    {locations.map((location) => (
+                      <option key={location.id} value={location.id}>
+                        {location.kode} — {location.nama}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={submitting || newDraft.nama.trim().length < 2}
+                onClick={() => void handleCreateItem(index)}
+                className="min-h-11 self-start rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                Buat Master &amp; Pakai di Baris Ini
+              </button>
+            </div>
+          ) : null}
+          </div>
+          );
+        })}
         <button
           type="button"
-          onClick={() => setRows((current) => [...current, ""])}
+          onClick={addRow}
           className="min-h-12 rounded-xl border border-dashed border-slate-400 px-4 font-medium text-slate-800 dark:border-slate-600 dark:text-slate-100"
         >
           Tambah baris item

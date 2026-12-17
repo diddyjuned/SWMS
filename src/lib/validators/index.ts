@@ -33,10 +33,13 @@ export const createUserSchema = z.object({
   password: z.string().min(6, "Kata sandi minimal 6 karakter."),
   role: z.enum(ROLES),
   // Departemen pengguna PEMINTA (Fase 3): ENGINE/DECK, kosong = semua.
+  // Fase 4: hanya filter tampilan default katalog, bukan batas izin.
   departemen: z
     .union([z.literal(""), z.enum(["ENGINE", "DECK"]), z.null()])
     .transform((value) => (value === "" ? null : value))
     .optional(),
+  // Fase 4: penanggung jawab kapal; hanya sah untuk PEMINTA (handler).
+  isKoordinator: z.boolean().optional(),
   // Kapal tempat pengguna terikat. Kosong/null = global (hanya sah untuk
   // APPROVER/ADMIN; aturan role ini ditegakkan di handler bisnis).
   kapalId: z
@@ -46,6 +49,21 @@ export const createUserSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+// Ganti kata sandi mandiri (Fase 4): online-only via Server Action — sandi
+// tidak pernah masuk outbox/Dexie.
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Kata sandi saat ini wajib diisi."),
+    newPassword: z.string().min(6, "Kata sandi baru minimal 6 karakter."),
+    confirmPassword: z.string().min(1, "Konfirmasi kata sandi wajib diisi."),
+  })
+  .refine((value) => value.newPassword === value.confirmPassword, {
+    message: "Konfirmasi kata sandi tidak sama.",
+    path: ["confirmPassword"],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 // String kosong dari form diubah menjadi null (spesifikasi/kategori/lokasi opsional).
 const optionalTextSchema = z

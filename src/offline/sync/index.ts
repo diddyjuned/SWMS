@@ -59,11 +59,43 @@ interface PullResponse {
     status: string;
     isEmergency: boolean;
     perluPengadaan: boolean;
+    pengadaanStatus?: string | null;
+    nomorPo?: string | null;
+    catatanPengadaan?: string | null;
+    estimasiTersediaPada?: string | null;
     createdAt: string;
     items: {
-      itemId: string;
+      id?: string;
+      itemId: string | null;
+      namaBebas?: string | null;
+      ukuranBebas?: string | null;
+      satuanBebas?: string | null;
       jumlahDiminta: number;
       jumlahDikeluarkan: number;
+      jumlahDiterima?: number;
+    }[];
+  }[];
+  proposals?: {
+    id: string;
+    kapalId: string | null;
+    pengusulId: string;
+    keperluan: string;
+    namaMesin: string | null;
+    status: string;
+    mendesak: boolean;
+    catatanKoordinator: string | null;
+    finalRequestId: string | null;
+    clientUuid: string;
+    createdAt: string;
+    updatedAt: string;
+    items: {
+      id: string;
+      itemId: string | null;
+      namaBebas: string | null;
+      ukuranBebas: string | null;
+      satuanBebas: string | null;
+      jumlah: number;
+      catatan: string | null;
     }[];
   }[];
 }
@@ -212,19 +244,26 @@ export async function pullSnapshot(
     (request) => request.nomor === null,
   );
 
+  const incomingProposals = data.proposals ?? [];
   await db.transaction(
     "rw",
-    db.items,
-    db.locations,
-    db.stocksByKapal,
-    db.requests,
-    db.syncState,
+    [
+      db.items,
+      db.locations,
+      db.stocksByKapal,
+      db.requests,
+      db.proposals,
+      db.proposalItems,
+      db.syncState,
+    ],
     async () => {
       await Promise.all([
         db.items.clear(),
         db.locations.clear(),
         db.stocksByKapal.clear(),
         db.requests.clear(),
+        db.proposals.clear(),
+        db.proposalItems.clear(),
       ]);
       await db.items.bulkPut(data.items);
       await db.locations.bulkPut(data.locations);
@@ -233,6 +272,32 @@ export async function pullSnapshot(
         ...(data.pusatStock ?? []),
       ]);
       await db.requests.bulkPut(data.requests);
+      if (incomingProposals.length > 0) {
+        await db.proposals.bulkPut(
+          incomingProposals.map((proposal) => ({
+            id: proposal.id,
+            kapalId: proposal.kapalId,
+            pengusulId: proposal.pengusulId,
+            keperluan: proposal.keperluan,
+            namaMesin: proposal.namaMesin,
+            status: proposal.status,
+            mendesak: proposal.mendesak,
+            catatanKoordinator: proposal.catatanKoordinator,
+            finalRequestId: proposal.finalRequestId,
+            clientUuid: proposal.clientUuid,
+            createdAt: proposal.createdAt,
+            updatedAt: proposal.updatedAt,
+          })),
+        );
+        await db.proposalItems.bulkPut(
+          incomingProposals.flatMap((proposal) =>
+            proposal.items.map((item) => ({
+              ...item,
+              proposalId: proposal.id,
+            })),
+          ),
+        );
+      }
       if (localOnlyRequests.length > 0) {
         await db.requests.bulkPut(localOnlyRequests);
       }

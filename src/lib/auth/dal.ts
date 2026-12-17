@@ -2,7 +2,7 @@ import { cache } from "react";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
+import { db, withDbRetry } from "@/lib/db";
 import { SESSION_COOKIE_NAME, roleHomePath, type Role } from "./index";
 import {
   SESSION_MAX_AGE_SECONDS,
@@ -20,6 +20,8 @@ export interface CurrentUser {
   kapal: { id: string; kode: string; nama: string } | null;
   /** Departemen PEMINTA ("ENGINE"/"DECK"); null = semua departemen. */
   departemen: string | null;
+  /** PEMINTA penanggung jawab kapal: finalisasi order, terima, opname/transfer. */
+  isKoordinator: boolean;
 }
 
 /**
@@ -37,19 +39,24 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     return null;
   }
 
-  const user = await db.user.findUnique({
-    where: { id: payload.userId },
-    select: {
-      id: true,
-      nama: true,
-      username: true,
-      role: true,
-      aktif: true,
-      kapalId: true,
-      departemen: true,
-      kapal: { select: { id: true, kode: true, nama: true, aktif: true } },
-    },
-  });
+  const user = await withDbRetry(
+    () =>
+      db.user.findUnique({
+        where: { id: payload.userId },
+        select: {
+          id: true,
+          nama: true,
+          username: true,
+          role: true,
+          aktif: true,
+          kapalId: true,
+          departemen: true,
+          isKoordinator: true,
+          kapal: { select: { id: true, kode: true, nama: true, aktif: true } },
+        },
+      }),
+    "getCurrentUser",
+  );
 
   if (!user || !user.aktif) {
     return null;
@@ -67,6 +74,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role: user.role,
     kapalId: user.kapalId,
     departemen: user.departemen,
+    isKoordinator: user.isKoordinator ?? false,
     kapal: user.kapal
       ? { id: user.kapal.id, kode: user.kapal.kode, nama: user.kapal.nama }
       : null,

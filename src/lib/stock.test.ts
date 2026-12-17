@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { MovementType, type PrismaClient } from "@prisma/client";
-import { calculateStock, didCrossMinimum, getStock } from "./stock";
+import {
+  KAPAL_STOK_BATAS,
+  PUSAT_STOK_KRITIS,
+  calculateStock,
+  didCrossKapalBatas,
+  didCrossMinimum,
+  didCrossPusatKritis,
+  getStock,
+} from "./stock";
 
 describe("calculateStock", () => {
   test("menjumlahkan MASUK, mengurangi KELUAR, dan menerapkan PENYESUAIAN bertanda", () => {
@@ -41,6 +49,29 @@ describe("getStock", () => {
     } as unknown as Pick<PrismaClient, "stockMovement">;
 
     await expect(getStock("item-1", "kapal-1", client)).resolves.toBe(5);
+  });
+});
+
+describe("ambang tetap atasan (pusat ≤1, kapal ≥4)", () => {
+  test("konstanta arahan atasan", () => {
+    expect(PUSAT_STOK_KRITIS).toBe(1);
+    expect(KAPAL_STOK_BATAS).toBe(4);
+  });
+
+  test("didCrossPusatKritis hanya true saat turun melintasi ≤1", () => {
+    expect(didCrossPusatKritis(2, 1)).toBe(true);
+    expect(didCrossPusatKritis(5, 0)).toBe(true);
+    expect(didCrossPusatKritis(1, 0)).toBe(false); // sudah kritis sebelumnya
+    expect(didCrossPusatKritis(3, 2)).toBe(false); // belum sampai 1
+    expect(didCrossPusatKritis(0, 4)).toBe(false); // naik
+  });
+
+  test("didCrossKapalBatas hanya true saat naik melintasi ≥4", () => {
+    expect(didCrossKapalBatas(3, 4)).toBe(true);
+    expect(didCrossKapalBatas(0, 7)).toBe(true);
+    expect(didCrossKapalBatas(4, 6)).toBe(false); // sudah di atas batas
+    expect(didCrossKapalBatas(1, 3)).toBe(false); // belum mencapai 4
+    expect(didCrossKapalBatas(6, 2)).toBe(false); // turun
   });
 });
 

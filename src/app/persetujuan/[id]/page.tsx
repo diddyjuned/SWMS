@@ -2,18 +2,28 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { clientUuidSchema } from "@/lib/validators";
-import { getStockMap } from "@/lib/stock";
+import { KAPAL_STOK_BATAS, getStockMap } from "@/lib/stock";
 import { requireRole } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { canAccessKapal, getPusatKapal } from "@/lib/kapal";
-import { getRequestDetail } from "@/lib/requestDetail";
+import {
+  getRequestDetail,
+  requestItemDisplay,
+} from "@/lib/requestDetail";
 import { ArrowLeft } from "lucide-react";
 import RequestStatusBadge from "@/components/RequestStatusBadge";
 import RequestItemsTable from "@/components/RequestItemsTable";
 import ApprovalDecisionForm from "@/components/ApprovalDecisionForm";
+import PengadaanProgress from "@/components/PengadaanProgress";
+import PengadaanUpdateForm from "@/components/PengadaanUpdateForm";
 import ApprovalStatusBadge from "@/components/business/ApprovalStatusBadge";
 import Alert from "@/components/ui/Alert";
-import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import Card, {
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -57,11 +67,35 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
 
   const { error, sukses } = await searchParams;
   const pusat = await getPusatKapal(db);
-  const stocks = await getStockMap(
-    request.items.map((row) => row.item.id),
-    pusat.id,
-  );
+  const catalogItemIds = request.items
+    .map((row) => row.itemId)
+    .filter((id): id is string => Boolean(id));
+  const [stocks, shipStocks] = await Promise.all([
+    getStockMap(catalogItemIds, pusat.id),
+    getStockMap(catalogItemIds, request.kapalId),
+  ]);
   const latestApproval = request.approvals[0] ?? null;
+  // Fase 5: peringatan preventif anti-menumpuk pada kapal pemesan.
+  const kapalBerlebih = request.items
+    .filter(
+      (row) =>
+        row.itemId !== null &&
+        (shipStocks.get(row.itemId) ?? 0) >= KAPAL_STOK_BATAS,
+    )
+    .map((row) => {
+      const display = requestItemDisplay(row);
+      return `${display.nama} (${shipStocks.get(row.itemId ?? "") ?? 0} ${display.satuan} di kapal)`;
+    });
+  const pengadaanEfektif =
+    request.pengadaanStatus ?? (request.perluPengadaan ? "PENGAJUAN" : null);
+  const pengadaanDapatDiubah =
+    !user.kapalId &&
+    request.perluPengadaan &&
+    pengadaanEfektif !== null &&
+    pengadaanEfektif !== "TERSEDIA_DI_GUDANG" &&
+    (request.status === "DIAJUKAN" ||
+      request.status === "DISETUJUI" ||
+      request.status === "DIKELUARKAN");
 
   const errorMessage =
     typeof error === "string" ? ERROR_MESSAGES[error] : undefined;
@@ -90,6 +124,7 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
             status={request.status}
             isEmergency={request.isEmergency}
             perluPengadaan={request.perluPengadaan}
+            pengadaanStatus={request.pengadaanStatus}
           />
         </div>
         <p className="mt-1 text-sm text-secondary dark:text-slate-400">
@@ -110,6 +145,13 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
           {request.catatanGudang}
         </Alert>
       ) : null}
+      {kapalBerlebih.length > 0 ? (
+        <Alert variant="warning">
+          Stok di kapal pemesan sudah mencapai batas {KAPAL_STOK_BATAS}+ untuk{" "}
+          {kapalBerlebih.join(", ")}. Pertimbangkan mengurangi atau menunda
+          persetujuan agar stok tidak menumpuk di gudang kapal.
+        </Alert>
+      ) : null}
 
       <section aria-labelledby="stok-vs-diminta" className="flex flex-col gap-3">
         <h2 id="stok-vs-diminta" className="text-lg font-semibold text-foreground">
@@ -117,21 +159,58 @@ async function DetailPersetujuanContent({ params, searchParams }: PageProps) {
         </h2>
         <RequestItemsTable
           stocks={stocks}
+          shipStocks={shipStocks}
           showIssued
           items={request.items.map((row) => ({
-            itemId: row.item.id,
-            kode: row.item.kode,
-            nama: row.item.nama,
-            satuan: row.item.satuan,
+            ...requestItemDisplay(row),
             jumlahDiminta: row.jumlahDiminta,
             jumlahDikeluarkan: row.jumlahDikeluarkan,
           }))}
         />
       </section>
 
+      {request.perluPengadaan ? (
+        <Card>
+          <CardHeader className="border-b border-border p-5">
+            <CardTitle className="text-base">
+              Pengadaan — Pengajuan, Purchasing, Pengiriman ke Gudang
+            </CardTitle>
+            <CardDescription>
+              Order ini ditandai Perlu Pengadaan karena stok Gudang Pusat
+              kurang. Approver kantor dan gudang pusat sama-sama dapat
+              menggerakkan tahapnya; menyetujui order ini juga membuka tahap
+              Purchasing.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5 p-5">
+            <PengadaanProgress
+              pengadaanStatus={request.pengadaanStatus}
+              perluPengadaan={request.perluPengadaan}
+              nomorPo={request.nomorPo}
+              catatanPengadaan={request.catatanPengadaan}
+              estimasiTersediaPada={request.estimasiTersediaPada}
+            />
+            {pengadaanDapatDiubah && pengadaanEfektif ? (
+              <PengadaanUpdateForm
+                userId={user.id}
+                requestId={request.id}
+                currentStatus={pengadaanEfektif}
+                nomorPoDefault={request.nomorPo}
+                catatanDefault={request.catatanPengadaan}
+                estimasiDefault={
+                  request.estimasiTersediaPada
+                    ? request.estimasiTersediaPada.toISOString().slice(0, 10)
+                    : null
+                }
+              />
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {request.status === "DIAJUKAN" && !request.gudangCheckedAt ? (
         <Alert variant="warning">
-          Permintaan ini belum diperiksa stoknya oleh gudang kapal. Tunggu
+          Permintaan ini belum diperiksa stoknya oleh Gudang Pusat. Tunggu
           pengecekan gudang sebelum dapat diputuskan.
         </Alert>
       ) : request.status === "DIAJUKAN" && user.kapalId ? (

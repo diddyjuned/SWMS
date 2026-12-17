@@ -4,7 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { SerwistProvider } from "@serwist/turbopack/react";
 import AppShell from "@/components/AppShell";
 import { getCurrentUser } from "@/lib/auth/dal";
-import { db } from "@/lib/db";
+import { db, withDbRetry } from "@/lib/db";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,6 +16,12 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
+
+// Layout root membaca sesi (cookies + DB) untuk memilih shell per pengguna,
+// jadi segmen layout ini memang tidak bisa tampil instant — navigasi boleh
+// memblokir di layout (dok. Next 16: pola "auth di layout"). Halaman di
+// bawahnya tetap divalidasi instant-navigation masing-masing.
+export const instant = false;
 
 export const metadata: Metadata = {
   applicationName: "SWMS Kapal",
@@ -34,9 +40,13 @@ async function ShellLoader({ children }: { children: ReactNode }) {
     );
   }
 
-  const unreadCount = await db.notification.count({
-    where: { userId: user.id, dibaca: false },
-  });
+  const unreadCount = await withDbRetry(
+    () =>
+      db.notification.count({
+        where: { userId: user.id, dibaca: false },
+      }),
+    "unreadCount",
+  );
 
   return (
     <AppShell
@@ -45,6 +55,7 @@ async function ShellLoader({ children }: { children: ReactNode }) {
         nama: user.nama,
         username: user.username,
         role: user.role,
+        isKoordinator: user.isKoordinator,
         kapalId: user.kapalId,
         kapalLabel: user.kapal
           ? `${user.kapal.kode} — ${user.kapal.nama}`

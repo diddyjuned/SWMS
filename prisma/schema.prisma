@@ -23,6 +23,16 @@ enum RequestStatus {
   SELESAI
 }
 
+/// Sub-status pengadaan untuk order bertanda perluPengadaan (stok Gudang
+/// Pusat kosong/kurang): 1 Pengajuan -> 2 Purchasing -> 3 Pengiriman ke
+/// Gudang -> Tersedia di Gudang (otomatis dari Barang Masuk supplier).
+enum PengadaanStatus {
+  PENGAJUAN
+  PURCHASING
+  PENGIRIMAN_KE_GUDANG
+  TERSEDIA_DI_GUDANG
+}
+
 enum MovementType {
   MASUK
   KELUAR
@@ -46,6 +56,13 @@ enum SyncOperationStatus {
   BERHASIL
   KONFLIK
   GAGAL
+}
+
+enum ProposalStatus {
+  MENUNGGU_KOORDINATOR
+  DIFINALKAN
+  DITOLAK
+  DITARIK
 }
 
 enum StocktakeStatus {
@@ -76,6 +93,7 @@ model Kapal {
   items             Item[]
   goodsReceipts     GoodsReceipt[]
   goodsRequests     GoodsRequest[]
+  shipProposals     ShipProposal[]
   stockMovements    StockMovement[]
   stocktakeSessions StocktakeSession[]
   notifications     Notification[]
@@ -95,7 +113,11 @@ model User {
   /// Null = global (lintas kapal), hanya untuk APPROVER/ADMIN.
   kapalId      String?  @map("kapal_id") @db.Uuid
   /// Departemen pengguna PEMINTA: "ENGINE" | "DECK" | null (= semua).
+  /// Fase 4: hanya filter tampilan default katalog, bukan batas izin.
   departemen   String?  @map("departemen")
+  /// Fase 4: PEMINTA penanggung jawab kapal (finalisasi order, terima,
+  /// opname/transfer kapal, stok awal). Hanya bermakna untuk PEMINTA.
+  isKoordinator Boolean @default(false) @map("is_koordinator")
   aktif        Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -115,6 +137,7 @@ model User {
   toolLoansCreated    ToolLoan[]         @relation("ToolLoanCreator")
   stocktakeApproved   StocktakeSession[] @relation("StocktakeApprover")
   stocktakeCounts     StocktakeItem[]    @relation("StocktakeCounter")
+  shipProposals       ShipProposal[]       @relation("ProposalPengusul")
 
   @@map("users")
 }
@@ -164,6 +187,7 @@ model Item {
   location       Location?        @relation(fields: [locationId], references: [id], onDelete: SetNull)
   receiptItems   GoodsReceiptItem[]
   requestItems   RequestItem[]
+  proposalItems  ShipProposalItem[]
   movements      StockMovement[]
   stocktakeItems StocktakeItem[]
   toolLoans      ToolLoan[]
@@ -237,6 +261,18 @@ model GoodsRequest {
   dipakaiOleh    String?       @map("dipakai_oleh")
   ditinjauPada   DateTime?     @map("ditinjau_pada")
   ditinjauOlehId String?       @map("ditinjau_oleh") @db.Uuid
+  /// Estimasi tanggal barang tersedia dari pengadaan (Fase 4, opsional).
+  estimasiTersediaPada DateTime? @db.Date @map("estimasi_tersedia_pada")
+  /// Tahap pengadaan (hanya bermakna bila perluPengadaan): PENGAJUAN diisi
+  /// otomatis saat cek gudang; PURCHASING/PENGIRIMAN_KE_GUDANG ditandai
+  /// GUDANG pusat atau APPROVER kantor; TERSEDIA_DI_GUDANG otomatis dari
+  /// Barang Masuk supplier. Pelaku & waktu tercatat di audit_logs.
+  pengadaanStatus       PengadaanStatus? @map("pengadaan_status")
+  /// Nomor PO / pesanan ke vendor (opsional, teks bebas).
+  nomorPo               String?          @map("nomor_po")
+  /// Catatan pengadaan terkini (vendor, keterangan kirim, dsb; opsional).
+  catatanPengadaan      String?          @map("catatan_pengadaan")
+  pengadaanDiperbaruiPada DateTime?      @map("pengadaan_diperbarui_pada")
   /// Pengiriman Gudang Pusat → kapal (Model B, diisi saat REQUEST_ISSUE).
   nomorPengiriman    String?   @map("nomor_pengiriman")
   catatanPengiriman  String?   @map("catatan_pengiriman")
@@ -253,6 +289,7 @@ model GoodsRequest {
   diterimaOleh User?         @relation("RequestReceiver", fields: [diterimaOlehId], references: [id], onDelete: SetNull)
   items        RequestItem[]
   approvals    Approval[]
+  proposal     ShipProposal? @relation("ProposalFinalRequest")
 
   @@unique([kapalId, nomor])
   @@index([kapalId, status])
@@ -263,19 +300,68 @@ model GoodsRequest {
 }
 
 model RequestItem {
-  id                String @id @default(uuid()) @db.Uuid
-  requestId         String @map("request_id") @db.Uuid
-  itemId            String @map("item_id") @db.Uuid
-  jumlahDiminta     Int    @map("jumlah_diminta")
-  jumlahDikeluarkan Int    @default(0) @map("jumlah_dikeluarkan")
+  id                String  @id @default(uuid()) @db.Uuid
+  requestId         String  @map("request_id") @db.Uuid
+  /// Null = baris bebas (Fase 4): belum tertaut ke master katalog pusat.
+  itemId            String? @map("item_id") @db.Uuid
+  /// Teks asal baris bebas (Fase 4), dipertahankan setelah tertaut.
+  namaBebas         String? @map("nama_bebas")
+  ukuranBebas       String? @map("ukuran_bebas")
+  satuanBebas       String? @map("satuan_bebas")
+  jumlahDiminta     Int     @map("jumlah_diminta")
+  jumlahDikeluarkan Int     @default(0) @map("jumlah_dikeluarkan")
   /// Kumulatif diterima di kapal (Fase 3: penerimaan parsial/selisih).
-  jumlahDiterima    Int    @default(0) @map("jumlah_diterima")
+  jumlahDiterima    Int     @default(0) @map("jumlah_diterima")
 
   request GoodsRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  item    Item         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  item    Item?        @relation(fields: [itemId], references: [id], onDelete: Restrict)
 
   @@unique([requestId, itemId])
   @@map("request_items")
+}
+
+/// Usulan kebutuhan internal kapal (Fase 4): kru mengajukan kebutuhan kepada
+/// koordinator kapal; koordinator memfinalkannya menjadi GoodsRequest resmi.
+/// Tidak terlihat gudang pusat/approver.
+model ShipProposal {
+  id                String         @id @default(uuid()) @db.Uuid
+  kapalId           String         @map("kapal_id") @db.Uuid
+  pengusulId        String         @map("pengusul_id") @db.Uuid
+  keperluan         String
+  namaMesin         String?        @map("nama_mesin")
+  status            ProposalStatus @default(MENUNGGU_KOORDINATOR)
+  mendesak          Boolean        @default(false)
+  catatanKoordinator String?       @map("catatan_koordinator")
+  finalRequestId    String?        @unique @map("final_request_id") @db.Uuid
+  clientUuid        String         @unique @map("client_uuid") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  kapal        Kapal        @relation(fields: [kapalId], references: [id], onDelete: Restrict)
+  pengusul     User         @relation("ProposalPengusul", fields: [pengusulId], references: [id], onDelete: Restrict)
+  finalRequest GoodsRequest? @relation("ProposalFinalRequest", fields: [finalRequestId], references: [id], onDelete: SetNull)
+  items        ShipProposalItem[]
+
+  @@index([kapalId, status, createdAt])
+  @@index([pengusulId, status])
+  @@map("ship_proposals")
+}
+
+model ShipProposalItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  proposalId  String  @map("proposal_id") @db.Uuid
+  itemId      String? @map("item_id") @db.Uuid
+  namaBebas   String? @map("nama_bebas")
+  ukuranBebas String? @map("ukuran_bebas")
+  satuanBebas String? @map("satuan_bebas")
+  jumlah      Int
+  catatan     String?
+
+  proposal ShipProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  item     Item?        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([proposalId])
+  @@map("ship_proposal_items")
 }
 
 model Approval {

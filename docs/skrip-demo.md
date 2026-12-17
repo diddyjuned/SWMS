@@ -1,18 +1,25 @@
-# SWMS Kapal — Skrip Demo 5 Menit
+# Skrip Demo 5 Menit — Alur Bos (Model B + Fase 4)
 
 Urutan demonstrasi lengkap ±5 menit memakai akun awal (kata sandi `swmskapal1`):
-`peminta1`, `gudang`, `approver`. Siapkan browser kedua bila ingin menunjukkan dua sisi sekaligus; bila satu browser, gunakan logout/login bergantian seperti langkah di bawah.
+- Kru engine Kapal A: `peminta1` (kru — membuat **usulan**)
+- Koordinator Kapal A: `kapal-a` (memfinalkan order & menerima)
+- Gudang Pusat: `gudang` (cek stok & kirim)
+- Kantor: `approver` (approve)
+
+Siapkan browser kedua bila ingin menunjukkan dua sisi sekaligus; bila satu
+browser, gunakan logout/login bergantian seperti langkah di bawah.
 
 | Waktu | Langkah | Aksi & poin bicara |
 |---|---|---|
-| 0:00 | **1. Login** | Login sebagai `peminta1` → langsung ke Beranda Peminta. Tunjukkan sidebar hanya berisi menu Peminta. |
-| 0:30 | **2. Pencarian barang** | **Pelacakan** → cari `Flow` → kartu barang menampilkan lokasi rak (RAK-A01) & stok. Atau Inventaris tidak tersedia untuk peminta — pelacakan adalah jalurnya. |
-| 0:45 | **3. Barang masuk** | Logout → login `gudang` → **Barang Masuk → Input Barang Masuk**: nomor surat `SPG-2026-001`, pengirim “PT Contoh”, tambah 2 item + jumlah, lampirkan foto surat kecil → Simpan. Tunjukkan detail receipt & stok bertambah. |
-| 1:45 | **4. Membuat permintaan** | Logout → login `peminta1` → **Permintaan Saya → Buat Permintaan**: Flow Control 1/2″ ×2 + Counter Balance 3/8″ ×1, keperluan “Perawatan rutin mesin” → Ajukan. Nomor `REQ-…` terbit, status DIAJUKAN. |
-| 2:15 | **5. Approval** | Login `gudang` → **Permintaan** → detail: tunjukkan stok vs diminta → Simpan Pengecekan. Login `approver` → **Persetujuan** → detail (catatan gudang terlihat) → isi catatan → **Setujui**. |
-| 3:00 | **6. Pengeluaran barang** | Login `gudang` → detail permintaan yang sama → bagian **Keluarkan Barang**: keluarkan sebagian (mis. FC 2, CB 1) → Keluarkan Barang. Tunjukkan stok berkurang. |
-| 3:30 | **7. Konfirmasi penerimaan** | Login `peminta1` → detail permintaan → **Konfirmasi Terima** → status SELESAI, timeline lengkap sampai “Diterima peminta”. |
-| 4:00 | **8. Dashboard & pelacakan** | **Dashboard**: kartu ringkasan & 10 mutasi terbaru. **Pelacakan**: cari nomor `REQ-…` tadi → timeline siapa/kapan/status. Unduh **Ekspor CSV** (sebagai gudang/admin) bila waktu memungkinkan. |
-| 4:30 | **9. Offline & sinkronisasi** | Aktifkan mode Offline DevTools (atau matikan Wi-Fi) → sebagai `peminta1` buat permintaan lain → bar status menunjukkan **1 antrean** → matikan mode Offline (atau tekan **Sinkron Sekarang**) → antrean terkirim otomatis, permintaan muncul di server. Tutup dengan halaman **Sinkronisasi** bila ada kegagalan untuk menunjukkan pesan penyebabnya. |
+| 0:00 | **1. Kru membuat usulan** | Login `peminta1` → **Katalog** (tab bawah) → cari “Baut Set M12” → pilih kartu + stepper jumlah. Tambah satu **barang bebas** “Baut Set — M12 x 50 ×50 pcs” (belum tentu ada di katalog). Kirim via bilah keranjang → dialog **Kirim Usulan ke Koordinator** (isi keperluan + mesin). Status: *Menunggu Koordinator*. Poin bicara: kru yang tahu barang & ukurannya; koordinator yang memutuskan. |
+| 0:45 | **2. Koordinator memfinalkan** | Logout → login `kapal-a` → **Usulan Masuk** → buka usulan dari Andi → terlihat **stok di kapal** per baris → bila perlu ubah jumlah → **Jadikan Order Resmi**. Poin bicara: order keluar kapal hanya lewat koordinator; atribusi pengusul tetap tercatat. |
+| 1:30 | **3. Gudang cek stok pusat** | Logout → login `gudang` → **Order Masuk** → detail order: bandingkan **Stok Pusat vs Stok di Kapal Pemesan**. Baris bebas: pilih **[Pakai barang yang ada]** bila kandidatnya cocok, atau **[Buat master baru]** (nama+ukuran terisi dari usulan) → **Simpan Pengecekan**. Poin bicara: barang baru tak pernah buntu; duplikat persis dicegah server. |
+| 2:15 | **4. Kantor approve** | Logout → login `approver` → **Persetujuan** → detail: catatan gudang + kedua saldo stok → isi catatan → **Setujui**. Poin bicara: hanya approver kantor global yang boleh memutuskan, dan hanya setelah gudang mengecek. |
+| 3:00 | **5. Kirim → terima di kapal** | Logout → login `gudang` → detail order → **Pengiriman ke Kapal**: isi jumlah dikirim + nomor surat pengantar → **Kirim ke Kapal** (stok pusat berkurang). Logout → login `kapal-a` → detail order → **Konfirmasi Terima** → status *Diterima di Kapal*, **stok Kapal A otomatis bertambah**. Poin bicara: terima parsial & selisih juga dicatat bila barang tiba sebagian. |
+| 3:45 | **6. Pakai di kapal (offline)** | Masih sebagai koordinator (atau kru `peminta1`) → **Stok Kapal Saya** → **Catat Pemakaian** pada satu barang (jumlah, mesin, dipakai oleh). Aktifkan mode Offline DevTools → ulangi catat pakai → bar status menunjukkan antrean → matikan mode Offline / **Sinkron Sekarang** → tersinkron. Poin bicara: pemakaian onboard 1-klik, jalan offline, tanpa approval kantor — bedakan dari order distribusi. |
+| 4:30 | Penutup | **Dashboard** kapal: jumlah jenis barang di kapal, order berjalan, dalam pengiriman. **Pelacakan**: cari nomor order → timeline lengkap siapa/kapan/status (usulan → final → cek → approve → kirim → terima). |
 
-Penutup yang disarankan: “Stok selalu dari ledger, tidak ada stok negatif, setiap aksi teraudit, dan semua operasi offline tetap aman di antrean perangkat sampai server menerimanya.”
+Penutup yang disarankan: “Stok selalu dari ledger, tidak ada stok negatif,
+setiap aksi teraudit, dan semua operasi offline tetap aman di antrean perangkat
+sampai server menerimanya. Kru mengusulkan, koordinator memfinalkan, gudang
+pusat memeriksa dan mengirim, kantor menyetujui.”

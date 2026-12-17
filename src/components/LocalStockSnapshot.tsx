@@ -85,9 +85,14 @@ export default function LocalStockSnapshot({
     }
 
     void load();
+    // Panel ini pelengkap offline; refresh utama event-driven lewat
+    // swms-sync-changed di bawah, polling hanya jaring pengaman 15 dtk
+    // dan dilewati saat tab tersembunyi agar tidak render ulang percuma.
     const interval = window.setInterval(() => {
-      void load();
-    }, 4000);
+      if (document.visibilityState === "visible") {
+        void load();
+      }
+    }, 15000);
     const onChanged = () => void load();
     window.addEventListener("swms-sync-changed", onChanged);
     return () => {

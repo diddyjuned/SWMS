@@ -74,6 +74,49 @@ describe("buildRequestTimeline", () => {
     expect(events[1].detail).toBe("Stok kurang");
   });
 
+  test("memetakan tahap pengadaan (Fase 5) dengan nomor PO dan catatan", () => {
+    const events = buildRequestTimeline(
+      [
+        {
+          id: "1",
+          action: "REQUEST_CREATED",
+          createdAt: new Date("2026-12-14T01:00:00Z"),
+          metadata: null,
+          user: { nama: "Koordinator" },
+        },
+        {
+          id: "2",
+          action: "REQUEST_PENGADAAN_UPDATED",
+          createdAt: new Date("2026-12-14T02:00:00Z"),
+          metadata: {
+            tahapPengadaan: "PURCHASING",
+            nomorPo: "PO-2026-014",
+            catatanPengadaan: "Pesan ke PT Sumber Jaya",
+          },
+          user: { nama: "Petugas Gudang" },
+        },
+        {
+          id: "3",
+          action: "REQUEST_PENGADAAN_UPDATED",
+          createdAt: new Date("2026-12-15T02:00:00Z"),
+          metadata: { tahapPengadaan: "TERSEDIA_DI_GUDANG", otomatis: true },
+          user: { nama: "Petugas Gudang" },
+        },
+      ],
+      {
+        createdAt: new Date("2026-12-14T01:00:00Z"),
+        pemintaNama: "Koordinator",
+      },
+    );
+
+    expect(events.map((event) => event.label)).toEqual([
+      "Permintaan diajukan",
+      "Pengadaan: Purchasing",
+      "Pengadaan: Tersedia di Gudang (Siap Dikirim)",
+    ]);
+    expect(events[1].detail).toBe("PO PO-2026-014 · Pesan ke PT Sumber Jaya");
+  });
+
   test("tanpa audit log memakai event diajukan sebagai fallback", () => {
     const events = buildRequestTimeline([], {
       createdAt: new Date("2026-12-12T01:00:00Z"),

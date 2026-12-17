@@ -25,7 +25,7 @@ export default function AdminPage(props: PageProps) {
           href="/lokasi"
           className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-6 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100"
         >
-          Lokasi Rak/Bin
+          Rak Gudang Pusat/Bin
         </Link>
         <Link
           href="/admin/pengguna"

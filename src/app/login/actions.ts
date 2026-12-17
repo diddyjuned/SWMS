@@ -2,7 +2,7 @@
 
 import bcrypt from "bcrypt";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
+import { db, withDbRetry } from "@/lib/db";
 import { loginSchema } from "@/lib/validators";
 import { setSessionCookie } from "@/lib/auth/dal";
 
@@ -20,17 +20,21 @@ export async function loginAction(formData: FormData): Promise<void> {
     redirect("/login?error=1");
   }
 
-  const user = await db.user.findUnique({
-    where: { username: parsed.data.username },
-    select: {
-      id: true,
-      passwordHash: true,
-      role: true,
-      aktif: true,
-      kapalId: true,
-      kapal: { select: { aktif: true } },
-    },
-  });
+  const user = await withDbRetry(
+    () =>
+      db.user.findUnique({
+        where: { username: parsed.data.username },
+        select: {
+          id: true,
+          passwordHash: true,
+          role: true,
+          aktif: true,
+          kapalId: true,
+          kapal: { select: { aktif: true } },
+        },
+      }),
+    "loginAction",
+  );
 
   // Satu pesan generik untuk semua kegagalan agar tidak membocorkan
   // username mana yang terdaftar/aktif. Kapal nonaktif juga ditolak di sini

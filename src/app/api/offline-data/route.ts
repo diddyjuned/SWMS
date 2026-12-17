@@ -37,19 +37,7 @@ export async function GET() {
     db.item.findMany({
       where: {
         kapalId: pusat.id,
-        // Peminta terikat departemen hanya menerima katalog departemennya + UMUM.
-        ...(isPemintaKapal && user.departemen
-          ? {
-              AND: [
-                {
-                  OR: [
-                    { departemen: "UMUM" },
-                    { departemen: user.departemen },
-                  ],
-                },
-              ],
-            }
-          : {}),
+        // Fase 4: seluruh katalog dikirim; departemen hanya filter tampilan.
       },
       orderBy: [{ nama: "asc" }, { kode: "asc" }],
       take: 1000,
@@ -125,16 +113,64 @@ export async function GET() {
       status: true,
       isEmergency: true,
       perluPengadaan: true,
+      pengadaanStatus: true,
+      nomorPo: true,
+      catatanPengadaan: true,
+      estimasiTersediaPada: true,
       createdAt: true,
       items: {
         select: {
+          id: true,
           itemId: true,
+          namaBebas: true,
+          ukuranBebas: true,
+          satuanBebas: true,
           jumlahDiminta: true,
           jumlahDikeluarkan: true,
+          jumlahDiterima: true,
         },
       },
     },
   });
+
+  // Fase 4: usulan internal kapal — kru hanya miliknya, koordinator seluruh
+  // kapalnya. Role lain tidak menerima usulan.
+  const proposals =
+    user.role === "PEMINTA" && user.kapalId
+      ? await db.shipProposal.findMany({
+          where: {
+            kapalId: user.kapalId,
+            ...(user.isKoordinator ? {} : { pengusulId: user.id }),
+          },
+          orderBy: { createdAt: "desc" },
+          take: 200,
+          select: {
+            id: true,
+            kapalId: true,
+            pengusulId: true,
+            keperluan: true,
+            namaMesin: true,
+            status: true,
+            mendesak: true,
+            catatanKoordinator: true,
+            finalRequestId: true,
+            clientUuid: true,
+            createdAt: true,
+            updatedAt: true,
+            items: {
+              select: {
+                id: true,
+                itemId: true,
+                namaBebas: true,
+                ukuranBebas: true,
+                satuanBebas: true,
+                jumlah: true,
+                catatan: true,
+              },
+            },
+          },
+        })
+      : [];
 
   return NextResponse.json(
     {
@@ -148,6 +184,11 @@ export async function GET() {
       requests: requests.map((request) => ({
         ...request,
         createdAt: request.createdAt.toISOString(),
+      })),
+      proposals: proposals.map((proposal) => ({
+        ...proposal,
+        createdAt: proposal.createdAt.toISOString(),
+        updatedAt: proposal.updatedAt.toISOString(),
       })),
     },
     { headers: { "Cache-Control": "no-store" } },

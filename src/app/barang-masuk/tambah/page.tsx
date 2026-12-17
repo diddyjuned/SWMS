@@ -12,7 +12,7 @@ import Alert from "@/components/ui/Alert";
 import Card, { CardContent } from "@/components/ui/Card";
 
 type PageProps = {
-  searchParams: Promise<{ error?: string | string[] }>;
+  searchParams: Promise<{ error?: string | string[]; item?: string | string[] }>;
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -35,9 +35,15 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
   await io();
   const clientUuid = randomUUID();
   const defaultTanggal = new Date().toISOString().slice(0, 10);
-  const { error } = await searchParams;
+  const { error, item } = await searchParams;
+  const initialItemId = typeof item === "string" ? item : undefined;
 
   const pusat = await getPusatKapal(db);
+  const locations = await db.location.findMany({
+    where: { kapalId: pusat.id },
+    orderBy: { kode: "asc" },
+    select: { id: true, kode: true, nama: true },
+  });
   const masterItems = await db.item.findMany({
     where: {
       aktif: true,
@@ -89,19 +95,14 @@ async function TambahBarangMasukContent({ searchParams }: PageProps) {
 
       <Card>
         <CardContent className="p-6">
-          {items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-secondary dark:text-slate-400">
-              Belum ada barang aktif di master. Tambahkan barang terlebih dahulu
-              di menu Daftar Barang.
-            </p>
-          ) : (
-            <GoodsReceiptForm
-              userId={user.id}
-              items={items}
-              clientUuid={clientUuid}
-              defaultTanggal={defaultTanggal}
-            />
-          )}
+          <GoodsReceiptForm
+            userId={user.id}
+            items={items}
+            clientUuid={clientUuid}
+            defaultTanggal={defaultTanggal}
+            locations={locations}
+            initialItemId={initialItemId}
+          />
         </CardContent>
       </Card>
     </main>

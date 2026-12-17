@@ -7,7 +7,6 @@ import { getPusatKapal } from "@/lib/kapal";
 import LocationForm from "@/components/LocationForm";
 import LocationDeleteButton from "@/components/LocationDeleteButton";
 import Alert from "@/components/ui/Alert";
-import Badge from "@/components/ui/Badge";
 import Card, { CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 
@@ -19,15 +18,15 @@ type PageProps = {
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
-  format: "Periksa kembali kode dan nama lokasi.",
-  dipakai: "Lokasi tidak dapat dihapus karena masih dipakai barang. Pindahkan barangnya dulu.",
-  "tidak-ditemukan": "Lokasi tidak ditemukan.",
+  format: "Periksa kembali kode dan nama rak.",
+  dipakai: "Rak tidak dapat dihapus karena masih dipakai barang. Pindahkan barangnya dulu.",
+  "tidak-ditemukan": "Rak tidak ditemukan.",
 };
 
 const SUCCESS_MESSAGES: Record<string, string> = {
-  ditambah: "Lokasi berhasil ditambahkan.",
-  diubah: "Perubahan lokasi berhasil disimpan.",
-  dihapus: "Lokasi berhasil dihapus.",
+  ditambah: "Rak berhasil ditambahkan.",
+  diubah: "Perubahan rak berhasil disimpan.",
+  dihapus: "Rak berhasil dihapus.",
 };
 
 export default function LokasiPage(props: PageProps) {
@@ -35,7 +34,7 @@ export default function LokasiPage(props: PageProps) {
     <Suspense
       fallback={
         <main className="mx-auto w-full max-w-7xl px-4 py-8 text-center text-sm text-secondary sm:px-6 lg:px-8">
-          Memuat lokasi rak…
+          Memuat rak Gudang Pusat…
         </main>
       }
     >
@@ -76,7 +75,7 @@ async function LokasiContent({ searchParams }: PageProps) {
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Lokasi Rak / Bin
+          Rak Gudang Pusat / Bin
         </h1>
         <p className="mt-0.5 text-sm text-secondary dark:text-slate-400">
           Kelola penempatan rak gudang agar barang mudah ditemukan oleh kru.
@@ -89,7 +88,7 @@ async function LokasiContent({ searchParams }: PageProps) {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="h-fit lg:col-span-4">
           <CardHeader className="border-b border-border p-5">
-            <CardTitle className="text-base">Tambah Lokasi</CardTitle>
+            <CardTitle className="text-base">Tambah Rak</CardTitle>
           </CardHeader>
           <CardContent className="p-5">
             <LocationForm userId={user.id} kapals={kapals} />
@@ -99,7 +98,7 @@ async function LokasiContent({ searchParams }: PageProps) {
         <Card className="lg:col-span-8">
           <CardHeader className="border-b border-border p-5">
             <CardTitle className="text-base">
-              Daftar Lokasi ({locations.length})
+              Daftar Rak Gudang Pusat ({locations.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
@@ -107,8 +106,8 @@ async function LokasiContent({ searchParams }: PageProps) {
               <div className="p-6">
                 <EmptyState
                   icon={MapPin}
-                  title="Belum ada lokasi rak"
-                  description="Tambahkan lokasi rak/bin pertama menggunakan form di samping."
+                  title="Belum ada rak Gudang Pusat"
+                  description="Tambahkan rak/bin pertama menggunakan form di samping."
                 />
               </div>
             ) : (
@@ -126,9 +125,6 @@ async function LokasiContent({ searchParams }: PageProps) {
                         <span className="text-sm font-medium text-foreground">
                           {location.nama}
                         </span>
-                        {!user.kapalId ? (
-                          <Badge variant="outline">{location.kapal.kode}</Badge>
-                        ) : null}
                       </div>
                       <p className="mt-0.5 text-xs text-secondary dark:text-slate-400">
                         Dipakai {location._count.items} barang
