@@ -72,6 +72,7 @@ const MENUS: Record<Role, MenuItem[]> = {
   ],
   GUDANG: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/stok-armada", label: "Stok Kapal", icon: Ship },
     { href: "/barang", label: "Inventaris", icon: Package },
     { href: "/barang-masuk", label: "Barang Masuk", icon: PackagePlus },
     { href: "/permintaan-gudang", label: "Order Masuk", icon: ClipboardCheck },
@@ -83,6 +84,7 @@ const MENUS: Record<Role, MenuItem[]> = {
   ],
   APPROVER: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/stok-armada", label: "Stok Kapal", icon: Ship },
     { href: "/persetujuan", label: "Persetujuan", icon: ClipboardCheck },
     { href: "/perlu-ditinjau", label: "Peninjauan Darurat", icon: TriangleAlert },
     { href: "/stok-opname", label: "Stok Opname", icon: ListChecks },
@@ -91,6 +93,7 @@ const MENUS: Record<Role, MenuItem[]> = {
   ],
   ADMIN: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/stok-armada", label: "Stok Kapal", icon: Ship },
     { href: "/admin/kapal", label: "Kapal", icon: Ship },
     { href: "/admin/pengguna", label: "Pengguna", icon: Users },
     { href: "/barang", label: "Master Barang", icon: Package },

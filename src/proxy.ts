@@ -14,6 +14,7 @@ const PROTECTED_PREFIXES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/usulan", roles: ["PEMOHON"] },
   { prefix: "/akun", roles: ["PEMOHON", "GUDANG", "APPROVER", "ADMIN"] },
   { prefix: "/stok-kapal", roles: ["PEMOHON"] },
+  { prefix: "/stok-armada", roles: ["GUDANG", "APPROVER", "ADMIN"] },
   { prefix: "/peminjaman-tools", roles: ["PEMOHON"] },
   { prefix: "/permintaan-gudang", roles: ["GUDANG"] },
   { prefix: "/persetujuan", roles: ["APPROVER"] },
